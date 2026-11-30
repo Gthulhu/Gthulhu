@@ -127,6 +127,8 @@ jobs:
           context: .
           push: false
           platforms: linux/amd64
+          build-args: |
+            UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu
   build-and-push-image:
     name: Build and Push Container Image
     runs-on: ubuntu-24.04
@@ -172,6 +174,8 @@ jobs:
           context: .
           push: true
           platforms: linux/amd64,linux/arm64
+          build-args: |
+            UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
@@ -195,6 +199,7 @@ jobs:
           push: true
           platforms: linux/amd64,linux/arm64
           build-args: |
+            UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu
             BASE_IMAGE=ghcr.io/${{ steps.image.outputs.repo_lc }}@${{ steps.build_base.outputs.digest }}
           tags: ${{ steps.meta_scx.outputs.tags }}
           labels: ${{ steps.meta_scx.outputs.labels }}

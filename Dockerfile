@@ -4,6 +4,16 @@
 # Cross-compilation is used when TARGETARCH differs from BUILDARCH.
 FROM --platform=$BUILDPLATFORM ubuntu:25.04 AS builder
 
+# Optional Ubuntu archive mirror (e.g. http://azure.archive.ubuntu.com/ubuntu),
+# replacing archive.ubuntu.com and security.ubuntu.com. ports.ubuntu.com
+# (arm64) is left as is.
+ARG UBUNTU_MIRROR=
+RUN if [ -n "$UBUNTU_MIRROR" ]; then \
+      sed -i -e "s|http://archive.ubuntu.com/ubuntu/\?|${UBUNTU_MIRROR}/|g" \
+             -e "s|http://security.ubuntu.com/ubuntu/\?|${UBUNTU_MIRROR}/|g" \
+             /etc/apt/sources.list.d/ubuntu.sources; \
+    fi
+
 # Install build dependencies
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
@@ -103,6 +113,16 @@ RUN set -e; \
 
 # Runtime stage: uses the actual target platform
 FROM ubuntu:25.04
+
+# Optional Ubuntu archive mirror (e.g. http://azure.archive.ubuntu.com/ubuntu),
+# replacing archive.ubuntu.com and security.ubuntu.com. ports.ubuntu.com
+# (arm64) is left as is.
+ARG UBUNTU_MIRROR=
+RUN if [ -n "$UBUNTU_MIRROR" ]; then \
+      sed -i -e "s|http://archive.ubuntu.com/ubuntu/\?|${UBUNTU_MIRROR}/|g" \
+             -e "s|http://security.ubuntu.com/ubuntu/\?|${UBUNTU_MIRROR}/|g" \
+             /etc/apt/sources.list.d/ubuntu.sources; \
+    fi
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
