@@ -54,6 +54,23 @@ RUN wget -q https://go.dev/dl/go${GO_VERSION}.linux-${BUILDARCH}.tar.gz && \
 
 ENV PATH="/usr/local/go/bin:${PATH}"
 
+# qumun's BPF scheduler (qumun/ebpf/main.go) builds with tinybpf, which needs TinyGo and LLVM 22's llvm-link, opt,
+# and llc. The BPF object is the same for every target architecture, so both run natively on the build platform.
+ARG TINYGO_VERSION=0.44.0
+ARG LLVM_VERSION=22
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends lsb-release gnupg software-properties-common && \
+    wget -q https://apt.llvm.org/llvm.sh && \
+    # apt.llvm.org may not build for an interim Ubuntu release; fall back to the LTS release's packages.
+    { bash llvm.sh ${LLVM_VERSION} || \
+      { rm -f /etc/apt/sources.list.d/*llvm*; bash llvm.sh ${LLVM_VERSION} -n noble; }; } && \
+    rm llvm.sh && \
+    wget -q https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo_${TINYGO_VERSION}_${BUILDARCH}.deb && \
+    apt-get install -y --no-install-recommends ./tinygo_${TINYGO_VERSION}_${BUILDARCH}.deb && \
+    rm tinygo_${TINYGO_VERSION}_${BUILDARCH}.deb && \
+    rm -rf /var/lib/apt/lists/* && \
+    tinygo version && /usr/lib/llvm-${LLVM_VERSION}/bin/llc --version | head -2
+
 # Install Rust/Cargo for building scx_rustland (runs natively, no QEMU needed)
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 ENV PATH="/root/.cargo/bin:${PATH}"

@@ -42,9 +42,6 @@ HOST_ARCH := $(shell uname -m)
 # Architecture-specific settings
 ifeq ($(ARCH),arm64)
     ARCH_DEFINE = -D__TARGET_ARCH_arm64
-    ARCH_CPU_FLAGS = -mcpu=v3
-    ARCH_SCHED_INCLUDE = -I scx/scheds/include/arch/aarch64
-    ARCH_INCLUDE_DIR = aarch64-linux-gnu
     GOARCH_ENV = CGO_ENABLED=1 GOARCH=arm64
     # Use native compilers if building natively on aarch64, otherwise use cross-compilation tools
     ifeq ($(HOST_ARCH),aarch64)
@@ -56,9 +53,6 @@ ifeq ($(ARCH),arm64)
     endif
 else
     ARCH_DEFINE = -D__TARGET_ARCH_x86
-    ARCH_CPU_FLAGS = -mcpu=v3
-    ARCH_SCHED_INCLUDE = -I scx/scheds/include/arch/x86
-    ARCH_INCLUDE_DIR = x86_64-linux-gnu
     GOARCH_ENV = 
     CGO_CC = clang
     LIBBPF_CC = gcc
@@ -74,10 +68,15 @@ LIBBPF_OBJDIR = $(abspath ./$(OUTPUT)/libbpf)
 LIBBPF_DESTDIR = $(abspath ./$(OUTPUT))
 
 
-TARGET = qumun/ebpf/main
-BPF_TARGET = ${TARGET:=.bpf}
-BPF_C = ${BPF_TARGET:=.c}
-BPF_OBJ = ${BPF_C:.c=.o}
+# qumun's BPF scheduler is written in Go (qumun/ebpf/main.go) and built with tinybpf, which qumun/ebpf/go.mod pins
+# and which runs TinyGo and LLVM's llvm-link, opt, and llc (LLVM_DIR, by default LLVM 22's). KERNEL_BTF overrides
+# the sched_ext kernel BTF its kfunc prototypes come from, qumun/ebpf/sched_ext.btf.
+BPF_OBJ = qumun/ebpf/main.bpf.o
+BPF_SRC = $(addprefix qumun/ebpf/,main.go go.mod go.sum tinybpf.json sched_ext.btf)
+LLVM_DIR ?= $(firstword $(wildcard /usr/lib/llvm-22/bin /usr/lib/llvm-23/bin /usr/local/opt/llvm/bin))
+TINYGO ?= tinygo
+KERNEL_BTF ?=
+TINYBPF_FLAGS = --tinygo "$(shell command -v $(TINYGO))" $(if $(KERNEL_BTF),--kernel-btf "$(abspath $(KERNEL_BTF))")
 
 # Monitor BPF target
 MONITOR_BPF_SRC = monitor/bpf/sched_monitor.bpf.c
@@ -86,7 +85,6 @@ MONITOR_BPF_DIR = monitor/bpf
 
 BASEDIR = $(abspath .)
 LIBBPF_INCLUDE_UAPI = $(abspath ./libbpf/include/uapi)
-CLANG_BPF_SYS_INCLUDES := `shell $(CLANG) -v -E - </dev/null 2>&1 | sed -n '/<...> search starts here:/,/End of search list./{ s| \(/.*\)|-idirafter \1|p }'`
 CGOFLAG = $(GOARCH_ENV) CC=$(CGO_CC) CGO_CFLAGS="-I$(BASEDIR) -I$(BASEDIR)/qumun -I$(BASEDIR)/$(OUTPUT)" CGO_LDFLAGS="-lelf -lz $(LIBBPF_OBJ) -lzstd $(BASEDIR)/libwrapper.a"
 STATIC=
 
@@ -232,14 +230,11 @@ dep:
 	cd bpftool/src && make 
 
 
-$(BPF_OBJ): %.o: %.c
-	$(CLANG) \
-		-O2 -g -Wall -target bpf \
-		$(ARCH_DEFINE) $(ARCH_CPU_FLAGS) -mlittle-endian \
-		-idirafter $(CLANG_RESOURCE_DIR)/include -idirafter /usr/local/include -idirafter /usr/include/$(ARCH_INCLUDE_DIR) -idirafter /usr/include \
-		-I scx/scheds/vmlinux -I scx/build/libbpf/src/usr/include -I scx/build/libbpf/include/uapi -I scx/scheds/include $(ARCH_SCHED_INCLUDE) -I scx/scheds/include/bpf-compat -I scx/scheds/include/lib \
-		-Wno-compare-distinct-pointer-types \
-		-c $< -o $@
+$(BPF_OBJ): $(BPF_SRC)
+	cd qumun/ebpf && PATH="$(LLVM_DIR):$$PATH" go tool tinybpf build $(TINYBPF_FLAGS) .
+
+.PHONY: bpf
+bpf: $(BPF_OBJ)
 
 .PHONY: wrapper
 wrapper: $(BPF_OBJ)
@@ -249,6 +244,7 @@ wrapper: $(BPF_OBJ)
 	ar rcs libwrapper.a wrapper.o hotpath.o
 
 clean:
+	rm -f $(BPF_OBJ) || true
 	rm -rf output || true
 	rm libwrapper.a || true
 	rm *.skeleton.h || true

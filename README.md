@@ -179,10 +179,11 @@ CPU DRA, cgroups, kubelet, and other resource managers remain authoritative for 
 
 ### Metrics / monitoring
 
-- Go 1.22+
+- Go 1.26+
 - LLVM/Clang 17+
 - libbpf
 - Linux kernel with eBPF/BTF support
+- To build qumun's BPF scheduler, which is written in Go: [TinyGo](https://tinygo.org/getting-started/install/) 0.44 and LLVM 22+'s `llvm-link`, `opt`, and `llc`, found in `/usr/lib/llvm-22/bin` or set with `LLVM_DIR`
 
 ### Custom CPU scheduling
 
