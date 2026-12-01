@@ -110,6 +110,25 @@ jobs:
           make schtest KERNEL_VERSION=6.12
         shell: bash
         continue-on-error: true
+  image-build-check:
+    name: Build Container Image (no push)
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@c47758b77c9736f4b2ef4073d4d51994fabfe349 # v3.7.1
+      - name: Build Docker image
+        uses: docker/build-push-action@4f58ea79222b3b9dc2c8bbdd6debcef730109a75 # v6.9.0
+        with:
+          context: .
+          push: false
+          platforms: linux/amd64
+          build-args: |
+            UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu
   build-and-push-image:
     name: Build and Push Container Image
     runs-on: ubuntu-24.04
@@ -155,6 +174,8 @@ jobs:
           context: .
           push: true
           platforms: linux/amd64,linux/arm64
+          build-args: |
+            UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
@@ -178,6 +199,7 @@ jobs:
           push: true
           platforms: linux/amd64,linux/arm64
           build-args: |
+            UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu
             BASE_IMAGE=ghcr.io/${{ steps.image.outputs.repo_lc }}@${{ steps.build_base.outputs.digest }}
           tags: ${{ steps.meta_scx.outputs.tags }}
           labels: ${{ steps.meta_scx.outputs.labels }}

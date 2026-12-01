@@ -7,6 +7,14 @@ ARG BASE_IMAGE=gthulhu:latest
 
 FROM --platform=$BUILDPLATFORM ubuntu:25.04 AS scx-builder
 
+# Optional Ubuntu archive mirror; see Dockerfile.
+ARG UBUNTU_MIRROR=
+RUN if [ -n "$UBUNTU_MIRROR" ]; then \
+      sed -i -e "s|http://archive.ubuntu.com/ubuntu/\?|${UBUNTU_MIRROR}/|g" \
+             -e "s|http://security.ubuntu.com/ubuntu/\?|${UBUNTU_MIRROR}/|g" \
+             /etc/apt/sources.list.d/ubuntu.sources; \
+    fi
+
 ARG TARGETARCH
 
 RUN apt-get update && \
