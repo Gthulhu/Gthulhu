@@ -111,10 +111,13 @@ func (o *claimObserver) reconcile() {
 					}
 				}
 			}
-			if name == "" || seen[name] {
+			// Deduplicate by the Pod-local reference name: two references
+			// may resolve to the same claim, and each needs its own
+			// binding so policies can address it by either name.
+			if name == "" || seen[ref.Name] {
 				continue
 			}
-			seen[name] = true
+			seen[ref.Name] = true
 			obj, exists, _ := o.claims.GetStore().GetByKey(pod.Namespace + "/" + name)
 			if !exists {
 				continue
@@ -135,7 +138,7 @@ func (o *claimObserver) reconcile() {
 				b := domain.ClaimDeviceBinding{
 					ClaimUID: claim.GetUID(), ClaimGeneration: claim.GetGeneration(),
 					ClaimNamespace: claim.GetNamespace(), ClaimName: claim.GetName(),
-					PodUID: pod.UID, NodeName: pod.Spec.NodeName,
+					PodUID: pod.UID, PodClaimName: ref.Name, NodeName: pod.Spec.NodeName,
 					Request: getUnstructuredStr(result, "request"),
 					Driver:  getUnstructuredStr(result, "driver"), Pool: getUnstructuredStr(result, "pool"),
 					Device: getUnstructuredStr(result, "device"),
@@ -154,8 +157,8 @@ func (o *claimObserver) reconcile() {
 	}
 	sort.Slice(bindings, func(i, j int) bool {
 		a, b := bindings[i], bindings[j]
-		ak := []string{string(a.PodUID), string(a.ClaimUID), a.Request, a.Driver, a.Pool, a.Device}
-		bk := []string{string(b.PodUID), string(b.ClaimUID), b.Request, b.Driver, b.Pool, b.Device}
+		ak := []string{string(a.PodUID), a.PodClaimName, string(a.ClaimUID), a.Request, a.Driver, a.Pool, a.Device}
+		bk := []string{string(b.PodUID), b.PodClaimName, string(b.ClaimUID), b.Request, b.Driver, b.Pool, b.Device}
 		for k := range ak {
 			if ak[k] != bk[k] {
 				return ak[k] < bk[k]

@@ -10,14 +10,17 @@ type ClaimDeviceBinding struct {
 	ClaimNamespace  string
 	ClaimName       string
 	PodUID          types.UID
-	NodeName        string
-	Request         string
-	Driver          string
-	Pool            string
-	Device          string
-	NUMANodes       []int
-	PCIeRoot        string
-	PCIBusID        string
+	// PodClaimName is the Pod-local reference name (pod.spec.resourceClaims[].name)
+	// through which the Pod uses the claim.
+	PodClaimName string
+	NodeName     string
+	Request      string
+	Driver       string
+	Pool         string
+	Device       string
+	NUMANodes    []int
+	PCIeRoot     string
+	PCIBusID     string
 
 	// Empty provenance means topology has not been resolved.
 	ResourceSliceUID        types.UID

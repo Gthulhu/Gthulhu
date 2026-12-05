@@ -114,7 +114,7 @@ func TestClaimBindingsObserveAllocationAndTopology(t *testing.T) {
 	})
 	assert.Equal(t, domain.ClaimDeviceBinding{
 		ClaimUID: "claim-uid", ClaimGeneration: 1, ClaimNamespace: "ns", ClaimName: "claim",
-		PodUID: "pod", NodeName: "node-a", Request: "gpu", Driver: "gpu.example.com",
+		PodUID: "pod", PodClaimName: "gpu", NodeName: "node-a", Request: "gpu", Driver: "gpu.example.com",
 		Pool: "pool-a", Device: "dev0", NUMANodes: []int{1}, PCIeRoot: "root-a", PCIBusID: "0000:01:00.0",
 		ResourceSliceUID: "slice-uid", ResourceSliceGeneration: 2, PoolGeneration: 3,
 	}, got[0])
@@ -311,4 +311,17 @@ func TestTemplateClaimBindingRequiresPodOwnership(t *testing.T) {
 	got, synced := a.QueryClaimDeviceBindings("")
 	require.True(t, synced)
 	assert.Empty(t, got)
+}
+
+func TestClaimBindingsKeepEveryPodLocalAlias(t *testing.T) {
+	pod := bindingPod("pod", "claim")
+	shared := "claim"
+	pod.Spec.ResourceClaims = append(pod.Spec.ResourceClaims, corev1.PodResourceClaim{Name: "accel", ResourceClaimName: &shared})
+	a, _, _ := bindingAdapter(t, []*corev1.Pod{pod}, allocatedClaim("claim"))
+
+	got := awaitBindings(t, a, func(b []domain.ClaimDeviceBinding) bool { return len(b) == 2 })
+	assert.Equal(t, "accel", got[0].PodClaimName)
+	assert.Equal(t, "gpu", got[1].PodClaimName)
+	assert.Equal(t, got[0].ClaimUID, got[1].ClaimUID)
+	assert.Equal(t, got[0].Device, got[1].Device)
 }
