@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/yaml"
 )
 
@@ -46,7 +47,7 @@ func llmDecodePolicy() *DRAExecutionPolicy {
 
 func binding(podClaim, device string, numa int) domain.ClaimDeviceBinding {
 	return domain.ClaimDeviceBinding{
-		ClaimUID: "uid-" + podClaim, ClaimGeneration: 1, ClaimNamespace: "llm", ClaimName: "claim-" + podClaim,
+		ClaimUID: types.UID("uid-" + podClaim), ClaimGeneration: 1, ClaimNamespace: "llm", ClaimName: "claim-" + podClaim,
 		PodUID: "pod-1", PodClaimName: podClaim, NodeName: "node-a", Request: podClaim,
 		Driver: podClaim + ".example.com", Pool: "pool", Device: device,
 		NUMANodes: []int{numa}, PCIeRoot: "pci0000:00",
