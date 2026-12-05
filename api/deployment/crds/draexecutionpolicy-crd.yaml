@@ -111,8 +111,15 @@ spec:
                             minLength: 1
                             maxLength: 63
                       executionClass:
+                        description: >-
+                          Name of an execution class in the admin-owned class table
+                          (built-in: latency-critical, throughput-oriented,
+                          communication-progress, background). Whether the class is
+                          permitted is checked against that table, not by this schema.
                         type: string
-                        enum: [latency-critical, throughput-oriented, communication-progress, background]
+                        minLength: 1
+                        maxLength: 63
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
                 safety:
                   type: object
                   properties:
@@ -120,9 +127,12 @@ spec:
                       type: boolean
                       default: true
                     maxBoostDuration:
-                      description: TTL of any boosting class, at most 5m. Defaults to 30s.
+                      description: TTL of any boosting class; greater than 0 and at most 5m. Defaults to 30s.
                       type: string
                       pattern: '^([0-9]+(\.[0-9]+)?(ms|s|m))+$'
+                      x-kubernetes-validations:
+                        - rule: "duration(self) > duration('0s') && duration(self) <= duration('5m')"
+                          message: maxBoostDuration must be greater than 0s and at most 5m
                     failClosedOnStaleClaim:
                       type: boolean
                       default: true

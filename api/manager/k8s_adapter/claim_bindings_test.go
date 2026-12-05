@@ -312,3 +312,16 @@ func TestTemplateClaimBindingRequiresPodOwnership(t *testing.T) {
 	require.True(t, synced)
 	assert.Empty(t, got)
 }
+
+func TestClaimBindingsKeepEveryPodLocalAlias(t *testing.T) {
+	pod := bindingPod("pod", "claim")
+	shared := "claim"
+	pod.Spec.ResourceClaims = append(pod.Spec.ResourceClaims, corev1.PodResourceClaim{Name: "accel", ResourceClaimName: &shared})
+	a, _, _ := bindingAdapter(t, []*corev1.Pod{pod}, allocatedClaim("claim"))
+
+	got := awaitBindings(t, a, func(b []domain.ClaimDeviceBinding) bool { return len(b) == 2 })
+	assert.Equal(t, "accel", got[0].PodClaimName)
+	assert.Equal(t, "gpu", got[1].PodClaimName)
+	assert.Equal(t, got[0].ClaimUID, got[1].ClaimUID)
+	assert.Equal(t, got[0].Device, got[1].Device)
+}

@@ -206,6 +206,9 @@ type ExecutionPlan struct {
 	Warnings       []string  `json:"warnings,omitempty"`
 	RequirePreview bool      `json:"requirePreview"`
 
+	// ReferencedClaims is the policy's complete spec.resourceClaims list,
+	// including claims that had no allocation at compile time.
+	ReferencedClaims []string `json:"referencedClaims"`
 	// Claims is the provenance: every allocation the plan was built from.
 	Claims []ClaimProvenance `json:"claims"`
 	Domain ExecutionDomain   `json:"domain"`
@@ -221,6 +224,7 @@ type ClaimProvenance struct {
 	Driver          string    `json:"driver"`
 	Pool            string    `json:"pool"`
 	Device          string    `json:"device"`
+	NodeName        string    `json:"nodeName"`
 	NUMANodes       []int     `json:"numaNodes,omitempty"`
 	PCIeRoot        string    `json:"pcieRoot,omitempty"`
 }

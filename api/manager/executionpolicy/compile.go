@@ -78,7 +78,15 @@ func Compile(in CompileInput) (*ExecutionPlan, error) {
 		now = time.Now()
 	}
 
-	if policy.Namespace != "" && w.Namespace != "" && policy.Namespace != w.Namespace {
+	// DRAExecutionPolicy is namespaced: both namespaces must be known and
+	// equal, so missing input can never widen a policy's reach.
+	if policy.Namespace == "" {
+		return nil, errors.New("invalid policy: metadata.namespace is required")
+	}
+	if w.Namespace == "" {
+		return nil, errors.New("invalid workload: namespace is required")
+	}
+	if policy.Namespace != w.Namespace {
 		return nil, fmt.Errorf("%w: policy namespace %q, workload namespace %q", ErrWorkloadNotSelected, policy.Namespace, w.Namespace)
 	}
 	selector, err := metav1.LabelSelectorAsSelector(&spec.WorkloadSelector)
@@ -103,6 +111,7 @@ func Compile(in CompileInput) (*ExecutionPlan, error) {
 		CompiledAt:       now,
 		Fallback:         spec.fallback(),
 		RequirePreview:   spec.requirePreview(),
+		ReferencedClaims: append([]string(nil), spec.ResourceClaims...),
 		Claims:           []ClaimProvenance{},
 		Domain:           ExecutionDomain{CPUs: envelope},
 	}
@@ -114,7 +123,7 @@ func Compile(in CompileInput) (*ExecutionPlan, error) {
 	}
 	byClaim := make(map[string][]domain.ClaimDeviceBinding)
 	for _, b := range in.Bindings {
-		if b.PodUID == w.PodUID {
+		if b.PodUID == w.PodUID && b.ClaimNamespace == w.Namespace {
 			byClaim[b.PodClaimName] = append(byClaim[b.PodClaimName], b)
 		}
 	}
@@ -135,7 +144,7 @@ func Compile(in CompileInput) (*ExecutionPlan, error) {
 			plan.Claims = append(plan.Claims, ClaimProvenance{
 				PodClaimName: name, ClaimUID: b.ClaimUID, ClaimGeneration: b.ClaimGeneration,
 				Request: b.Request, Driver: b.Driver, Pool: b.Pool, Device: b.Device,
-				NUMANodes: append([]int(nil), b.NUMANodes...), PCIeRoot: b.PCIeRoot,
+				NodeName: b.NodeName, NUMANodes: normalizeNUMA(b.NUMANodes), PCIeRoot: b.PCIeRoot,
 			})
 			for _, n := range b.NUMANodes {
 				numa[n] = true
@@ -255,10 +264,15 @@ func (p *ExecutionPlan) checkEnvelope() error {
 }
 
 // CheckFresh reports whether a Ready plan may still be applied, given the
-// current observed bindings. A plan is stale when the observer is not
-// synced, or the set of (claim UID, generation, device) it was built from
-// differs from what is observed now for the same Pod claims (invariants I4,
-// I9). A boost whose TTL has passed yields ErrBoostExpired.
+// current observed bindings. It must be called immediately before every
+// apply. A plan is stale when the observer is not synced, or when the
+// complete binding tuples (claim UID, generation, driver / pool / device,
+// node, NUMA nodes, PCIe root) of all claims the policy references differ
+// from those the plan was built from — including a referenced claim that had
+// no allocation at compile time and has one now (invariants I4, I9). A claim
+// generation alone is not enough: allocation lives in status and can change
+// without bumping metadata.generation. A boost whose TTL has passed yields
+// ErrBoostExpired.
 func (p *ExecutionPlan) CheckFresh(bindings []domain.ClaimDeviceBinding, synced bool, now time.Time) error {
 	if p.State != PlanReady {
 		return nil
@@ -266,18 +280,27 @@ func (p *ExecutionPlan) CheckFresh(bindings []domain.ClaimDeviceBinding, synced 
 	if !synced {
 		return fmt.Errorf("%w: claim observer has not synced", ErrStalePlan)
 	}
-	referenced := make(map[string]bool)
+	referenced := make(map[string]bool, len(p.ReferencedClaims))
+	for _, name := range p.ReferencedClaims {
+		referenced[name] = true
+	}
 	want := make(map[string]int)
 	for _, c := range p.Claims {
-		referenced[c.PodClaimName] = true
-		want[provenanceKey(c.PodClaimName, c.ClaimUID, c.ClaimGeneration, c.Driver, c.Pool, c.Device)]++
+		want[provenanceKey(c)]++
 	}
 	got := make(map[string]int)
 	for _, b := range bindings {
-		if b.PodUID != p.PodUID || !referenced[b.PodClaimName] {
+		if b.PodUID != p.PodUID || b.ClaimNamespace != p.PolicyNamespace || !referenced[b.PodClaimName] {
 			continue
 		}
-		got[provenanceKey(b.PodClaimName, b.ClaimUID, b.ClaimGeneration, b.Driver, b.Pool, b.Device)]++
+		if b.NodeName != p.NodeName {
+			return fmt.Errorf("%w: claim %q is now bound on node %q, plan is for %q", ErrStalePlan, b.PodClaimName, b.NodeName, p.NodeName)
+		}
+		got[provenanceKey(ClaimProvenance{
+			PodClaimName: b.PodClaimName, ClaimUID: b.ClaimUID, ClaimGeneration: b.ClaimGeneration,
+			Request: b.Request, Driver: b.Driver, Pool: b.Pool, Device: b.Device,
+			NodeName: b.NodeName, NUMANodes: normalizeNUMA(b.NUMANodes), PCIeRoot: b.PCIeRoot,
+		})]++
 	}
 	if len(got) != len(want) {
 		return fmt.Errorf("%w: allocation of referenced claims changed", ErrStalePlan)
@@ -295,8 +318,19 @@ func (p *ExecutionPlan) CheckFresh(bindings []domain.ClaimDeviceBinding, synced 
 	return nil
 }
 
-func provenanceKey(podClaim string, uid types.UID, gen int64, driver, pool, device string) string {
-	return fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s\x00%s", podClaim, uid, gen, driver, pool, device)
+func provenanceKey(c ClaimProvenance) string {
+	return fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s\x00%s\x00%s\x00%s\x00%v\x00%s",
+		c.PodClaimName, c.ClaimUID, c.ClaimGeneration, c.Request, c.Driver, c.Pool, c.Device,
+		c.NodeName, c.NUMANodes, c.PCIeRoot)
+}
+
+// normalizeNUMA returns a sorted, de-duplicated copy.
+func normalizeNUMA(nodes []int) []int {
+	set := make(map[int]bool, len(nodes))
+	for _, n := range nodes {
+		set[n] = true
+	}
+	return sortedInts(set)
 }
 
 // Supersedes reports whether p may replace old for the same policy and Pod.

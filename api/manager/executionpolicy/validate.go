@@ -16,8 +16,8 @@ func ValidateClassTable(classes ClassTable) error {
 	}
 	var errs []error
 	for name, p := range classes {
-		if name == "" {
-			errs = append(errs, errors.New("class table: empty class name"))
+		if msgs := validation.IsDNS1123Label(string(name)); len(msgs) > 0 {
+			errs = append(errs, fmt.Errorf("class table: invalid class name %q: %v", name, msgs))
 		}
 		if p.Priority < 0 || p.Priority > MaxClassPriority {
 			errs = append(errs, fmt.Errorf("class %q: priority %d outside [0, %d]", name, p.Priority, MaxClassPriority))

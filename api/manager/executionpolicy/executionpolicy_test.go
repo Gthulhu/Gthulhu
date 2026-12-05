@@ -134,6 +134,8 @@ func TestValidateClassTableBounds(t *testing.T) {
 	require.Error(t, ValidateClassTable(ClassTable{"x": {Priority: MaxClassPriority + 1, TimeSlice: time.Millisecond}}))
 	require.Error(t, ValidateClassTable(ClassTable{"x": {Priority: 1, TimeSlice: 0}}))
 	require.Error(t, ValidateClassTable(ClassTable{"x": {Priority: 1, TimeSlice: time.Second}}))
+	require.Error(t, ValidateClassTable(ClassTable{"Not_A_Label": {Priority: 1, TimeSlice: time.Millisecond}}))
+	require.NoError(t, ValidateClassTable(ClassTable{"gpu-feeder": {Priority: 3, TimeSlice: time.Millisecond}}))
 }
 
 func TestCompileReadyPlan(t *testing.T) {
@@ -385,4 +387,75 @@ func TestSampleManifestValidates(t *testing.T) {
 	require.NoError(t, Validate(&policy, DefaultClasses()))
 	assert.Equal(t, 30*time.Second, policy.Spec.Safety.MaxBoostDuration.Duration)
 	assert.Equal(t, ClassLatencyCritical, policy.Spec.TaskRoles[0].ExecutionClass)
+}
+
+func TestCompileRequiresNamespaces(t *testing.T) {
+	in := readyInput()
+	in.Workload.Namespace = ""
+	_, err := Compile(in)
+	require.Error(t, err, "a workload without namespace must not bypass the namespaced policy")
+
+	in = readyInput()
+	in.Policy.Namespace = ""
+	_, err = Compile(in)
+	require.Error(t, err)
+}
+
+func TestCompileIgnoresBindingsFromOtherNamespaces(t *testing.T) {
+	in := readyInput()
+	for i := range in.Bindings {
+		in.Bindings[i].ClaimNamespace = "other"
+	}
+	plan, err := Compile(in)
+	require.NoError(t, err)
+	assert.Equal(t, PlanFallback, plan.State)
+}
+
+func TestCheckFreshDetectsNewlyAllocatedClaim(t *testing.T) {
+	in := readyInput()
+	in.Bindings = in.Bindings[:1] // rdma not allocated yet
+	in.Policy.Spec.Safety.FailClosedOnStaleClaim = ptr(false)
+	plan, err := Compile(in)
+	require.NoError(t, err)
+	require.Equal(t, PlanReady, plan.State)
+	assert.Equal(t, []string{"gpu", "rdma"}, plan.ReferencedClaims)
+	require.NoError(t, plan.CheckFresh(in.Bindings, true, testNow))
+
+	now := []domain.ClaimDeviceBinding{binding("gpu", "gpu0", 1), binding("rdma", "mlx0", 1)}
+	assert.ErrorIs(t, plan.CheckFresh(now, true, testNow), ErrStalePlan)
+}
+
+func TestCheckFreshDetectsNodeAndTopologyChanges(t *testing.T) {
+	in := readyInput()
+	plan, err := Compile(in)
+	require.NoError(t, err)
+
+	clone := func() []domain.ClaimDeviceBinding {
+		out := make([]domain.ClaimDeviceBinding, len(in.Bindings))
+		for i, b := range in.Bindings {
+			b.NUMANodes = append([]int(nil), b.NUMANodes...)
+			out[i] = b
+		}
+		return out
+	}
+
+	moved := clone()
+	moved[0].NodeName = "node-b"
+	assert.ErrorIs(t, plan.CheckFresh(moved, true, testNow), ErrStalePlan, "node changed")
+
+	numa := clone()
+	numa[0].NUMANodes = []int{0}
+	assert.ErrorIs(t, plan.CheckFresh(numa, true, testNow), ErrStalePlan, "NUMA changed")
+
+	root := clone()
+	root[1].PCIeRoot = "pci0000:80"
+	assert.ErrorIs(t, plan.CheckFresh(root, true, testNow), ErrStalePlan, "PCIe root changed")
+
+	reordered := clone()
+	reordered[0].NUMANodes = []int{1, 1}
+	require.NoError(t, plan.CheckFresh(reordered, true, testNow), "NUMA lists are compared normalized")
+
+	otherNS := append(clone(), binding("rdma", "mlx9", 0))
+	otherNS[2].ClaimNamespace = "other"
+	require.NoError(t, plan.CheckFresh(otherNS, true, testNow), "bindings from other namespaces are ignored")
 }
