@@ -59,7 +59,7 @@ which policy generation, claim generation and task identity produced it.
 |---|---|---|---|---|
 | 1 | Correct DRA semantics: `resource.k8s.io/v1`, all node scopes, DeviceClass ≠ driver, inline attributes, qualified names | #133 | In review | `k8s_adapter/dra_inventory.go` |
 | 2 | Read-only ResourceClaim observer: Claim → Pod → Node/device binding, no scheduling side effects | #144 | Done (#159) | `k8s_adapter/claim_bindings.go`, `domain.ClaimDeviceBinding` |
-| 3 | Preview / provenance: dry-run task matching, conflicts, BPF key verification | #134 | Done (#161) | `decisionmaker/service/node_policy_preview.go`, `manager/service/node_policy_preview.go` |
+| 3 | Preview / provenance: dry-run task matching and conflicts; intended-key provenance and BPF readback on apply / remove | #134 | Done (#161) | `decisionmaker/service/node_policy_preview.go`, `manager/service/node_policy_preview.go`, `internal/scheduler/priority_tasks.go` |
 | 4 | Static `DRAExecutionPolicy`: portable intent compiled into a bounded execution plan | #145 | API, validation and plan compiler landed; preview wiring and apply path open | `api/manager/executionpolicy`, `api/deployment/crds/draexecutionpolicy-crd.yaml` |
 | 5 | One workload adapter with explicit task-role mapping | #146 | Adapter interface + fixture adapter landed (#147) | `decisionmaker/service/workload_adapter.go`, `decisionmaker/domain/workload_adapter.go` |
 | 6 | Bounded closed-loop runtime controller | — | Not started; blocked on 4 | — |
@@ -79,11 +79,11 @@ the open ones that apply to it.
 | # | Invariant | Status today |
 |---|---|---|
 | I1 | **CPU envelope is a hard boundary.** A task is never moved outside the cpuset established by DRA / cgroups / kubelet. Gthulhu optimizes ordering, slice, weight and locality *inside* it. | Partial — `executionpolicy.Compile` only names CPUs from the allocated cpuset and re-checks every plan; enforcement at apply time is open. |
-| I2 | **No stale policy after release.** Claim deallocation, Pod deletion or policy deletion leaves no runtime entry that can affect a future task. | Partial — the claim observer drops bindings of deleted / released claims and terminated Pods; removal verification at the BPF level is still open. |
+| I2 | **No stale policy after release.** Claim deallocation, Pod deletion or policy deletion leaves no runtime entry that can affect a future task. | Partial — when a node-policy strategy is removed, the scheduler reads the exact key back from both priority maps and logs whether it is gone (`kernelPriorityTasks.remove` / `logNodePolicyChange`, #161). The claim observer drops bindings of deleted / released claims and terminated Pods. Open: nothing yet connects a claim or Pod release to runtime cleanup, because no runtime entry is derived from an allocation yet. |
 | I3 | **TID reuse is harmless.** A policy for an old `(TID, starttime)` never affects a new task with the same TID. | Partial — `TaskIdentity` / `TaskInfo` carry `starttime`; apply-time checks against it are open. |
-| I4 | **No generation rollback.** Observing an older ResourceSlice pool generation or ResourceClaim generation never resurrects an invalid plan. | Partial — inventory discovery and topology resolution use only the newest pool generation; `ExecutionPlan.CheckFresh` rejects a plan whose claim UID / generation / device set changed. |
+| I4 | **No stale allocation.** Observing an older ResourceSlice pool generation, or a claim whose allocation has changed, never resurrects an invalid plan. A claim's `metadata.generation` alone cannot detect this: allocation lives in `status`, so a claim can be released or reallocated without its generation changing. | Partial — inventory discovery and topology resolution use only the newest pool generation; `ExecutionPlan.CheckFresh` compares the full binding tuple (claim UID, generation, driver / pool / device, node, NUMA, PCIe root) for every claim the policy references, so a release, reallocation, or a claim that was missing at compile time and is now allocated, makes the plan stale. |
 | I5 | **Policy generation is monotonic** per policy, and a node never applies a generation older than one it has already applied. | Partial — `NodeSchedulingPolicy.Generation` exists and preview picks the newest cached generation; `ExecutionPlan.Supersedes` refuses older policy generations. |
-| I6 | **Actual ⊆ desired.** Actual BPF state equals, or is a safe subset of, desired state. Unexplained extra entries are a failure. | Partial — node-policy preview reports intended BPF keys (#161); a reconciling verifier is open. |
+| I6 | **Actual ⊆ desired.** Actual BPF state equals, or is a safe subset of, desired state. Unexplained extra entries are a failure. | Partial — live node-policy strategies carry their intended key (`NodePolicyMatch.IntendedKey`), and on apply, replace and remove the scheduler reads that key back from both maps and compares it with the desired values (point-in-time, per key; #161). Preview itself returns matched tasks, conflicts and warnings, not readback. Open: whole-map reconciliation that finds entries no current strategy explains. |
 | I7 | **Restart reconstructs only valid state.** A Decision Maker restart rebuilds only entries that are still justified by current policy + allocation. | Open. |
 | I8 | **Rollback is bounded and observable.** Falling back to the default scheduler behaviour happens within a bounded time and is visible in metrics / events. | Open. |
 | I9 | **Fail closed on stale input.** If allocation or task identity cannot be confirmed (observer not synced, claim generation changed, task gone), the plan is not applied and the fallback is used. | Partial — `QueryClaimDeviceBindings` reports whether caches have synced; unresolved topology is left empty, never guessed; `Compile` returns a `Fallback` plan for an unsynced observer, a missing claim, a misplaced allocation or an unknown cpuset. |
@@ -106,13 +106,20 @@ behaviour, so it carries most of the open invariants. Its design must:
 4. **Be bounded.** Execution classes map to a fixed, admin-owned table of
    runtime parameters; boosts have a TTL (`maxBoostDuration`) with a hard upper
    limit enforced by validation.
-5. **Carry provenance.** A compiled plan records the policy generation and
-   every claim UID + generation it was built from, so preview (Phase 3) can
-   explain it and staleness (I4, I9) can be detected.
-6. **Fail closed (I9).** Stale or missing claims, an unsynced observer, or an
+5. **Carry provenance.** A compiled plan records the policy generation, the
+   complete list of claims the policy references, and for every allocation
+   it used the full binding: claim UID and generation, driver / pool /
+   device, node and topology. Claim generation is not an allocation
+   revision (see I4), so staleness is detected by comparing this whole
+   tuple with the currently observed bindings, including claims that were
+   missing at compile time and have since been allocated.
+6. **Revalidate at apply time.** Freshness is checked against the observed
+   bindings immediately before every apply, not only at compile time; a
+   plan that no longer matches is recompiled, never applied.
+7. **Fail closed (I9).** Stale or missing claims, an unsynced observer, or an
    empty cpuset produce a plan whose state says so and whose action is the
    configured fallback.
-7. **Be previewable before apply.** With `requirePreview`, nothing reaches the
+8. **Be previewable before apply.** With `requirePreview`, nothing reaches the
    BPF map until the plan has been exposed through preview.
 
 The v1alpha1 API, its validation and the compiler live in
