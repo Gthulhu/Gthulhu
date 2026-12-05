@@ -142,6 +142,8 @@ Near-term implementation order:
 5. validate one workload adapter (free5GC/UPF or LLM serving);
 6. add closed-loop runtime control only after static policy and provenance are trustworthy.
 
+Phase status, the correctness invariants new code is reviewed against, and the contract for the static `DRAExecutionPolicy` are kept in [docs/claim2core.md](docs/claim2core.md).
+
 ### Hard boundaries
 
 Gthulhu is **not a GPU scheduler**. `sched_ext` schedules Linux CPU tasks; Gthulhu does not directly schedule CUDA kernels, GPU SMs, MIG, or NIC hardware queues.
@@ -438,6 +440,7 @@ Useful contributor areas include Kubernetes/DRA, eBPF, `sched_ext`, NUMA/topolog
 ## Community
 
 - [2026 Claim2Core roadmap](https://github.com/Gthulhu/Gthulhu/issues/141)
+- [Claim2Core contract, status and invariants](docs/claim2core.md)
 - [GitHub Discussions](https://github.com/Gthulhu/Gthulhu/discussions)
 - [Official documentation](https://gthulhu.org/)
 - [LFX project insights](https://insights.linuxfoundation.org/project/gthulhu)
