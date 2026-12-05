@@ -8,7 +8,7 @@ const blankForm = () => ({
   id: '',
   nodeNames: '',
   nodeSelectors: [emptyPair()],
-  draSelectors: [{ deviceClass: '', attributes: [emptyPair()] }],
+  draSelectors: [{ driver: '', deviceClass: '', attributes: [emptyPair()] }],
   commandRegex: '',
   priority: 10,
   executionTime: 20000000,
@@ -90,10 +90,11 @@ export default function NodePoliciesPage() {
       nodeSelectors: policy.nodeSelectors?.length ? policy.nodeSelectors : [emptyPair()],
       draSelectors: policy.draSelectors?.length
         ? policy.draSelectors.map((selector) => ({
+            driver: selector.driver || '',
             deviceClass: selector.deviceClass || '',
             attributes: selector.attributes?.length ? selector.attributes : [emptyPair()],
           }))
-        : [{ deviceClass: '', attributes: [emptyPair()] }],
+        : [{ driver: '', deviceClass: '', attributes: [emptyPair()] }],
       commandRegex: policy.commandRegex || '',
       priority: policy.priority ?? 10,
       executionTime: policy.executionTime ?? 20000000,
@@ -117,10 +118,10 @@ export default function NodePoliciesPage() {
     });
   };
 
-  const updateDra = (index, value) => {
+  const updateDra = (index, field, value) => {
     setForm((current) => {
       const selectors = [...current.draSelectors];
-      selectors[index] = { ...selectors[index], deviceClass: value };
+      selectors[index] = { ...selectors[index], [field]: value };
       return { ...current, draSelectors: selectors };
     });
   };
@@ -147,8 +148,9 @@ export default function NodePoliciesPage() {
   const handleSave = async () => {
     const nodeSelectors = form.nodeSelectors.filter((item) => item.key.trim() && item.value.trim());
     const draSelectors = form.draSelectors
-      .filter((item) => item.deviceClass.trim())
+      .filter((item) => (item.driver || '').trim() || item.deviceClass.trim())
       .map((item) => ({
+        driver: (item.driver || '').trim(),
         deviceClass: item.deviceClass.trim(),
         attributes: item.attributes.filter((attr) => attr.key.trim() && attr.value.trim()),
       }));
@@ -233,7 +235,7 @@ export default function NodePoliciesPage() {
                     <td style={{ fontFamily: 'monospace', fontSize: 12 }}>{policy.id?.slice(-8)}</td>
                     <td>{policy.nodeNames?.join(', ') || '--'}</td>
                     <td>{policy.nodeSelectors?.map((item) => `${item.key}=${item.value}`).join(', ') || '--'}</td>
-                    <td>{policy.draSelectors?.map((item) => item.deviceClass).join(', ') || '--'}</td>
+                    <td>{policy.draSelectors?.map((item) => [item.driver, item.deviceClass].filter(Boolean).join(' / ')).join(', ') || '--'}</td>
                     <td style={{ fontFamily: 'monospace', fontSize: 12 }}>{policy.commandRegex || '--'}</td>
                     <td>{policy.priority}</td>
                     <td>{policy.executionTime} ns</td>
@@ -295,7 +297,8 @@ export default function NodePoliciesPage() {
             {form.draSelectors.map((selector, draIndex) => (
               <div key={draIndex} className="card" style={{ marginBottom: 8, padding: 12 }}>
                 <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-                  <input className="form-input" placeholder="Device class" value={selector.deviceClass} onChange={(event) => updateDra(draIndex, event.target.value)} />
+                  <input className="form-input" placeholder="DRA driver (e.g. gpu.nvidia.com)" value={selector.driver || ''} onChange={(event) => updateDra(draIndex, 'driver', event.target.value)} />
+                  <input className="form-input" placeholder="DeviceClass name" value={selector.deviceClass} onChange={(event) => updateDra(draIndex, 'deviceClass', event.target.value)} />
                   <button className="btn btn-danger btn-sm" type="button" onClick={() => setForm({ ...form, draSelectors: form.draSelectors.filter((_, index) => index !== draIndex) })}><X size={14} /></button>
                 </div>
                 <PairRows
@@ -311,7 +314,7 @@ export default function NodePoliciesPage() {
                 />
               </div>
             ))}
-            <button className="btn btn-ghost btn-sm" type="button" onClick={() => setForm({ ...form, draSelectors: [...form.draSelectors, { deviceClass: '', attributes: [emptyPair()] }] })}>+ Add DRA Selector</button>
+            <button className="btn btn-ghost btn-sm" type="button" onClick={() => setForm({ ...form, draSelectors: [...form.draSelectors, { driver: '', deviceClass: '', attributes: [emptyPair()] }] })}>+ Add DRA Selector</button>
           </div>
           <div className="form-group">
             <label className="form-label">Command Regex (/proc/PID/comm)</label>

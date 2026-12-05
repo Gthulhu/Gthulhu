@@ -8,6 +8,9 @@ import (
 )
 
 type DRASelectorPayload struct {
+	// Driver is the DRA driver name that publishes the device (ResourceSlice spec.driver).
+	Driver string `json:"driver,omitempty"`
+	// DeviceClass is the name of a resource.k8s.io DeviceClass object.
 	DeviceClass string          `json:"deviceClass,omitempty"`
 	Attributes  []LabelSelector `json:"attributes,omitempty"`
 }
@@ -45,6 +48,7 @@ func convertRequestDRASelectorsToDomain(selectors []DRASelectorPayload) []domain
 	result := make([]domain.DRASelector, len(selectors))
 	for i, s := range selectors {
 		result[i] = domain.DRASelector{
+			Driver:      s.Driver,
 			DeviceClass: s.DeviceClass,
 			Attributes:  make([]domain.LabelSelector, len(s.Attributes)),
 		}
@@ -208,6 +212,7 @@ func convertDomainNodePolicyToResponse(p *domain.NodeSchedulingPolicy) *NodeSche
 	attrs := make([]DRASelectorPayload, len(p.DRASelectors))
 	for i, s := range p.DRASelectors {
 		attrs[i] = DRASelectorPayload{
+			Driver:      s.Driver,
 			DeviceClass: s.DeviceClass,
 			Attributes:  convertDomainLabelSelectorsToResponseLabelSelectors(s.Attributes),
 		}
