@@ -71,7 +71,7 @@ rules:
     resources: ["deployments", "daemonsets", "replicasets"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["resource.k8s.io"]
-    resources: ["resourceclaims", "resourceslices"]
+    resources: ["resourceclaims", "resourceslices", "deviceclasses"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["gthulhu.io"]
     resources: ["schedulingstrategies", "schedulingintents", "podschedulingmetrics"]

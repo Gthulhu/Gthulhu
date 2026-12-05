@@ -37,6 +37,8 @@ spec:
                   items:
                     type: object
                     properties:
+                      driver:
+                        type: string
                       deviceClass:
                         type: string
                       attributes:

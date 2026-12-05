@@ -2778,6 +2778,11 @@ const docTemplate = `{
                     }
                 },
                 "deviceClass": {
+                    "description": "DeviceClass is the name of a resource.k8s.io DeviceClass object.",
+                    "type": "string"
+                },
+                "driver": {
+                    "description": "Driver is the DRA driver name that publishes the device (ResourceSlice spec.driver).",
                     "type": "string"
                 }
             }
