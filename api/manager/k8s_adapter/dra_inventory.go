@@ -176,13 +176,13 @@ func (a *Adapter) newDRAMatcher(ctx context.Context, version string, selector do
 	return m, nil
 }
 
-// driverEqualityRe finds `device.driver == "name"` (either quote style and
-// either operand order) in a DeviceClass CEL selector.
+// driverEqualityRe matches a whole conjunct of the form
+// `device.driver == "name"` (either quote style, either operand order).
 var driverEqualityRe = regexp.MustCompile(
-	`device\.driver\s*==\s*["']([^"']+)["']|["']([^"']+)["']\s*==\s*device\.driver`)
+	`^(?:device\.driver\s*==\s*(?:"([^"\\]*)"|'([^'\\]*)')|(?:"([^"\\]*)"|'([^'\\]*)')\s*==\s*device\.driver)$`)
 
-// celNegationRe finds a logical "!" (but not the "!=" operator).
-var celNegationRe = regexp.MustCompile(`!([^=]|$)`)
+// driverReferenceRe finds any reference to the device's driver.
+var driverReferenceRe = regexp.MustCompile(`\bdevice\.driver\b`)
 
 // deviceClassDriver resolves a DeviceClass name to the DRA driver it selects.
 //
@@ -214,18 +214,12 @@ func driverFromDeviceClass(class *unstructured.Unstructured) (string, error) {
 		if !ok {
 			continue
 		}
-		expr := getUnstructuredStr(sel, "cel", "expression")
-		// Selectors are ANDed together, but a driver term inside a
-		// disjunction or negation does not constrain the whole expression.
-		if expr == "" || strings.Contains(expr, "||") || celNegationRe.MatchString(expr) {
-			continue
+		drivers, err := celConjunctDrivers(getUnstructuredStr(sel, "cel", "expression"))
+		if err != nil {
+			return "", err
 		}
-		for _, match := range driverEqualityRe.FindAllStringSubmatch(expr, -1) {
-			name := match[1]
-			if name == "" {
-				name = match[2]
-			}
-			found[name] = struct{}{}
+		for _, d := range drivers {
+			found[d] = struct{}{}
 		}
 	}
 	switch len(found) {
@@ -237,6 +231,119 @@ func driverFromDeviceClass(class *unstructured.Unstructured) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("CEL selectors require more than one DRA driver; no device can match")
+}
+
+// celConjunctDrivers extracts the drivers that a CEL expression requires.
+//
+// Only a restricted syntax is understood: the expression is split into its
+// top-level `&&` conjuncts. A conjunct that is exactly
+// `device.driver == "name"` (optionally parenthesised) requires that driver.
+// A conjunct that does not mention device.driver is ignored, which can only
+// widen the match. Any other conjunct that mentions device.driver — a
+// negation, a disjunction, a comparison with false, a function call — is
+// rejected, because treating it as a positive requirement could select the
+// wrong driver.
+func celConjunctDrivers(expr string) ([]string, error) {
+	var drivers []string
+	for _, conjunct := range splitTopLevelAnd(expr) {
+		c := stripOuterParens(strings.TrimSpace(conjunct))
+		if m := driverEqualityRe.FindStringSubmatch(c); m != nil {
+			for _, name := range m[1:] {
+				if name != "" {
+					drivers = append(drivers, name)
+					break
+				}
+			}
+			continue
+		}
+		if driverReferenceRe.MatchString(c) {
+			return nil, fmt.Errorf("unsupported CEL condition on device.driver %q; set the selector's driver field instead", c)
+		}
+	}
+	return drivers, nil
+}
+
+// splitTopLevelAnd splits a CEL expression on `&&` operators that are outside
+// parentheses, brackets and string literals. `||` and the ternary operator
+// bind more loosely than `&&`, so when either appears at the top level the
+// expression is not a conjunction and is returned whole.
+func splitTopLevelAnd(expr string) []string {
+	var parts []string
+	depth, start := 0, 0
+	var quote byte
+	for i := 0; i < len(expr); i++ {
+		ch := expr[i]
+		if quote != 0 {
+			switch ch {
+			case '\\':
+				i++
+			case quote:
+				quote = 0
+			}
+			continue
+		}
+		switch ch {
+		case '"', '\'':
+			quote = ch
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case '?':
+			if depth == 0 {
+				return []string{expr}
+			}
+		case '|':
+			if depth == 0 && i+1 < len(expr) && expr[i+1] == '|' {
+				return []string{expr}
+			}
+		case '&':
+			if depth == 0 && i+1 < len(expr) && expr[i+1] == '&' {
+				parts = append(parts, expr[start:i])
+				i++
+				start = i + 1
+			}
+		}
+	}
+	return append(parts, expr[start:])
+}
+
+// stripOuterParens removes parentheses that enclose the whole expression.
+func stripOuterParens(expr string) string {
+	for len(expr) >= 2 && expr[0] == '(' && expr[len(expr)-1] == ')' {
+		depth := 0
+		enclosesAll := true
+		var quote byte
+		for i := 0; i < len(expr)-1; i++ {
+			ch := expr[i]
+			if quote != 0 {
+				switch ch {
+				case '\\':
+					i++
+				case quote:
+					quote = 0
+				}
+				continue
+			}
+			switch ch {
+			case '"', '\'':
+				quote = ch
+			case '(':
+				depth++
+			case ')':
+				depth--
+			}
+			if depth == 0 {
+				enclosesAll = false
+				break
+			}
+		}
+		if !enclosesAll {
+			break
+		}
+		expr = strings.TrimSpace(expr[1 : len(expr)-1])
+	}
+	return expr
 }
 
 // matchingNodeScopes returns the node scope of every device (in the given
