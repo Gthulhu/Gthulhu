@@ -1,0 +1,132 @@
+# DRAExecutionPolicy (Claim2Core Phase 4, issue #145).
+#
+# Portable workload intent: task roles mapped to admin-owned execution
+# classes, compiled per workload inside the DRA/cgroup CPU envelope. See
+# docs/claim2core.md. Schema bounds mirror
+# api/manager/executionpolicy/validate.go, which remains the authority
+# (e.g. permitted classes come from the admin class table).
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: draexecutionpolicies.scheduling.gthulhu.io
+spec:
+  group: scheduling.gthulhu.io
+  scope: Namespaced
+  names:
+    plural: draexecutionpolicies
+    singular: draexecutionpolicy
+    kind: DRAExecutionPolicy
+    shortNames:
+      - drapolicy
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      additionalPrinterColumns:
+        - name: Claims
+          type: string
+          jsonPath: .spec.resourceClaims
+        - name: Fallback
+          type: string
+          jsonPath: .spec.safety.fallback
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [workloadSelector, resourceClaims, taskRoles]
+              properties:
+                workloadSelector:
+                  description: Selects the Pods the policy applies to. Must not be empty.
+                  type: object
+                  minProperties: 1
+                  properties:
+                    matchLabels:
+                      type: object
+                      additionalProperties:
+                        type: string
+                    matchExpressions:
+                      type: array
+                      items:
+                        type: object
+                        required: [key, operator]
+                        properties:
+                          key:
+                            type: string
+                          operator:
+                            type: string
+                            enum: [In, NotIn, Exists, DoesNotExist]
+                          values:
+                            type: array
+                            items:
+                              type: string
+                resourceClaims:
+                  description: Pod-local claim reference names (pod.spec.resourceClaims[].name) whose allocation defines the execution envelope.
+                  type: array
+                  minItems: 1
+                  maxItems: 32
+                  x-kubernetes-list-type: set
+                  items:
+                    type: string
+                    maxLength: 63
+                    pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                topology:
+                  type: object
+                  properties:
+                    respectAllocatedCPUSet:
+                      description: Require a known allocated cpuset before producing a plan. Defaults to true. A plan never names CPUs outside a known cpuset.
+                      type: boolean
+                      default: true
+                    preferSameNUMA:
+                      type: boolean
+                    preferSamePCIeRoot:
+                      description: Recorded for provenance only in v1alpha1.
+                      type: boolean
+                taskRoles:
+                  type: array
+                  minItems: 1
+                  maxItems: 16
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [name]
+                  items:
+                    type: object
+                    required: [name, selector, executionClass]
+                    properties:
+                      name:
+                        type: string
+                        minLength: 1
+                        maxLength: 63
+                      selector:
+                        type: object
+                        required: [registeredRole]
+                        properties:
+                          registeredRole:
+                            description: Role name assigned by a workload adapter.
+                            type: string
+                            minLength: 1
+                            maxLength: 63
+                      executionClass:
+                        type: string
+                        enum: [latency-critical, throughput-oriented, communication-progress, background]
+                safety:
+                  type: object
+                  properties:
+                    requirePreview:
+                      type: boolean
+                      default: true
+                    maxBoostDuration:
+                      description: TTL of any boosting class, at most 5m. Defaults to 30s.
+                      type: string
+                      pattern: '^([0-9]+(\.[0-9]+)?(ms|s|m))+$'
+                    failClosedOnStaleClaim:
+                      type: boolean
+                      default: true
+                    fallback:
+                      type: string
+                      enum: [default-scheduler]
+                      default: default-scheduler

@@ -114,7 +114,7 @@ func TestClaimBindingsObserveAllocationAndTopology(t *testing.T) {
 	})
 	assert.Equal(t, domain.ClaimDeviceBinding{
 		ClaimUID: "claim-uid", ClaimGeneration: 1, ClaimNamespace: "ns", ClaimName: "claim",
-		PodUID: "pod", NodeName: "node-a", Request: "gpu", Driver: "gpu.example.com",
+		PodUID: "pod", PodClaimName: "gpu", NodeName: "node-a", Request: "gpu", Driver: "gpu.example.com",
 		Pool: "pool-a", Device: "dev0", NUMANodes: []int{1}, PCIeRoot: "root-a", PCIBusID: "0000:01:00.0",
 		ResourceSliceUID: "slice-uid", ResourceSliceGeneration: 2, PoolGeneration: 3,
 	}, got[0])

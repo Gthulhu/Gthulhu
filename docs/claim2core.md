@@ -60,7 +60,7 @@ which policy generation, claim generation and task identity produced it.
 | 1 | Correct DRA semantics: `resource.k8s.io/v1`, all node scopes, DeviceClass ≠ driver, inline attributes, qualified names | #133 | In review | `k8s_adapter/dra_inventory.go` |
 | 2 | Read-only ResourceClaim observer: Claim → Pod → Node/device binding, no scheduling side effects | #144 | Done (#159) | `k8s_adapter/claim_bindings.go`, `domain.ClaimDeviceBinding` |
 | 3 | Preview / provenance: dry-run task matching, conflicts, BPF key verification | #134 | Done (#161) | `decisionmaker/service/node_policy_preview.go`, `manager/service/node_policy_preview.go` |
-| 4 | Static `DRAExecutionPolicy`: portable intent compiled into a bounded execution plan | #145 | Next | — |
+| 4 | Static `DRAExecutionPolicy`: portable intent compiled into a bounded execution plan | #145 | API, validation and plan compiler landed; preview wiring and apply path open | `api/manager/executionpolicy`, `api/deployment/crds/draexecutionpolicy-crd.yaml` |
 | 5 | One workload adapter with explicit task-role mapping | #146 | Adapter interface + fixture adapter landed (#147) | `decisionmaker/service/workload_adapter.go`, `decisionmaker/domain/workload_adapter.go` |
 | 6 | Bounded closed-loop runtime controller | — | Not started; blocked on 4 | — |
 
@@ -78,15 +78,15 @@ the open ones that apply to it.
 
 | # | Invariant | Status today |
 |---|---|---|
-| I1 | **CPU envelope is a hard boundary.** A task is never moved outside the cpuset established by DRA / cgroups / kubelet. Gthulhu optimizes ordering, slice, weight and locality *inside* it. | Open — no Claim2Core write path exists yet. Phase 4 must enforce it at compile time (plan) and apply time. |
+| I1 | **CPU envelope is a hard boundary.** A task is never moved outside the cpuset established by DRA / cgroups / kubelet. Gthulhu optimizes ordering, slice, weight and locality *inside* it. | Partial — `executionpolicy.Compile` only names CPUs from the allocated cpuset and re-checks every plan; enforcement at apply time is open. |
 | I2 | **No stale policy after release.** Claim deallocation, Pod deletion or policy deletion leaves no runtime entry that can affect a future task. | Partial — the claim observer drops bindings of deleted / released claims and terminated Pods; removal verification at the BPF level is still open. |
 | I3 | **TID reuse is harmless.** A policy for an old `(TID, starttime)` never affects a new task with the same TID. | Partial — `TaskIdentity` / `TaskInfo` carry `starttime`; apply-time checks against it are open. |
-| I4 | **No generation rollback.** Observing an older ResourceSlice pool generation or ResourceClaim generation never resurrects an invalid plan. | Partial — inventory discovery and topology resolution use only the newest pool generation; plans do not exist yet. |
-| I5 | **Policy generation is monotonic** per policy, and a node never applies a generation older than one it has already applied. | Partial — `NodeSchedulingPolicy.Generation` exists and preview picks the newest cached generation. |
+| I4 | **No generation rollback.** Observing an older ResourceSlice pool generation or ResourceClaim generation never resurrects an invalid plan. | Partial — inventory discovery and topology resolution use only the newest pool generation; `ExecutionPlan.CheckFresh` rejects a plan whose claim UID / generation / device set changed. |
+| I5 | **Policy generation is monotonic** per policy, and a node never applies a generation older than one it has already applied. | Partial — `NodeSchedulingPolicy.Generation` exists and preview picks the newest cached generation; `ExecutionPlan.Supersedes` refuses older policy generations. |
 | I6 | **Actual ⊆ desired.** Actual BPF state equals, or is a safe subset of, desired state. Unexplained extra entries are a failure. | Partial — node-policy preview reports intended BPF keys (#161); a reconciling verifier is open. |
 | I7 | **Restart reconstructs only valid state.** A Decision Maker restart rebuilds only entries that are still justified by current policy + allocation. | Open. |
 | I8 | **Rollback is bounded and observable.** Falling back to the default scheduler behaviour happens within a bounded time and is visible in metrics / events. | Open. |
-| I9 | **Fail closed on stale input.** If allocation or task identity cannot be confirmed (observer not synced, claim generation changed, task gone), the plan is not applied and the fallback is used. | Partial — `QueryClaimDeviceBindings` reports whether caches have synced; unresolved topology is left empty, never guessed. |
+| I9 | **Fail closed on stale input.** If allocation or task identity cannot be confirmed (observer not synced, claim generation changed, task gone), the plan is not applied and the fallback is used. | Partial — `QueryClaimDeviceBindings` reports whether caches have synced; unresolved topology is left empty, never guessed; `Compile` returns a `Fallback` plan for an unsynced observer, a missing claim, a misplaced allocation or an unknown cpuset. |
 | I10 | **Kubernetes is not on the hot path.** No API-server request happens per scheduling decision; runtime decisions use node-local caches and BPF maps. | Enforced by design — observers are informer-backed and `QueryClaimDeviceBindings` never calls Kubernetes. |
 
 ## 4. Contract for Phase 4 (`DRAExecutionPolicy`)
@@ -114,6 +114,22 @@ behaviour, so it carries most of the open invariants. Its design must:
    configured fallback.
 7. **Be previewable before apply.** With `requirePreview`, nothing reaches the
    BPF map until the plan has been exposed through preview.
+
+The v1alpha1 API, its validation and the compiler live in
+`api/manager/executionpolicy`; the CRD is
+`api/deployment/crds/draexecutionpolicy-crd.yaml` and a sample is in
+`api/deployment/examples/draexecutionpolicy-sample.yaml`. The default
+execution-class table is:
+
+| Class | Priority | Time slice | Device-local CPUs | Boost TTL |
+|---|---:|---:|---|---|
+| `latency-critical` | 10 | 2 ms | yes | `maxBoostDuration` |
+| `communication-progress` | 5 | 1 ms | yes | `maxBoostDuration` |
+| `throughput-oriented` | 0 | 20 ms | no | — |
+| `background` | 0 | 5 ms | no | — |
+
+Priority follows strategy semantics (> 0 boosts, 0 does not). Admins may
+supply their own table, bounded to priority ≤ 20 and time slice ≤ 100 ms.
 
 Explicit non-goals for Phase 4: adaptive ML/RL, unconstrained priority
 tuning, GPU-kernel scheduling, moving tasks outside the DRA/cgroup CPU

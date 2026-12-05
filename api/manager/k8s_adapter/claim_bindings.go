@@ -135,7 +135,7 @@ func (o *claimObserver) reconcile() {
 				b := domain.ClaimDeviceBinding{
 					ClaimUID: claim.GetUID(), ClaimGeneration: claim.GetGeneration(),
 					ClaimNamespace: claim.GetNamespace(), ClaimName: claim.GetName(),
-					PodUID: pod.UID, NodeName: pod.Spec.NodeName,
+					PodUID: pod.UID, PodClaimName: ref.Name, NodeName: pod.Spec.NodeName,
 					Request: getUnstructuredStr(result, "request"),
 					Driver:  getUnstructuredStr(result, "driver"), Pool: getUnstructuredStr(result, "pool"),
 					Device: getUnstructuredStr(result, "device"),
