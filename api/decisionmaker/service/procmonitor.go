@@ -131,18 +131,29 @@ func readTask(dir string, tgid, tid int) (task domain.TaskInfo, err error) {
 		StartTime: startTime, KernelThread: flags&0x00200000 != 0, // PF_KTHREAD
 	}
 	// Prefer a hierarchy with a pod UID; otherwise use the unified (v2)
-	// hierarchy or the first path on legacy (v1) machines.
+	// hierarchy or the first path on legacy (v1) machines. Independently,
+	// remember the path in the hierarchy that carries the cpuset
+	// controller: on v1 the hierarchies' paths can differ.
+	podFound := false
 	for line := range strings.SplitSeq(string(cgroups), "\n") {
 		parts := strings.SplitN(line, ":", 3)
 		if len(parts) != 3 {
 			continue
 		}
+		unified := parts[0] == "0" && parts[1] == ""
+		if slices.Contains(strings.Split(parts[1], ","), "cpuset") || (unified && task.CpusetCgroupPath == "") {
+			task.CpusetCgroupPath = parts[2]
+		}
+		if podFound {
+			continue
+		}
 		if match := podRegex.FindStringSubmatch(parts[2]); match != nil {
 			task.CgroupPath = parts[2]
 			task.PodUID = strings.ReplaceAll(match[1], "_", "-")
-			break
+			podFound = true
+			continue
 		}
-		if task.CgroupPath == "" || parts[0] == "0" && parts[1] == "" {
+		if task.CgroupPath == "" || unified {
 			task.CgroupPath = parts[2]
 		}
 	}

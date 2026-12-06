@@ -129,7 +129,10 @@ func Compile(in CompileInput) (*ExecutionPlan, error) {
 	// Allocation: only bindings of this Pod, for the referenced claims.
 	var reasons, staleness []string
 	if !in.BindingsSynced {
-		staleness = append(staleness, "claim observer has not synced")
+		// Unsynced or stale bindings fail closed regardless of
+		// failClosedOnStaleClaim: CPU preferences would otherwise be
+		// derived from allocations that may no longer exist.
+		reasons = append(reasons, "claim observer has not synced")
 	}
 	byClaim := make(map[string][]dmdomain.ClaimBinding)
 	for _, b := range in.Bindings {

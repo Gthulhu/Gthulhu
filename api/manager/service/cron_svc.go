@@ -23,6 +23,13 @@ func (svc *Service) ReconcileIntents(ctx context.Context) error {
 		return domain.ErrNoClient
 	}
 
+	// Step 0: Push each node's ResourceClaim bindings to its DM. This uses
+	// only the informer cache, so it runs first and does not depend on the
+	// database-backed steps below succeeding.
+	if err := svc.syncClaimBindingsToDMs(ctx); err != nil {
+		logger.Logger(ctx).Warn().Err(err).Msg("failed to sync claim bindings during reconciliation")
+	}
+
 	// Step 1: Refresh stale intents (handle pod restarts)
 	if err := svc.refreshStaleIntents(ctx); err != nil {
 		logger.Logger(ctx).Warn().Err(err).Msg("failed to refresh stale intents during reconciliation")
@@ -48,10 +55,6 @@ func (svc *Service) ReconcileIntents(ctx context.Context) error {
 		logger.Logger(ctx).Warn().Err(err).Msg("failed to resync node intents during reconciliation")
 	}
 
-	// Step 6: Push each node's ResourceClaim bindings to its DM
-	if err := svc.syncClaimBindingsToDMs(ctx); err != nil {
-		logger.Logger(ctx).Warn().Err(err).Msg("failed to sync claim bindings during reconciliation")
-	}
 	return nil
 }
 

@@ -219,6 +219,9 @@ type ExecutionPlan struct {
 	// AssignmentConflicts records tasks several roles or plans claimed.
 	Assignments         []TaskAssignment     `json:"assignments,omitempty"`
 	AssignmentConflicts []AssignmentConflict `json:"assignmentConflicts,omitempty"`
+	// AssignmentWarnings belong to the latest AssignTasks call; Warnings
+	// are fixed at compile time.
+	AssignmentWarnings []string `json:"assignmentWarnings,omitempty"`
 }
 
 type ClaimProvenance struct {
