@@ -27,6 +27,11 @@ scheduler:
   mode: gthulhu
   kernel_mode: false # experimental feature
   max_time_watchdog: true
+  # Kernel mode only: compare the whole priority map with the desired
+  # strategies every N seconds (0 = 30s default, negative disables), and
+  # optionally remove entries no current strategy explains.
+  # map_audit_interval_sec: 30
+  # map_audit_remove_extra: false
 # simple_scheduler is only applied if mode = simple
 simple_scheduler:
   enable_fifo: true

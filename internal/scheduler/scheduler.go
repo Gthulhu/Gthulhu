@@ -283,6 +283,17 @@ func Run(args []string) error {
 			go pollKernelStrategies(ctx, strategyClient, cfg.Api.Url, time.Duration(cfg.Api.Interval)*time.Second, &latest)
 		}
 		priorities := kernelPriorityTasks{writer: bpfModule, lookup: readPriorityTask, startTime: readTaskStartTime, logger: slog.Default()}
+		var audit *mapAuditor
+		if strategyClient != nil {
+			// Only the snapshot path tracks the full desired state; with the
+			// plugin path every entry would look unexplained.
+			audit = &mapAuditor{
+				interval:    time.Duration(cfg.Scheduler.MapAuditInterval()) * time.Second,
+				removeExtra: cfg.Scheduler.MapAuditRemoveExtra,
+				listKeys:    listPriorityKeys,
+				now:         time.Now,
+			}
+		}
 		for {
 			if strategyClient != nil {
 				if snapshot := latest.Swap(nil); snapshot != nil {
@@ -293,6 +304,7 @@ func Run(args []string) error {
 					// reused or whose task exited (invariant I3).
 					priorities.verifyIdentities()
 				}
+				audit.maybeRun(&priorities)
 			} else {
 				changed, removed := p.GetChangedStrategies()
 				for _, strategy := range changed {
