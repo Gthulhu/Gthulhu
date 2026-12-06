@@ -86,6 +86,15 @@ func Compile(in CompileInput) (*ExecutionPlan, error) {
 	if w.Namespace == "" {
 		return nil, errors.New("invalid workload: namespace is required")
 	}
+	// Pod UID and node are the plan's identity: without them bindings,
+	// freshness and supersession cannot be tied to one Pod instance.
+	// This does not depend on failClosedOnStaleClaim.
+	if w.PodUID == "" {
+		return nil, errors.New("invalid workload: pod UID is required")
+	}
+	if w.NodeName == "" {
+		return nil, errors.New("invalid workload: node name is required")
+	}
 	if policy.Namespace != w.Namespace {
 		return nil, fmt.Errorf("%w: policy namespace %q, workload namespace %q", ErrWorkloadNotSelected, policy.Namespace, w.Namespace)
 	}
@@ -141,10 +150,21 @@ func Compile(in CompileInput) (*ExecutionPlan, error) {
 				// the binding cannot describe this workload instance.
 				reasons = append(reasons, fmt.Sprintf("claim %q is bound on node %q, workload runs on %q", name, b.NodeName, w.NodeName))
 			}
+			// Independent of failClosedOnStaleClaim: an allocation whose
+			// node selector excludes (or cannot be checked against) the
+			// node is not usable there.
+			switch b.NodeEligibility {
+			case domain.NodeEligible:
+			case domain.NodeIneligible:
+				reasons = append(reasons, fmt.Sprintf("claim %q allocation's node selector excludes node %q", name, w.NodeName))
+			default:
+				reasons = append(reasons, fmt.Sprintf("claim %q allocation's node eligibility for node %q is unknown", name, w.NodeName))
+			}
 			plan.Claims = append(plan.Claims, ClaimProvenance{
 				PodClaimName: name, ClaimUID: b.ClaimUID, ClaimGeneration: b.ClaimGeneration,
 				Request: b.Request, Driver: b.Driver, Pool: b.Pool, Device: b.Device,
-				NodeName: b.NodeName, NUMANodes: normalizeNUMA(b.NUMANodes), PCIeRoot: b.PCIeRoot,
+				NodeName: b.NodeName, NodeEligibility: b.NodeEligibility,
+				NUMANodes: normalizeNUMA(b.NUMANodes), PCIeRoot: b.PCIeRoot,
 			})
 			for _, n := range b.NUMANodes {
 				numa[n] = true
@@ -296,10 +316,14 @@ func (p *ExecutionPlan) CheckFresh(bindings []domain.ClaimDeviceBinding, synced 
 		if b.NodeName != p.NodeName {
 			return fmt.Errorf("%w: claim %q is now bound on node %q, plan is for %q", ErrStalePlan, b.PodClaimName, b.NodeName, p.NodeName)
 		}
+		if b.NodeEligibility != domain.NodeEligible {
+			return fmt.Errorf("%w: claim %q allocation node eligibility is %q", ErrStalePlan, b.PodClaimName, b.NodeEligibility)
+		}
 		got[provenanceKey(ClaimProvenance{
 			PodClaimName: b.PodClaimName, ClaimUID: b.ClaimUID, ClaimGeneration: b.ClaimGeneration,
 			Request: b.Request, Driver: b.Driver, Pool: b.Pool, Device: b.Device,
-			NodeName: b.NodeName, NUMANodes: normalizeNUMA(b.NUMANodes), PCIeRoot: b.PCIeRoot,
+			NodeName: b.NodeName, NodeEligibility: b.NodeEligibility,
+			NUMANodes: normalizeNUMA(b.NUMANodes), PCIeRoot: b.PCIeRoot,
 		})]++
 	}
 	if len(got) != len(want) {
@@ -319,9 +343,9 @@ func (p *ExecutionPlan) CheckFresh(bindings []domain.ClaimDeviceBinding, synced 
 }
 
 func provenanceKey(c ClaimProvenance) string {
-	return fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s\x00%s\x00%s\x00%s\x00%v\x00%s",
+	return fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00%v\x00%s",
 		c.PodClaimName, c.ClaimUID, c.ClaimGeneration, c.Request, c.Driver, c.Pool, c.Device,
-		c.NodeName, c.NUMANodes, c.PCIeRoot)
+		c.NodeName, c.NodeEligibility, c.NUMANodes, c.PCIeRoot)
 }
 
 // normalizeNUMA returns a sorted, de-duplicated copy.

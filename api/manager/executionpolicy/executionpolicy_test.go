@@ -48,7 +48,7 @@ func llmDecodePolicy() *DRAExecutionPolicy {
 func binding(podClaim, device string, numa int) domain.ClaimDeviceBinding {
 	return domain.ClaimDeviceBinding{
 		ClaimUID: types.UID("uid-" + podClaim), ClaimGeneration: 1, ClaimNamespace: "llm", ClaimName: "claim-" + podClaim,
-		PodUID: "pod-1", PodClaimName: podClaim, NodeName: "node-a", Request: podClaim,
+		PodUID: "pod-1", PodClaimName: podClaim, NodeName: "node-a", NodeEligibility: domain.NodeEligible, Request: podClaim,
 		Driver: podClaim + ".example.com", Pool: "pool", Device: device,
 		NUMANodes: []int{numa}, PCIeRoot: "pci0000:00",
 	}
@@ -458,4 +458,43 @@ func TestCheckFreshDetectsNodeAndTopologyChanges(t *testing.T) {
 	otherNS := append(clone(), binding("rdma", "mlx9", 0))
 	otherNS[2].ClaimNamespace = "other"
 	require.NoError(t, plan.CheckFresh(otherNS, true, testNow), "bindings from other namespaces are ignored")
+}
+
+func TestCompileRequiresWorkloadIdentity(t *testing.T) {
+	for name, mutate := range map[string]func(*Workload){
+		"pod UID": func(w *Workload) { w.PodUID = "" },
+		"node":    func(w *Workload) { w.NodeName = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := readyInput()
+			// Even with the stale-claim opt-out, identity is required.
+			in.Policy.Spec.Safety.FailClosedOnStaleClaim = ptr(false)
+			mutate(&in.Workload)
+			_, err := Compile(in)
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestCompileFallsBackOnIneligibleAllocationNode(t *testing.T) {
+	for _, eligibility := range []domain.NodeEligibility{domain.NodeIneligible, domain.NodeEligibilityUnknown, ""} {
+		t.Run(string(eligibility), func(t *testing.T) {
+			in := readyInput()
+			in.Policy.Spec.Safety.FailClosedOnStaleClaim = ptr(false)
+			in.Bindings[1].NodeEligibility = eligibility
+			plan, err := Compile(in)
+			require.NoError(t, err)
+			assert.Equal(t, PlanFallback, plan.State)
+			assert.Empty(t, plan.Roles)
+		})
+	}
+}
+
+func TestCheckFreshDetectsEligibilityChange(t *testing.T) {
+	in := readyInput()
+	plan, err := Compile(in)
+	require.NoError(t, err)
+	changed := append([]domain.ClaimDeviceBinding(nil), in.Bindings...)
+	changed[0].NodeEligibility = domain.NodeIneligible
+	assert.ErrorIs(t, plan.CheckFresh(changed, true, testNow), ErrStalePlan)
 }

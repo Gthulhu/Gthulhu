@@ -44,7 +44,9 @@ spec:
                 workloadSelector:
                   description: Selects the Pods the policy applies to. Must not be empty.
                   type: object
-                  minProperties: 1
+                  x-kubernetes-validations:
+                    - rule: "(has(self.matchLabels) && size(self.matchLabels) > 0) || (has(self.matchExpressions) && size(self.matchExpressions) > 0)"
+                      message: workloadSelector must contain at least one label or expression
                   properties:
                     matchLabels:
                       type: object

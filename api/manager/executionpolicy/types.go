@@ -15,6 +15,7 @@ package executionpolicy
 import (
 	"time"
 
+	"github.com/Gthulhu/api/manager/domain"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -225,8 +226,11 @@ type ClaimProvenance struct {
 	Pool            string    `json:"pool"`
 	Device          string    `json:"device"`
 	NodeName        string    `json:"nodeName"`
-	NUMANodes       []int     `json:"numaNodes,omitempty"`
-	PCIeRoot        string    `json:"pcieRoot,omitempty"`
+	// NodeEligibility is whether NodeName satisfies the allocation's node
+	// selector.
+	NodeEligibility domain.NodeEligibility `json:"nodeEligibility"`
+	NUMANodes       []int                  `json:"numaNodes,omitempty"`
+	PCIeRoot        string                 `json:"pcieRoot,omitempty"`
 }
 
 // ExecutionDomain is the envelope a plan acts in.
