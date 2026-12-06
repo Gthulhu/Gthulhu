@@ -32,7 +32,7 @@ func setupFakeProcDir(t *testing.T) string {
 	}
 
 	// stat
-	statLine := "1234 (nginx) S 1 2 3 4 5 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+	statLine := "1234 (nginx) S 1 2 3 4 5 0 0 0 0 0 0 0 0 0 0 0 0 0 4242"
 	if err := os.WriteFile(filepath.Join(pidDir, "stat"), []byte(statLine), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -77,6 +77,8 @@ func TestFindPodInfoFrom(t *testing.T) {
 	assert.EqualValues(t, p.Processes[0].ContainerID, "10ec3c89629f71226b227e6510b2d465168b24005bbdcc5d7940517080830635", "unexpected containerID")
 	require.Len(t, p.Processes, 1, "should have one process")
 	assert.EqualValues(t, p.Processes[0].Command, "nginx", "unexpected command")
+	assert.EqualValues(t, 1, p.Processes[0].PPID, "unexpected ppid")
+	assert.EqualValues(t, 4242, p.Processes[0].StartTime, "unexpected start time")
 
 	p2 := pods["e52d4a2a-6e5f-44d9-a8b8-37ff3daa7413"]
 	require.NotNil(t, p2, "pod info should not be nil")

@@ -107,21 +107,11 @@ func readTask(dir string, tgid, tid int) (task domain.TaskInfo, err error) {
 	if err != nil {
 		return task, err
 	}
-	// comm in stat can contain spaces and parentheses. Fields 3 onward
-	// start after the last ')' delimiting comm.
-	end := strings.LastIndexByte(string(stat), ')')
-	fields := strings.Fields(string(stat[end+1:]))
-	if end < 0 || len(fields) < 20 {
-		return task, fmt.Errorf("invalid task stat")
-	}
-	flags, err := strconv.ParseUint(fields[6], 10, 64) // field 9
+	parsed, err := parseTaskStat(stat)
 	if err != nil {
 		return task, err
 	}
-	startTime, err := strconv.ParseUint(fields[19], 10, 64) // field 22
-	if err != nil {
-		return task, err
-	}
+	flags, startTime := parsed.flags, parsed.startTime
 	cgroups, err := os.ReadFile(dir + "/cgroup")
 	if err != nil {
 		return task, err
@@ -153,4 +143,37 @@ func readTask(dir string, tgid, tid int) (task domain.TaskInfo, err error) {
 // (ENOENT/ESRCH); a permission or I/O error is not transient and must surface.
 func isTransientProcError(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH)
+}
+
+type taskStat struct {
+	ppid      int
+	flags     uint64
+	startTime uint64
+}
+
+// parseTaskStat parses /proc/<pid>/task/<tid>/stat. comm (field 2) can
+// contain spaces and parentheses, so fields 3 onward start after the last
+// ')' delimiting it.
+func parseTaskStat(stat []byte) (taskStat, error) {
+	end := strings.LastIndexByte(string(stat), ')')
+	if end < 0 {
+		return taskStat{}, fmt.Errorf("invalid task stat")
+	}
+	fields := strings.Fields(string(stat[end+1:]))
+	if len(fields) < 20 {
+		return taskStat{}, fmt.Errorf("invalid task stat")
+	}
+	ppid, err := strconv.Atoi(fields[1]) // field 4
+	if err != nil {
+		return taskStat{}, err
+	}
+	flags, err := strconv.ParseUint(fields[6], 10, 64) // field 9
+	if err != nil {
+		return taskStat{}, err
+	}
+	startTime, err := strconv.ParseUint(fields[19], 10, 64) // field 22
+	if err != nil {
+		return taskStat{}, err
+	}
+	return taskStat{ppid: ppid, flags: flags, startTime: startTime}, nil
 }
