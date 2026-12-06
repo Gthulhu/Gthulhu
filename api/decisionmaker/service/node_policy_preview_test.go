@@ -31,7 +31,7 @@ func TestPreviewNodePolicyWorkerAndConflicts(t *testing.T) {
 	require.NoError(t, err)
 	wantTask := domain.TaskInfo{
 		Node: "gx10", TGID: 1000, TID: 1001, Comm: "Engine)Core", StartTime: 182736123,
-		CgroupPath: cgroup, PodUID: "20da609e-6973-4463-a1f9-2db9bcc5becc",
+		CgroupPath: cgroup, CpusetCgroupPath: "/", PodUID: "20da609e-6973-4463-a1f9-2db9bcc5becc",
 	}
 	assert.Equal(t, *policy, result.Policy)
 	assert.Equal(t, []domain.TaskInfo{wantTask}, result.MatchedTasks)

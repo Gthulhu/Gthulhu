@@ -39,14 +39,16 @@ func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpoli
 	}
 	cgroupsByPod := make(map[types.UID]map[string]struct{})
 	for _, task := range tasks {
-		if task.PodUID == "" || task.CgroupPath == "" {
+		if task.PodUID == "" {
 			continue
 		}
 		uid := types.UID(task.PodUID)
 		if cgroupsByPod[uid] == nil {
 			cgroupsByPod[uid] = make(map[string]struct{})
 		}
-		cgroupsByPod[uid][task.CgroupPath] = struct{}{}
+		// An empty cpuset path is kept: it makes the Pod's cpuset unknown
+		// rather than silently narrower.
+		cgroupsByPod[uid][task.CpusetCgroupPath] = struct{}{}
 	}
 
 	topology, err := readCPUToNUMA(hostSysfsRoot())

@@ -74,11 +74,15 @@ type LabelSelector struct {
 // before is no longer published. The scheduler uses it as the removal reason
 // and to measure the time from release to verified removal.
 type StrategyRemoval struct {
-	PID        int                 `json:"pid"`
-	StartTime  uint64              `json:"startTime,omitempty"`
-	Reason     string              `json:"reason"`
-	Detail     string              `json:"detail,omitempty"`
-	ReleasedAt time.Time           `json:"releasedAt"`
+	PID        int       `json:"pid"`
+	StartTime  uint64    `json:"startTime,omitempty"`
+	Reason     string    `json:"reason"`
+	Detail     string    `json:"detail,omitempty"`
+	ReleasedAt time.Time `json:"releasedAt"`
+	// RecordedAt is when the Decision Maker recorded the withdrawal; the
+	// record is retained relative to it (ReleasedAt can be much earlier,
+	// e.g. an expiry noticed after a polling gap).
+	RecordedAt time.Time           `json:"recordedAt"`
 	Match      *ExecutionPlanMatch `json:"executionPlanMatch,omitempty"`
 }
 

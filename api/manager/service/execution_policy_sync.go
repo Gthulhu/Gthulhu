@@ -35,7 +35,13 @@ func (svc *Service) syncExecutionPoliciesToDMs(ctx context.Context) error {
 		return err
 	}
 
+	// Every valid policy goes to every node, with that node's selected
+	// Pods (possibly none): the Decision Maker can then tell "the policy no
+	// longer selects this Pod" from "the policy was deleted".
 	sets := make(map[string]*executionpolicy.NodePolicySet)
+	for _, dm := range dms {
+		sets[dm.NodeID] = &executionpolicy.NodePolicySet{NodeName: dm.NodeID, Policies: []executionpolicy.PolicyWorkloads{}}
+	}
 	podsByNamespace := make(map[string][]*domain.Pod)
 	for i := range policies {
 		policy := policies[i]
@@ -64,26 +70,30 @@ func (svc *Service) syncExecutionPoliciesToDMs(ctx context.Context) error {
 				PodUID: types.UID(pod.PodID), Namespace: pod.K8SNamespace, Name: pod.Name, Labels: pod.Labels,
 			})
 		}
-		for node, workloads := range perNode {
-			if sets[node] == nil {
-				sets[node] = &executionpolicy.NodePolicySet{NodeName: node}
+		for node, set := range sets {
+			workloads := perNode[node]
+			if workloads == nil {
+				workloads = []executionpolicy.PreviewWorkload{}
 			}
-			sets[node].Policies = append(sets[node].Policies, executionpolicy.PolicyWorkloads{Policy: policy, Workloads: workloads})
+			set.Policies = append(set.Policies, executionpolicy.PolicyWorkloads{Policy: policy, Workloads: workloads})
 		}
 	}
 
+	online := make([]*domain.DecisionMakerPod, 0, len(dms))
 	for _, dm := range dms {
-		if dm.State != domain.NodeStateOnline {
-			continue
+		if dm.State == domain.NodeStateOnline {
+			online = append(online, dm)
 		}
+	}
+	forEachDM(ctx, online, dmSyncTimeout, func(callCtx context.Context, dm *domain.DecisionMakerPod) {
 		set := sets[dm.NodeID]
 		if set == nil {
 			set = &executionpolicy.NodePolicySet{NodeName: dm.NodeID, Policies: []executionpolicy.PolicyWorkloads{}}
 		}
 		set.ApprovedPlans = svc.planApprovals.forNode(dm.NodeID)
-		if err := sender.SendExecutionPolicies(ctx, dm, *set); err != nil {
+		if err := sender.SendExecutionPolicies(callCtx, dm, *set); err != nil {
 			logger.Logger(ctx).Warn().Err(err).Msgf("failed to send %d execution policies to dm %s", len(set.Policies), dm)
 		}
-	}
+	})
 	return nil
 }

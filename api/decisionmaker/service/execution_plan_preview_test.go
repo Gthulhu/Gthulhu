@@ -43,9 +43,9 @@ func previewSetup(t *testing.T) (*Service, executionpolicy.PreviewRequest) {
 	writeFile(t, filepath.Join(sys, "devices/system/node/node1/cpulist"), "4-7\n")
 
 	svc := &Service{taskSource: &fakeTaskSource{tasks: []domain.TaskInfo{
-		{TGID: 10, TID: 10, Comm: "decode", PodUID: previewPod, CgroupPath: "/kubepods/pod/ctr-a"},
-		{TGID: 10, TID: 11, Comm: "decode", PodUID: previewPod, CgroupPath: "/kubepods/pod/ctr-a"},
-		{TGID: 20, TID: 20, Comm: "sidecar", PodUID: previewPod, CgroupPath: "/kubepods/pod/ctr-b"},
+		{TGID: 10, TID: 10, Comm: "decode", PodUID: previewPod, CgroupPath: "/kubepods/pod/ctr-a", CpusetCgroupPath: "/kubepods/pod/ctr-a"},
+		{TGID: 10, TID: 11, Comm: "decode", PodUID: previewPod, CgroupPath: "/kubepods/pod/ctr-a", CpusetCgroupPath: "/kubepods/pod/ctr-a"},
+		{TGID: 20, TID: 20, Comm: "sidecar", PodUID: previewPod, CgroupPath: "/kubepods/pod/ctr-b", CpusetCgroupPath: "/kubepods/pod/ctr-b"},
 		{TGID: 1, TID: 1, Comm: "init", CgroupPath: "/init.scope"},
 	}}}
 	require.NoError(t, svc.ReplaceClaimBindings(context.Background(), domain.ClaimBindingSnapshot{
@@ -141,4 +141,30 @@ func TestPreviewExecutionPlansAssignsTasks(t *testing.T) {
 		assert.Equal(t, "fixture", a.Adapter)
 	}
 	assert.NotContains(t, result.Warnings, "no workload adapters registered; plans have no task assignments")
+}
+
+func TestPreviewUsesCgroupV1CpusetHierarchy(t *testing.T) {
+	svc, req := previewSetup(t)
+	cg := t.TempDir()
+	t.Setenv("GTHULHU_HOST_CGROUP_ROOT", cg)
+	writeFile(t, filepath.Join(cg, "cpuset/kubepods/pod/cs-a/cpuset.effective_cpus"), "5\n")
+	svc.taskSource = &fakeTaskSource{tasks: []domain.TaskInfo{
+		{TGID: 10, TID: 10, Comm: "decode", PodUID: previewPod, CgroupPath: "/kubepods/pod/mem-a", CpusetCgroupPath: "/kubepods/pod/cs-a"},
+	}}
+	result, err := svc.PreviewExecutionPlans(context.Background(), req)
+	require.NoError(t, err)
+	require.Len(t, result.Plans, 1)
+	assert.Equal(t, []int{5}, result.Plans[0].Domain.CPUs, "the cpuset hierarchy's path is used, not another controller's")
+}
+
+func TestPreviewUnknownCpusetPathIsUnknown(t *testing.T) {
+	svc, req := previewSetup(t)
+	svc.taskSource = &fakeTaskSource{tasks: []domain.TaskInfo{
+		{TGID: 10, TID: 10, Comm: "decode", PodUID: previewPod, CgroupPath: "/kubepods/pod/ctr-a", CpusetCgroupPath: "/kubepods/pod/ctr-a"},
+		{TGID: 30, TID: 30, Comm: "x", PodUID: previewPod, CgroupPath: "/kubepods/pod/ctr-c"}, // no cpuset path
+	}}
+	result, err := svc.PreviewExecutionPlans(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, executionpolicy.PlanFallback, result.Plans[0].State)
+	assert.Nil(t, result.Plans[0].Domain.CPUs)
 }
