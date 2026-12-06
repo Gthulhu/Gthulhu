@@ -45,6 +45,7 @@ func TestPreviewNodePolicyWorkerAndConflicts(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, intents, 1)
 	assert.Equal(t, &domain.NodePolicyMatch{Policy: *other, Task: wantTask, IntendedKey: 1001}, intents[0].NodePolicyMatch)
+	assert.EqualValues(t, 182736123, intents[0].StartTime, "strategy carries the task start time")
 
 	inline := &domain.NodePolicy{Node: "gx10", CommandRegex: "python"}
 	result, err = svc.PreviewNodePolicy(ctx, domain.NodePolicyPreviewRequest{Policy: inline})
