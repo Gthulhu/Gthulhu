@@ -193,6 +193,13 @@ func TestStrategyRemovalReasons(t *testing.T) {
 		require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), without, time.Now()), 1)
 		assert.Equal(t, map[int]string{11: domain.RemovalTaskUnassigned}, removalReasons(svc))
 	})
+	t.Run("bindings unusable", func(t *testing.T) {
+		svc, _ := applySetup(t, false)
+		svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+		svc.claimBindings.now = func() time.Time { return time.Now().Add(2 * DefaultClaimBindingMaxAge) }
+		svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+		assert.Equal(t, map[int]string{10: domain.RemovalBindingsUnusable, 11: domain.RemovalBindingsUnusable}, removalReasons(svc))
+	})
 	t.Run("removals expire", func(t *testing.T) {
 		svc, _ := applySetup(t, false)
 		svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())

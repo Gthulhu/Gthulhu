@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"reflect"
 	"testing"
@@ -105,5 +106,85 @@ func TestReleaseReasonAndLatencyAreReported(t *testing.T) {
 	}
 	if p.removals != nil {
 		t.Fatal("removals apply to one snapshot only")
+	}
+}
+
+func TestUnverifiedPlanApplyIsRolledBack(t *testing.T) {
+	m := &testPriorityMap{entries: map[uint32]priorityTaskReadback{}}
+	var logs bytes.Buffer
+	p := kernelPriorityTasks{writer: m, lookup: m.lookup, logger: slog.New(slog.NewJSONHandler(&logs, nil))}
+
+	// The write "succeeds" but the map holds different values.
+	m.ignoreUpdate = true
+	m.entries[300] = priorityTaskReadback{true, true, 1, 1}
+	p.reconcile([]kernelStrategy{planStrategy("decode")})
+	if _, ok := m.entries[300]; ok {
+		t.Fatal("an unverified plan entry must be removed")
+	}
+	if !bytes.Contains(logs.Bytes(), []byte(`"msg":"execution_plan_rollback"`)) ||
+		!bytes.Contains(logs.Bytes(), []byte(`"trigger":"readback_mismatch","removed":true`)) {
+		t.Fatalf("rollback must be logged with trigger and outcome: %s", logs.String())
+	}
+
+	// An unchanged snapshot does not re-apply it, and the audit does not
+	// report it as missing.
+	m.ignoreUpdate = false
+	m.updated = nil
+	p.reconcile([]kernelStrategy{planStrategy("decode")})
+	if len(m.updated) != 0 {
+		t.Fatalf("rolled-back strategy re-applied: %v", m.updated)
+	}
+	result, err := p.auditMap(mapKeys(m), false)
+	if err != nil || len(result.Missing) != 0 {
+		t.Fatalf("rolled-back entry reported as missing: %+v %v", result, err)
+	}
+
+	// A changed strategy is tried again.
+	changed := planStrategy("decode")
+	changed.ExecutionPlan.PolicyGeneration = 4
+	p.reconcile([]kernelStrategy{changed})
+	if !reflect.DeepEqual(m.updated, []uint32{300}) || m.entries[300].level != 10 {
+		t.Fatalf("changed strategy must be applied: %v %+v", m.updated, m.entries[300])
+	}
+}
+
+func TestUpdateErrorRollsBack(t *testing.T) {
+	m := &testPriorityMap{entries: map[uint32]priorityTaskReadback{}, updateErr: errors.New("map full")}
+	var logs bytes.Buffer
+	p := kernelPriorityTasks{writer: m, lookup: m.lookup, logger: slog.New(slog.NewJSONHandler(&logs, nil))}
+	p.reconcile([]kernelStrategy{planStrategy("decode")})
+	if !bytes.Contains(logs.Bytes(), []byte(`"trigger":"operation_failed"`)) {
+		t.Fatalf("failed write must trigger a rollback: %s", logs.String())
+	}
+}
+
+func TestNodePolicyMismatchIsNotRolledBack(t *testing.T) {
+	m := &testPriorityMap{entries: map[uint32]priorityTaskReadback{}, ignoreUpdate: true}
+	var logs bytes.Buffer
+	p := kernelPriorityTasks{writer: m, lookup: m.lookup, logger: slog.New(slog.NewJSONHandler(&logs, nil))}
+	p.reconcile([]kernelStrategy{threadStrategy()})
+	if bytes.Contains(logs.Bytes(), []byte("execution_plan_rollback")) || len(m.removed) != 0 {
+		t.Fatalf("node-policy behaviour is unchanged: %s", logs.String())
+	}
+}
+
+func TestReportShutdown(t *testing.T) {
+	m := &testPriorityMap{entries: map[uint32]priorityTaskReadback{}}
+	var logs bytes.Buffer
+	p := kernelPriorityTasks{writer: m, lookup: m.lookup, logger: slog.New(slog.NewJSONHandler(&logs, nil))}
+	other := planStrategy("decode")
+	other.PID = 301
+	p.reconcile([]kernelStrategy{planStrategy("decode"), other, {PID: 400, Priority: 3, ExecutionTime: 1}})
+	logs.Reset()
+	p.reportShutdown("sched_ext_exit", "runnable task stall")
+	records := readPriorityLogs(t, &logs)
+	if len(records) != 1 {
+		t.Fatalf("want one record, got %v", records)
+	}
+	r := records[0]
+	if r["trigger"] != "sched_ext_exit" || r["kernel_fallback"] != true || r["detail"] != "runnable task stall" ||
+		!reflect.DeepEqual(r["tids"], []any{float64(300), float64(301)}) ||
+		!reflect.DeepEqual(r["pods"], []any{"pod-1"}) || !reflect.DeepEqual(r["policies"], []any{"llm/decode@3"}) {
+		t.Fatalf("unexpected shutdown record %v", r)
 	}
 }

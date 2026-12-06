@@ -84,11 +84,14 @@ type StrategyRemoval struct {
 
 // Removal reasons for plan-derived strategies.
 const (
-	RemovalClaimReleased   = "claim_released"
-	RemovalPodDeleted      = "pod_deleted"
-	RemovalPolicyDeleted   = "policy_deleted"
-	RemovalPlanFallback    = "plan_fallback"
-	RemovalAwaitingPreview = "awaiting_preview"
-	RemovalBoostExpired    = "boost_expired"
-	RemovalTaskUnassigned  = "task_unassigned"
+	RemovalClaimReleased = "claim_released"
+	RemovalPodDeleted    = "pod_deleted"
+	RemovalPolicyDeleted = "policy_deleted"
+	RemovalPlanFallback  = "plan_fallback"
+	// RemovalBindingsUnusable: the claim bindings are not synced or stale,
+	// so every plan on the node fails closed.
+	RemovalBindingsUnusable = "bindings_unusable"
+	RemovalAwaitingPreview  = "awaiting_preview"
+	RemovalBoostExpired     = "boost_expired"
+	RemovalTaskUnassigned   = "task_unassigned"
 )

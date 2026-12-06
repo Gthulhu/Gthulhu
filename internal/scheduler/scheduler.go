@@ -322,16 +322,20 @@ func Run(args []string) error {
 			}
 			if bpfModule.Stopped() {
 				uei, err := bpfModule.GetUeiData()
+				detail := ""
 				if err == nil {
 					slog.Info("uei", "kind", uei.Kind, "exitCode", uei.ExitCode, "reason", uei.GetReason(), "message", uei.GetMessage())
+					detail = uei.GetReason()
 				} else {
 					slog.Warn("GetUeiData failed", "error", err)
 				}
+				priorities.reportShutdown("sched_ext_exit", detail)
 				return nil
 			}
 			select {
 			case <-ctx.Done():
 				slog.Info("context done, exiting kernel mode scheduler loop")
+				priorities.reportShutdown("scheduler_shutdown", "")
 				return nil
 			default:
 			}

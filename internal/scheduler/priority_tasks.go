@@ -97,6 +97,10 @@ type kernelPriorityTasks struct {
 	// publishing, from the same snapshot as the next reconcile.
 	removals []kernelRemoval
 	now      func() time.Time
+	// rolledBack holds plan-derived strategies withdrawn because their
+	// apply could not be verified; they are not desired map state until
+	// the strategy changes.
+	rolledBack map[int]struct{}
 }
 
 // releaseFor finds the Decision Maker's removal reason for a strategy that
@@ -221,6 +225,7 @@ func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
 	slices.Sort(changed)
 	slices.Sort(removed)
 	for _, pid := range changed {
+		delete(p.rolledBack, pid)
 		strategy := next[pid]
 		if strategy.Priority <= 0 {
 			// qumun treats priority 0 as highest and has no slice-only state.
@@ -234,6 +239,7 @@ func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
 		}
 	}
 	for _, pid := range removed {
+		delete(p.rolledBack, pid)
 		reason := "strategy_removed"
 		release, released := p.releaseFor(p.last[pid])
 		if r, ok := mismatched[pid]; ok {
@@ -272,6 +278,16 @@ func (p *kernelPriorityTasks) apply(strategy, previous kernelStrategy) {
 		}
 		if strategy.hasProvenance() {
 			p.logNodePolicyChange(strategy.provenanceEvent("apply"), strategy, "", nil, observed, err, lookupErr)
+			if strategy.ExecutionPlan != nil {
+				switch {
+				case err != nil:
+					p.rollback(strategy, "operation_failed")
+				case lookupErr != nil:
+					p.rollback(strategy, "readback_failed")
+				case !observed.matches(strategy):
+					p.rollback(strategy, "readback_mismatch")
+				}
+			}
 			return
 		}
 	}
@@ -381,4 +397,59 @@ func (p *kernelPriorityTasks) logNodePolicyChange(event string, strategy kernelS
 	default:
 		p.logger.Info(event, append(attrs, "result", "verified")...)
 	}
+}
+
+// rollback withdraws a plan-derived entry whose apply could not be verified
+// (invariant I8: fail closed, bounded, observable). The strategy stays in
+// the last-applied set, so an unchanged snapshot does not re-apply it; a
+// changed strategy (new plan, generation or values) is tried again.
+func (p *kernelPriorityTasks) rollback(strategy kernelStrategy, trigger string) {
+	start := p.clock()
+	err := p.writer.RemovePriorityTask(uint32(strategy.PID))
+	observed, lookupErr := p.lookup(uint32(strategy.PID))
+	removed := err == nil && lookupErr == nil && !observed.slicePresent && !observed.levelPresent
+	attrs := append(matchLogAttrs(strategy), "trigger", trigger, "removed", removed,
+		"rollback_ms", p.clock().Sub(start).Milliseconds())
+	if err != nil {
+		attrs = append(attrs, "operation_error", err)
+	}
+	if lookupErr != nil {
+		attrs = append(attrs, "readback_error", lookupErr)
+	}
+	p.logger.Warn("execution_plan_rollback", attrs...)
+	if p.rolledBack == nil {
+		p.rolledBack = make(map[int]struct{})
+	}
+	p.rolledBack[strategy.PID] = struct{}{}
+}
+
+// reportShutdown records which plan-derived entries were in effect when the
+// scheduler stopped. On a sched_ext exit the kernel has already returned
+// every task to the default scheduler, so the rollback is complete; the
+// record makes it observable.
+func (p *kernelPriorityTasks) reportShutdown(trigger, detail string) {
+	var tids []int
+	pods := make(map[string]bool)
+	policies := make(map[string]bool)
+	for pid, strategy := range p.last {
+		if strategy.ExecutionPlan == nil || strategy.Priority <= 0 {
+			continue
+		}
+		tids = append(tids, pid)
+		pods[strategy.ExecutionPlan.PodUID] = true
+		policies[fmt.Sprintf("%s/%s@%d", strategy.ExecutionPlan.PolicyNamespace, strategy.ExecutionPlan.PolicyName, strategy.ExecutionPlan.PolicyGeneration)] = true
+	}
+	slices.Sort(tids)
+	p.logger.Warn("execution_plan_rollback",
+		"trigger", trigger, "detail", detail, "kernel_fallback", true,
+		"tids", tids, "pods", sortedKeys(pods), "policies", sortedKeys(policies), "rollback_ms", 0)
+}
+
+func sortedKeys(set map[string]bool) []string {
+	keys := make([]string, 0, len(set))
+	for k := range set {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
 }
