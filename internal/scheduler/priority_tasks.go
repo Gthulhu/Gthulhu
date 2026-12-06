@@ -8,6 +8,7 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Gthulhu/api/decisionmaker/domain"
@@ -108,6 +109,10 @@ type kernelPriorityTasks struct {
 	// apply could not be verified; they are not desired map state until
 	// the strategy changes.
 	rolledBack map[int]struct{}
+	// forceFallback, when set, stops the scheduler so sched_ext detaches and
+	// the kernel returns every task to the default scheduler. It is used
+	// when a rolled-back entry cannot be removed within rollbackBound.
+	forceFallback func()
 	// synced is set once an authoritative snapshot (possibly empty) has
 	// been reconciled; before that the desired state is unknown.
 	synced bool
@@ -399,7 +404,7 @@ func (p *kernelPriorityTasks) remove(strategy kernelStrategy, reason string) boo
 			p.pending = make(map[int]pendingRemoval)
 		}
 		if _, ok := p.pending[strategy.PID]; !ok {
-			p.pending[strategy.PID] = pendingRemoval{strategy: strategy, reason: reason}
+			p.pending[strategy.PID] = pendingRemoval{strategy: strategy, reason: reason, since: p.clock()}
 		}
 	}
 	return verified
@@ -409,7 +414,14 @@ func (p *kernelPriorityTasks) remove(strategy kernelStrategy, reason string) boo
 type pendingRemoval struct {
 	strategy kernelStrategy
 	reason   string
+	since    time.Time
+	rollback bool
 }
+
+// rollbackBound is how long a rolled-back entry may stay unverified before
+// the scheduler gives up on the map and falls back to the default
+// scheduler as a whole (invariant I8).
+const rollbackBound = 10 * time.Second
 
 // retryPending retries unverified removals. A pending key that is desired
 // again (the latest snapshot applied a strategy for it) belongs to that
@@ -421,12 +433,21 @@ func (p *kernelPriorityTasks) retryPending() {
 	}
 	slices.Sort(pids)
 	for _, pid := range pids {
-		if current, ok := p.last[pid]; ok && current.Priority > 0 {
+		pending := p.pending[pid]
+		_, rolledBack := p.rolledBack[pid]
+		if current, ok := p.last[pid]; ok && current.Priority > 0 && !rolledBack {
 			delete(p.pending, pid)
 			continue
 		}
-		pending := p.pending[pid]
-		p.remove(pending.strategy, pending.reason+"_retry")
+		if p.remove(pending.strategy, strings.TrimSuffix(pending.reason, "_retry")+"_retry") {
+			continue
+		}
+		if pending.rollback && p.clock().Sub(pending.since) > rollbackBound && p.forceFallback != nil {
+			p.logger.Error("execution_plan_rollback_unverified",
+				"pid", pid, "since", pending.since, "bound", rollbackBound.String(), "action", "scheduler_fallback")
+			p.forceFallback()
+			p.forceFallback = nil // once
+		}
 	}
 }
 
@@ -525,29 +546,30 @@ func (p *kernelPriorityTasks) logNodePolicyChange(event string, strategy kernelS
 // changed strategy (new plan, generation or values) is tried again.
 func (p *kernelPriorityTasks) rollback(strategy kernelStrategy, trigger string) {
 	start := p.clock()
-	err := p.writer.RemovePriorityTask(uint32(strategy.PID))
-	observed, lookupErr := p.lookup(uint32(strategy.PID))
-	removed := err == nil && lookupErr == nil && !observed.slicePresent && !observed.levelPresent
-	attrs := append(matchLogAttrs(strategy), "trigger", trigger, "removed", removed,
-		"rollback_ms", p.clock().Sub(start).Milliseconds())
-	if err != nil {
-		attrs = append(attrs, "operation_error", err)
-	}
-	if lookupErr != nil {
-		attrs = append(attrs, "readback_error", lookupErr)
-	}
-	p.logger.Warn("execution_plan_rollback", attrs...)
 	if p.rolledBack == nil {
 		p.rolledBack = make(map[int]struct{})
 	}
+	// Suppress re-apply first: retryPending must keep retrying this
+	// removal even though the strategy stays in p.last.
 	p.rolledBack[strategy.PID] = struct{}{}
+	removed := p.remove(strategy, "rollback_"+trigger)
+	if !removed {
+		// Pending: retried every iteration; if it cannot be verified
+		// within rollbackBound the scheduler falls back as a whole.
+		pending := p.pending[strategy.PID]
+		pending.rollback = true
+		p.pending[strategy.PID] = pending
+	}
+	attrs := append(matchLogAttrs(strategy), "trigger", trigger, "removed", removed,
+		"rollback_ms", p.clock().Sub(start).Milliseconds())
+	p.logger.Warn("execution_plan_rollback", attrs...)
 }
 
 // reportShutdown records which plan-derived entries were in effect when the
-// scheduler stopped. On a sched_ext exit the kernel has already returned
-// every task to the default scheduler, so the rollback is complete; the
-// record makes it observable.
-func (p *kernelPriorityTasks) reportShutdown(trigger, detail string) {
+// scheduler stopped (verified rollbacks excluded). kernelFallback is true
+// only once sched_ext is known to be detached (a sched_ext exit, or after
+// the module was closed on shutdown); rollback is the time that took.
+func (p *kernelPriorityTasks) reportShutdown(trigger, detail string, kernelFallback bool, rollback time.Duration) {
 	var tids []int
 	pods := make(map[string]bool)
 	policies := make(map[string]bool)
@@ -555,14 +577,19 @@ func (p *kernelPriorityTasks) reportShutdown(trigger, detail string) {
 		if strategy.ExecutionPlan == nil || strategy.Priority <= 0 {
 			continue
 		}
+		_, rolledBack := p.rolledBack[pid]
+		_, pending := p.pending[pid]
+		if rolledBack && !pending {
+			continue // already removed and verified
+		}
 		tids = append(tids, pid)
 		pods[strategy.ExecutionPlan.PodUID] = true
 		policies[fmt.Sprintf("%s/%s@%d", strategy.ExecutionPlan.PolicyNamespace, strategy.ExecutionPlan.PolicyName, strategy.ExecutionPlan.PolicyGeneration)] = true
 	}
 	slices.Sort(tids)
 	p.logger.Warn("execution_plan_rollback",
-		"trigger", trigger, "detail", detail, "kernel_fallback", true,
-		"tids", tids, "pods", sortedKeys(pods), "policies", sortedKeys(policies), "rollback_ms", 0)
+		"trigger", trigger, "detail", detail, "kernel_fallback", kernelFallback,
+		"tids", tids, "pods", sortedKeys(pods), "policies", sortedKeys(policies), "rollback_ms", rollback.Milliseconds())
 }
 
 func sortedKeys(set map[string]bool) []string {

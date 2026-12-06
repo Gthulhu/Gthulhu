@@ -182,7 +182,7 @@ func TestReportShutdown(t *testing.T) {
 	other.PID = 301
 	p.reconcile([]kernelStrategy{planStrategy("decode"), other, {PID: 400, Priority: 3, ExecutionTime: 1}})
 	logs.Reset()
-	p.reportShutdown("sched_ext_exit", "runnable task stall")
+	p.reportShutdown("sched_ext_exit", "runnable task stall", true, 0)
 	records := readPriorityLogs(t, &logs)
 	if len(records) != 1 {
 		t.Fatalf("want one record, got %v", records)
@@ -281,3 +281,70 @@ func TestReplacementKeepsReleaseReason(t *testing.T) {
 	if !found {
 		t.Fatalf("replacement must report the release: %v", records)
 	}
+}
+
+func TestUnverifiedRollbackIsRetriedThenForcesFallback(t *testing.T) {
+	m := &testPriorityMap{entries: map[uint32]priorityTaskReadback{}}
+	var logs bytes.Buffer
+	now := planExpiry.Add(-time.Hour)
+	fellBack := 0
+	p := kernelPriorityTasks{writer: m, lookup: m.lookup, logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+		now: func() time.Time { return now }, forceFallback: func() { fellBack++ }}
+
+	// The write lands wrong and the delete does not work either.
+	m.ignoreUpdate, m.ignoreRemove = true, true
+	m.entries[300] = priorityTaskReadback{true, true, 1, 1}
+	p.reconcile([]kernelStrategy{planStrategy("decode")})
+	if _, ok := p.pending[300]; !ok {
+		t.Fatal("an unverified rollback must stay pending")
+	}
+
+	// Retried every iteration, unchanged snapshots notwithstanding.
+	m.removed = nil
+	p.reconcile([]kernelStrategy{planStrategy("decode")})
+	p.verifyIdentities()
+	if len(m.removed) < 2 {
+		t.Fatalf("pending rollback must be retried, removed=%v", m.removed)
+	}
+	if fellBack != 0 {
+		t.Fatal("no fallback within the bound")
+	}
+
+	now = now.Add(rollbackBound + time.Second)
+	p.verifyIdentities()
+	p.verifyIdentities()
+	if fellBack != 1 {
+		t.Fatalf("an unverifiable rollback must force exactly one scheduler fallback, got %d", fellBack)
+	}
+	if !bytes.Contains(logs.Bytes(), []byte(`"msg":"execution_plan_rollback_unverified"`)) {
+		t.Fatalf("missing unverified rollback record: %s", logs.String())
+	}
+
+	// Once deletes work again the retry completes.
+	m.ignoreRemove = false
+	p.verifyIdentities()
+	if _, ok := m.entries[300]; ok || len(p.pending) != 0 {
+		t.Fatalf("rollback must complete once possible: entries=%v pending=%v", m.entries, p.pending)
+	}
+}
+
+func TestShutdownRecordExcludesVerifiedRollbacks(t *testing.T) {
+	m := &testPriorityMap{entries: map[uint32]priorityTaskReadback{}}
+	var logs bytes.Buffer
+	p := kernelPriorityTasks{writer: m, lookup: m.lookup, logger: slog.New(slog.NewJSONHandler(&logs, nil))}
+	ok := planStrategy("decode")
+	ok.PID = 301
+	m.entries[300] = priorityTaskReadback{true, true, 1, 1}
+	m.ignoreUpdate = true // 300's write is wrong and gets rolled back (verified)
+	p.reconcile([]kernelStrategy{planStrategy("decode")})
+	m.ignoreUpdate = false
+	p.reconcile([]kernelStrategy{planStrategy("decode"), ok})
+	logs.Reset()
+
+	p.reportShutdown("scheduler_shutdown", "sched_ext detached", true, 1500*time.Millisecond)
+	records := readPriorityLogs(t, &logs)
+	if len(records) != 1 || !reflect.DeepEqual(records[0]["tids"], []any{float64(301)}) ||
+		records[0]["rollback_ms"] != float64(1500) || records[0]["kernel_fallback"] != true {
+		t.Fatalf("verified rollbacks must not be reported as active: %v", records)
+	}
+}
