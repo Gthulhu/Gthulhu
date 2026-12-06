@@ -66,3 +66,44 @@ func TestExecutionPlanRoleChangeIsAReplacement(t *testing.T) {
 		t.Fatalf("role change must log a replacement then an apply: %v", records)
 	}
 }
+
+func TestReleaseReasonAndLatencyAreReported(t *testing.T) {
+	m := &testPriorityMap{entries: map[uint32]priorityTaskReadback{}}
+	var logs bytes.Buffer
+	now := time.Date(2026, 12, 1, 0, 1, 0, 0, time.UTC)
+	p := kernelPriorityTasks{writer: m, lookup: m.lookup, logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+		now: func() time.Time { return now }}
+	p.reconcile([]kernelStrategy{planStrategy("decode"), {PID: 301, Priority: 3, ExecutionTime: 1}})
+	logs.Reset()
+
+	p.removals = []kernelRemoval{
+		{PID: 300, StartTime: 42, Reason: "claim_released", Detail: "gpu (gpu.example.com/pool/gpu0)", ReleasedAt: now.Add(-1500 * time.Millisecond)},
+		{PID: 301, StartTime: 999, Reason: "pod_deleted", ReleasedAt: now}, // other task instance: not used
+	}
+	p.reconcile(nil)
+
+	records := readPriorityLogs(t, &logs)
+	var planRemoval, release, plain map[string]any
+	for _, r := range records {
+		switch r["msg"] {
+		case "execution_plan_remove":
+			planRemoval = r
+		case "strategy_release":
+			release = r
+		case "Removed priority task":
+			plain = r
+		}
+	}
+	if planRemoval == nil || planRemoval["reason"] != "claim_released" || planRemoval["map_removed"] != true {
+		t.Fatalf("plan removal must carry the release reason: %v", records)
+	}
+	if release == nil || release["release_to_removal_ms"] != float64(1500) || release["detail"] != "gpu (gpu.example.com/pool/gpu0)" {
+		t.Fatalf("release latency not reported: %v", release)
+	}
+	if plain == nil || plain["reason"] != "strategy_removed" {
+		t.Fatalf("a removal for another task instance must not be used: %v", plain)
+	}
+	if p.removals != nil {
+		t.Fatal("removals apply to one snapshot only")
+	}
+}

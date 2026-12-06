@@ -93,6 +93,28 @@ type kernelPriorityTasks struct {
 	startTime func(tid int) (uint64, error)
 	logger    *slog.Logger
 	last      map[int]kernelStrategy
+	// removals are the Decision Maker's reasons for strategies it stopped
+	// publishing, from the same snapshot as the next reconcile.
+	removals []kernelRemoval
+	now      func() time.Time
+}
+
+// releaseFor finds the Decision Maker's removal reason for a strategy that
+// disappeared, matching TID and (when known) start time.
+func (p *kernelPriorityTasks) releaseFor(strategy kernelStrategy) (kernelRemoval, bool) {
+	for _, r := range p.removals {
+		if r.PID == strategy.PID && (r.StartTime == 0 || r.StartTime == strategy.identityStartTime()) {
+			return r, true
+		}
+	}
+	return kernelRemoval{}, false
+}
+
+func (p *kernelPriorityTasks) clock() time.Time {
+	if p.now != nil {
+		return p.now()
+	}
+	return time.Now()
 }
 
 // Identity check outcomes.
@@ -213,11 +235,24 @@ func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
 	}
 	for _, pid := range removed {
 		reason := "strategy_removed"
+		release, released := p.releaseFor(p.last[pid])
 		if r, ok := mismatched[pid]; ok {
 			reason = r
+		} else if released {
+			reason = release.Reason
 		}
 		p.remove(p.last[pid], reason)
+		if released {
+			// Invariant I2: report the time from the release (as seen by
+			// the Decision Maker) to the verified removal attempt here.
+			attrs := []any{"pid", pid, "reason", release.Reason, "release_to_removal_ms", p.clock().Sub(release.ReleasedAt).Milliseconds()}
+			if release.Detail != "" {
+				attrs = append(attrs, "detail", release.Detail)
+			}
+			p.logger.Info("strategy_release", attrs...)
+		}
 	}
+	p.removals = nil
 	p.last = next
 }
 

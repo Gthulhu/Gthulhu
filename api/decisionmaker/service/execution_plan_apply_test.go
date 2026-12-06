@@ -135,3 +135,71 @@ func TestExecutionPlanRefusesPreferenceOutsideCurrentCPUSet(t *testing.T) {
 	require.Len(t, intents, 1)
 	assert.Equal(t, 11, intents[0].PID)
 }
+
+func removalReasons(svc *Service) map[int]string {
+	reasons := map[int]string{}
+	for _, r := range svc.RecentStrategyRemovals(time.Now()) {
+		reasons[r.PID] = r.Reason
+	}
+	return reasons
+}
+
+func TestStrategyRemovalReasons(t *testing.T) {
+	t.Run("claim released", func(t *testing.T) {
+		svc, _ := applySetup(t, false)
+		require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()), 2)
+		require.NoError(t, svc.ReplaceClaimBindings(context.Background(), domain.ClaimBindingSnapshot{NodeName: "node-a", Synced: true}))
+		assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()))
+		assert.Equal(t, map[int]string{10: domain.RemovalClaimReleased, 11: domain.RemovalClaimReleased}, removalReasons(svc))
+		removals := svc.RecentStrategyRemovals(time.Now())
+		assert.Contains(t, removals[0].Detail, "gpu (gpu.example.com/p/gpu0)")
+		require.NotNil(t, removals[0].Match)
+	})
+	t.Run("pod deleted", func(t *testing.T) {
+		svc, req := applySetup(t, false)
+		svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+		require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{
+			NodeName: "node-a", Policies: []executionpolicy.PolicyWorkloads{{Policy: req.Policy, Workloads: nil}},
+		}))
+		svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+		assert.Equal(t, map[int]string{10: domain.RemovalPodDeleted, 11: domain.RemovalPodDeleted}, removalReasons(svc))
+	})
+	t.Run("policy deleted", func(t *testing.T) {
+		svc, _ := applySetup(t, false)
+		svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+		require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{NodeName: "node-a"}))
+		intents, err := svc.executionPlanIntents(context.Background())
+		require.NoError(t, err)
+		assert.Empty(t, intents)
+		assert.Equal(t, map[int]string{10: domain.RemovalPolicyDeleted, 11: domain.RemovalPolicyDeleted}, removalReasons(svc))
+	})
+	t.Run("boost expired", func(t *testing.T) {
+		svc, _ := applySetup(t, false)
+		start := time.Now()
+		svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), start)
+		svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), start.Add(executionpolicy.DefaultMaxBoostDuration+time.Second))
+		assert.Equal(t, map[int]string{10: domain.RemovalBoostExpired, 11: domain.RemovalBoostExpired}, removalReasons(svc))
+	})
+	t.Run("task unassigned", func(t *testing.T) {
+		svc, _ := applySetup(t, false)
+		svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+		tasks := tasksOf(t, svc)
+		var without []domain.TaskInfo
+		for _, task := range tasks {
+			if task.TID != 11 {
+				without = append(without, task)
+			}
+		}
+		require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), without, time.Now()), 1)
+		assert.Equal(t, map[int]string{11: domain.RemovalTaskUnassigned}, removalReasons(svc))
+	})
+	t.Run("removals expire", func(t *testing.T) {
+		svc, _ := applySetup(t, false)
+		svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+		require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{NodeName: "node-a"}))
+		_, err := svc.executionPlanIntents(context.Background())
+		require.NoError(t, err)
+		assert.NotEmpty(t, svc.RecentStrategyRemovals(time.Now()))
+		assert.Empty(t, svc.RecentStrategyRemovals(time.Now().Add(strategyRemovalTTL+time.Second)))
+	})
+}

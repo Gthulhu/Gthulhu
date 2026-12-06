@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/Gthulhu/api/decisionmaker/domain"
 	"github.com/Gthulhu/api/pkg/executionpolicy"
 	"github.com/Gthulhu/api/pkg/logger"
+	"github.com/prometheus/client_golang/prometheus"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -28,6 +30,62 @@ type executionPlanStore struct {
 	plans     map[string]*executionpolicy.ExecutionPlan // key: policy/pod
 	previewed map[string]struct{}
 	order     []string // previewed fingerprints, oldest first
+
+	// Release tracking (invariant I2): what was published last cycle, why
+	// plans stopped producing strategies, and recent removals.
+	emitted    map[int]emittedStrategy
+	keyReasons map[string]releaseReason
+	removals   []domain.StrategyRemoval
+}
+
+type emittedStrategy struct {
+	startTime uint64
+	key       string
+	match     *domain.ExecutionPlanMatch
+}
+
+type releaseReason struct {
+	reason string
+	detail string
+	at     time.Time
+}
+
+// strategyRemovalTTL is how long a removal stays in the strategies response,
+// several scheduler polls, so a missed poll cannot lose the reason.
+const strategyRemovalTTL = 2 * time.Minute
+
+var executionPlanReleases = prometheus.NewCounterVec(prometheus.CounterOpts{
+	Name: "gthulhu_execution_plan_strategy_removals_total",
+	Help: "Plan-derived scheduling strategies withdrawn by the Decision Maker, by reason.",
+}, []string{"reason"})
+
+// RecentStrategyRemovals returns the plan-derived strategies withdrawn in the
+// last strategyRemovalTTL, oldest first.
+func (svc *Service) RecentStrategyRemovals(now time.Time) []domain.StrategyRemoval {
+	s := &svc.executionPlans
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pruneRemovals(now)
+	return append([]domain.StrategyRemoval(nil), s.removals...)
+}
+
+func (s *executionPlanStore) pruneRemovals(now time.Time) {
+	kept := s.removals[:0]
+	for _, r := range s.removals {
+		if now.Sub(r.ReleasedAt) <= strategyRemovalTTL {
+			kept = append(kept, r)
+		}
+	}
+	s.removals = kept
+}
+
+func (s *executionPlanStore) setKeyReason(key, reason, detail string, at time.Time) {
+	if s.keyReasons == nil {
+		s.keyReasons = make(map[string]releaseReason)
+	}
+	if _, ok := s.keyReasons[key]; !ok {
+		s.keyReasons[key] = releaseReason{reason: reason, detail: detail, at: at}
+	}
 }
 
 func planKey(namespace, name string, pod types.UID) string {
@@ -76,15 +134,24 @@ func (svc *Service) SetExecutionPolicies(_ context.Context, set executionpolicy.
 	// strategies disappear from the next snapshot and the scheduler
 	// removes them with readback.
 	desired := make(map[string]bool)
+	policies := make(map[string]bool)
 	for _, pw := range set.Policies {
+		policies[pw.Policy.Namespace+"/"+pw.Policy.Name] = true
 		for _, w := range pw.Workloads {
 			desired[planKey(pw.Policy.Namespace, pw.Policy.Name, w.PodUID)] = true
 		}
 	}
-	for key := range s.plans {
-		if !desired[key] {
-			delete(s.plans, key)
+	now := time.Now()
+	for key, plan := range s.plans {
+		if desired[key] {
+			continue
 		}
+		if policies[plan.PolicyNamespace+"/"+plan.PolicyName] {
+			s.setKeyReason(key, domain.RemovalPodDeleted, "the policy no longer selects this Pod on the node", now)
+		} else {
+			s.setKeyReason(key, domain.RemovalPolicyDeleted, "the policy no longer applies to this node", now)
+		}
+		delete(s.plans, key)
 	}
 	return nil
 }
@@ -92,9 +159,14 @@ func (svc *Service) SetExecutionPolicies(_ context.Context, set executionpolicy.
 // executionPlanIntents snapshots the node's tasks (only when policies are
 // set) and resolves plan-derived strategies.
 func (svc *Service) executionPlanIntents(ctx context.Context) ([]*domain.SchedulingIntents, error) {
-	svc.executionPlans.mu.Lock()
-	empty := svc.executionPlans.policies == nil || len(svc.executionPlans.policies.Policies) == 0
-	svc.executionPlans.mu.Unlock()
+	s := &svc.executionPlans
+	s.mu.Lock()
+	empty := s.policies == nil || len(s.policies.Policies) == 0
+	if empty && len(s.emitted) > 0 {
+		// Policies were withdrawn: record why the last strategies went.
+		s.recordRemovals(nil, nil, time.Now())
+	}
+	s.mu.Unlock()
 	if empty || svc.taskSource == nil {
 		return nil, nil
 	}
@@ -134,6 +206,7 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.policies == nil || len(s.policies.Policies) == 0 {
+		s.recordRemovals(nil, nil, now)
 		return nil
 	}
 	if s.plans == nil {
@@ -185,8 +258,16 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 			})
 			if err != nil {
 				logger.Logger(ctx).Warn().Err(err).Msgf("execution policy %s/%s: cannot compile for pod %s", pw.Policy.Namespace, pw.Policy.Name, w.PodUID)
+				s.setKeyReason(key, domain.RemovalPlanFallback, err.Error(), now)
 				delete(s.plans, key)
 				continue
+			}
+			if plan.State != executionpolicy.PlanReady {
+				if released := releasedClaims(cached, plan); released != "" {
+					s.setKeyReason(key, domain.RemovalClaimReleased, released, now)
+				} else {
+					s.setKeyReason(key, domain.RemovalPlanFallback, strings.Join(plan.Reasons, "; "), now)
+				}
 			}
 			if cached != nil && !plan.Supersedes(cached) {
 				// Never roll back to an older policy generation (I5).
@@ -216,11 +297,71 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 	executionpolicy.ResolveCrossPlanConflicts(active)
 
 	var intents []*domain.SchedulingIntents
+	keyOf := make(map[int]string)
 	for _, plan := range active {
-		intents = append(intents, s.planIntents(ctx, plan, taskCPUs, now)...)
+		key := planKey(plan.PolicyNamespace, plan.PolicyName, plan.PodUID)
+		planned := s.planIntents(ctx, plan, taskCPUs, now)
+		if plan.State == executionpolicy.PlanReady && plan.RequirePreview && !s.wasPreviewed(plan.Fingerprint()) {
+			s.setKeyReason(key, domain.RemovalAwaitingPreview, "the recompiled plan has not been previewed", now)
+		}
+		for _, in := range planned {
+			keyOf[in.PID] = key
+		}
+		intents = append(intents, planned...)
 	}
 	sort.Slice(intents, func(i, j int) bool { return intents[i].PID < intents[j].PID })
+	s.recordRemovals(intents, keyOf, now)
 	return intents
+}
+
+// recordRemovals compares this cycle's strategies with the previous ones
+// and records a reasoned StrategyRemoval for every strategy that is gone
+// (or whose TID now belongs to another task).
+func (s *executionPlanStore) recordRemovals(intents []*domain.SchedulingIntents, keyOf map[int]string, now time.Time) {
+	next := make(map[int]emittedStrategy, len(intents))
+	for _, in := range intents {
+		next[in.PID] = emittedStrategy{startTime: in.StartTime, key: keyOf[in.PID], match: in.ExecutionPlanMatch}
+	}
+	for pid, old := range s.emitted {
+		if cur, ok := next[pid]; ok && cur.startTime == old.startTime {
+			continue
+		}
+		removal := domain.StrategyRemoval{PID: pid, StartTime: old.startTime, ReleasedAt: now, Match: old.match}
+		switch r, ok := s.keyReasons[old.key]; {
+		case ok:
+			removal.Reason, removal.Detail, removal.ReleasedAt = r.reason, r.detail, r.at
+		case old.match != nil && old.match.BoostExpiresAt != nil && !now.Before(*old.match.BoostExpiresAt):
+			removal.Reason = domain.RemovalBoostExpired
+			removal.ReleasedAt = *old.match.BoostExpiresAt
+		default:
+			removal.Reason = domain.RemovalTaskUnassigned
+			removal.Detail = "the task is no longer assigned a boosting role of the plan"
+		}
+		s.removals = append(s.removals, removal)
+		executionPlanReleases.WithLabelValues(removal.Reason).Inc()
+	}
+	s.emitted = next
+	s.keyReasons = nil
+	s.pruneRemovals(now)
+}
+
+// releasedClaims names the claims a previous plan used that have no
+// allocation in the new plan; empty if none were released.
+func releasedClaims(previous, current *executionpolicy.ExecutionPlan) string {
+	if previous == nil {
+		return ""
+	}
+	still := make(map[string]bool, len(current.Claims))
+	for _, c := range current.Claims {
+		still[c.PodClaimName] = true
+	}
+	var gone []string
+	for _, c := range previous.Claims {
+		if !still[c.PodClaimName] {
+			gone = append(gone, fmt.Sprintf("%s (%s/%s/%s)", c.PodClaimName, c.Driver, c.Pool, c.Device))
+		}
+	}
+	return strings.Join(gone, ", ")
 }
 
 // needsRecompile reports whether a cached plan no longer describes the

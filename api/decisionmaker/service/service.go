@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rsa"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -55,6 +56,12 @@ func NewService(params Params) (*Service, error) {
 	err = prometheus.Register(svc.metricCollector)
 	if err != nil {
 		return nil, fmt.Errorf("failed to register metric collector: %v", err)
+	}
+	if err := prometheus.Register(executionPlanReleases); err != nil {
+		var already prometheus.AlreadyRegisteredError
+		if !errors.As(err, &already) {
+			return nil, fmt.Errorf("failed to register execution plan release counter: %v", err)
+		}
 	}
 	err = prometheus.Register(svc.podSchedCollector)
 	if err != nil {

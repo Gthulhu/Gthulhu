@@ -16,36 +16,58 @@ type strategyHTTPClient interface {
 	MakeAuthenticatedRequest(method, url string, body io.Reader) (*http.Response, error)
 }
 
+// kernelRemoval is a Decision Maker's explanation for a plan-derived
+// strategy it stopped publishing (claim released, Pod deleted, ...).
+type kernelRemoval struct {
+	PID        int       `json:"pid"`
+	StartTime  uint64    `json:"startTime,omitempty"`
+	Reason     string    `json:"reason"`
+	Detail     string    `json:"detail,omitempty"`
+	ReleasedAt time.Time `json:"releasedAt"`
+}
+
+// kernelSnapshot is one complete strategies response.
+type kernelSnapshot struct {
+	strategies []kernelStrategy
+	removals   []kernelRemoval
+}
+
 func fetchKernelStrategies(client strategyHTTPClient, baseURL string) ([]kernelStrategy, error) {
+	snapshot, err := fetchKernelSnapshot(client, baseURL)
+	return snapshot.strategies, err
+}
+
+func fetchKernelSnapshot(client strategyHTTPClient, baseURL string) (kernelSnapshot, error) {
 	resp, err := client.MakeAuthenticatedRequest(http.MethodGet, strings.TrimRight(baseURL, "/")+"/api/v1/scheduling/strategies", nil)
 	if err != nil {
-		return nil, err
+		return kernelSnapshot{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("decision maker strategies: HTTP %d", resp.StatusCode)
+		return kernelSnapshot{}, fmt.Errorf("decision maker strategies: HTTP %d", resp.StatusCode)
 	}
 	var result struct {
 		Success    bool             `json:"success"`
 		Scheduling []kernelStrategy `json:"scheduling"`
+		Removed    []kernelRemoval  `json:"removed"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("decode decision maker strategies: %w", err)
+		return kernelSnapshot{}, fmt.Errorf("decode decision maker strategies: %w", err)
 	}
 	if !result.Success || result.Scheduling == nil {
-		return nil, fmt.Errorf("decision maker did not return a successful strategies snapshot")
+		return kernelSnapshot{}, fmt.Errorf("decision maker did not return a successful strategies snapshot")
 	}
-	return result.Scheduling, nil
+	return kernelSnapshot{strategies: result.Scheduling, removals: result.Removed}, nil
 }
 
 // The scheduler consumes only the latest successful complete snapshot. A
 // network failure is never treated as an authoritative empty snapshot.
-func pollKernelStrategies(ctx context.Context, client strategyHTTPClient, baseURL string, interval time.Duration, latest *atomic.Pointer[[]kernelStrategy]) {
+func pollKernelStrategies(ctx context.Context, client strategyHTTPClient, baseURL string, interval time.Duration, latest *atomic.Pointer[kernelSnapshot]) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		if strategies, err := fetchKernelStrategies(client, baseURL); err == nil {
-			latest.Store(&strategies)
+		if snapshot, err := fetchKernelSnapshot(client, baseURL); err == nil {
+			latest.Store(&snapshot)
 		} else {
 			slog.Warn("Failed to fetch kernel scheduling strategies", "error", err)
 		}
