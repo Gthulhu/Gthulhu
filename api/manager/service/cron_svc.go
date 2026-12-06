@@ -47,6 +47,11 @@ func (svc *Service) ReconcileIntents(ctx context.Context) error {
 	if err := svc.resyncNodeIntentsToDMs(ctx); err != nil {
 		logger.Logger(ctx).Warn().Err(err).Msg("failed to resync node intents during reconciliation")
 	}
+
+	// Step 6: Push each node's ResourceClaim bindings to its DM
+	if err := svc.syncClaimBindingsToDMs(ctx); err != nil {
+		logger.Logger(ctx).Warn().Err(err).Msg("failed to sync claim bindings during reconciliation")
+	}
 	return nil
 }
 

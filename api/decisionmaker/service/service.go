@@ -85,6 +85,10 @@ type Service struct {
 	nodePolicyCache          []*domain.NodePolicy
 	nodePolicyMerkleRoot     *util.MerkleNode
 	nodePolicyMerkleRootHash string
+
+	// ResourceClaim bindings for Pods on this node, pushed by the Manager.
+	// See claim_binding_svc.go.
+	claimBindings claimBindingCache
 }
 
 const (
