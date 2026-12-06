@@ -250,6 +250,7 @@ func Compile(in CompileInput) (*ExecutionPlan, error) {
 		if params.Boosting() {
 			expires := now.Add(boostTTL)
 			rp.BoostExpiresAt = &expires
+			rp.BoostDurationNs = boostTTL.Nanoseconds()
 		}
 		plan.Roles = append(plan.Roles, rp)
 	}

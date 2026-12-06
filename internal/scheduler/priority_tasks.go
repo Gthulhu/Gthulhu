@@ -95,6 +95,21 @@ type kernelPriorityTasks struct {
 	last      map[int]kernelStrategy
 	// pending holds removals not yet verified by readback.
 	pending map[int]pendingRemoval
+	now     func() time.Time
+}
+
+func (p *kernelPriorityTasks) clock() time.Time {
+	if p.now != nil {
+		return p.now()
+	}
+	return time.Now()
+}
+
+// boostExpired reports whether a plan-derived strategy's boost deadline
+// has passed. The scheduler enforces it locally, so a boost cannot outlive
+// its TTL during a Decision Maker outage or between slow polls.
+func (p *kernelPriorityTasks) boostExpired(s kernelStrategy) bool {
+	return s.ExecutionPlan != nil && s.ExecutionPlan.BoostExpiresAt != nil && !p.clock().Before(*s.ExecutionPlan.BoostExpiresAt)
 }
 
 // Identity check outcomes.
@@ -143,6 +158,13 @@ func (p *kernelPriorityTasks) verifyIdentities() {
 	slices.Sort(pids)
 	for _, pid := range pids {
 		strategy := p.last[pid]
+		if p.boostExpired(strategy) {
+			if strategy.Priority > 0 {
+				p.remove(strategy, "boost_expired")
+			}
+			delete(p.last, pid)
+			continue
+		}
 		reason, err := p.checkIdentity(strategy)
 		if reason == identityMatch {
 			continue
@@ -179,6 +201,10 @@ func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
 		}
 		if m := strategy.NodePolicy; m != nil && (strategy.PID != m.IntendedKey || strategy.PID != m.Task.TID) {
 			p.logger.Warn("Invalid node policy key", matchLogAttrs(strategy)...)
+			continue
+		}
+		if p.boostExpired(strategy) {
+			mismatched[strategy.PID] = "boost_expired"
 			continue
 		}
 		if reason, err := p.checkIdentity(strategy); reason != identityMatch {

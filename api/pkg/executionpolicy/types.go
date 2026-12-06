@@ -264,4 +264,6 @@ type RolePlan struct {
 	// BoostExpiresAt is set for boosting classes; the boost must be removed
 	// at that time even if nothing else changes.
 	BoostExpiresAt *time.Time `json:"boostExpiresAt,omitempty"`
+	// BoostDurationNs is the boost budget the policy grants this role.
+	BoostDurationNs int64 `json:"boostDurationNs,omitempty"`
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +29,14 @@ type executionPlanStore struct {
 	plans     map[string]*executionpolicy.ExecutionPlan // key: policy/pod
 	previewed map[string]struct{}
 	order     []string // previewed fingerprints, oldest first
+
+	// generations is the highest generation seen per policy; it survives
+	// plan eviction so an older generation can never be applied later.
+	generations map[string]int64
+	// boosts keeps each plan's boost deadlines across recompiles of the
+	// same policy generation and allocation, so a recompile (e.g. after a
+	// temporary fallback) never grants a fresh boost.
+	boosts map[string]boostBudget
 }
 
 func planKey(namespace, name string, pod types.UID) string {
@@ -144,14 +153,16 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 	bindings := svc.ClaimBindings()
 	cgroupsByPod := make(map[types.UID]map[string]struct{})
 	for _, t := range tasks {
-		if t.PodUID == "" || t.CgroupPath == "" {
+		if t.PodUID == "" {
 			continue
 		}
 		uid := types.UID(t.PodUID)
 		if cgroupsByPod[uid] == nil {
 			cgroupsByPod[uid] = make(map[string]struct{})
 		}
-		cgroupsByPod[uid][t.CgroupPath] = struct{}{}
+		// Keyed by the cpuset hierarchy's path; an empty path makes the
+		// Pod's cpuset unknown.
+		cgroupsByPod[uid][t.CpusetCgroupPath] = struct{}{}
 	}
 	topology, _ := readCPUToNUMA(hostSysfsRoot())
 	adapters := svc.WorkloadAdapters()
@@ -171,6 +182,23 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 			}
 
 			cached := s.plans[key]
+			policyID := policyIdentity(&pw.Policy)
+			if hwm, seen := s.generations[policyID]; seen && pw.Policy.Generation < hwm {
+				// An older generation of a policy already applied here
+				// (I5): never compile it. The newer cached plan is kept
+				// only while it is still valid for its own generation.
+				if cached != nil && cached.PolicyGeneration == hwm && !needsRecompile(cached, hwm, cpus, bindings, now) {
+					active = append(active, cached)
+				}
+				continue
+			}
+			if s.generations == nil {
+				s.generations = make(map[string]int64)
+			}
+			if pw.Policy.Generation > s.generations[policyID] {
+				s.generations[policyID] = pw.Policy.Generation
+			}
+
 			if cached != nil && !needsRecompile(cached, pw.Policy.Generation, cpus, bindings, now) {
 				active = append(active, cached)
 				continue
@@ -189,14 +217,20 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 				continue
 			}
 			if cached != nil && !plan.Supersedes(cached) {
-				// Never roll back to an older policy generation (I5).
-				active = append(active, cached)
+				// Same generation compiled out of order; keep the cached
+				// plan only while it is still valid.
+				if !needsRecompile(cached, cached.PolicyGeneration, cpus, bindings, now) {
+					active = append(active, cached)
+				}
 				continue
 			}
+			s.applyBoostBudget(key, policyID, plan)
 			s.plans[key] = plan
 			active = append(active, plan)
 		}
 	}
+
+	s.pruneBoostBudgets(now)
 
 	// Assignments are recomputed every cycle: threads come and go, while
 	// the plan (and its approval) stays the same.
@@ -221,6 +255,82 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 	}
 	sort.Slice(intents, func(i, j int) bool { return intents[i].PID < intents[j].PID })
 	return intents
+}
+
+// policyIdentity identifies a policy across generations: its UID when
+// known, otherwise namespace/name.
+func policyIdentity(p *executionpolicy.DRAExecutionPolicy) string {
+	if p.UID != "" {
+		return string(p.UID)
+	}
+	return p.Namespace + "/" + p.Name
+}
+
+type boostBudget struct {
+	policy     string
+	generation int64
+	allocation string
+	deadlines  map[string]time.Time // role name -> deadline
+}
+
+func allocationIdentity(plan *executionpolicy.ExecutionPlan) string {
+	parts := make([]string, 0, len(plan.Claims))
+	for _, c := range plan.Claims {
+		parts = append(parts, fmt.Sprintf("%s|%d|%s|%s|%s|%s", c.PodClaimName, c.ClaimGeneration, c.ClaimUID, c.Driver, c.Pool, c.Device))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, ";")
+}
+
+// applyBoostBudget reuses the boost deadlines granted earlier for the same
+// (policy generation, allocation); only a policy or allocation change
+// starts a new budget. Fallback plans neither consume nor reset it.
+func (s *executionPlanStore) applyBoostBudget(key, policy string, plan *executionpolicy.ExecutionPlan) {
+	if plan.State != executionpolicy.PlanReady {
+		return
+	}
+	alloc := allocationIdentity(plan)
+	if s.boosts == nil {
+		s.boosts = make(map[string]boostBudget)
+	}
+	budget, ok := s.boosts[key]
+	if ok && budget.policy == policy && budget.generation == plan.PolicyGeneration && budget.allocation == alloc {
+		for i := range plan.Roles {
+			if d, ok := budget.deadlines[plan.Roles[i].Name]; ok && plan.Roles[i].BoostExpiresAt != nil {
+				deadline := d
+				plan.Roles[i].BoostExpiresAt = &deadline
+			}
+		}
+		return
+	}
+	budget = boostBudget{policy: policy, generation: plan.PolicyGeneration, allocation: alloc, deadlines: make(map[string]time.Time)}
+	for _, r := range plan.Roles {
+		if r.BoostExpiresAt != nil {
+			budget.deadlines[r.Name] = *r.BoostExpiresAt
+		}
+	}
+	s.boosts[key] = budget
+}
+
+// boostBudgetRetention keeps an evicted plan's spent budget long enough
+// that a Pod briefly deselected and reselected does not get a new boost.
+const boostBudgetRetention = time.Hour
+
+func (s *executionPlanStore) pruneBoostBudgets(now time.Time) {
+	for key, budget := range s.boosts {
+		if _, live := s.plans[key]; live {
+			continue
+		}
+		expired := true
+		for _, d := range budget.deadlines {
+			if now.Sub(d) < boostBudgetRetention {
+				expired = false
+			}
+		}
+		if expired {
+			delete(s.boosts, key)
+		}
+	}
 }
 
 // needsRecompile reports whether a cached plan no longer describes the
@@ -262,7 +372,7 @@ func (s *executionPlanStore) planIntents(ctx context.Context, plan *executionpol
 		}
 		// I1 at apply time: the task's container cpuset is re-read for
 		// this cycle; a preference outside it is refused.
-		if own, ok := taskCPUs[a.CgroupPath]; ok && !subset(a.PreferredCPUs, own) {
+		if own, ok := taskCPUs[a.CpusetCgroupPath]; a.CpusetCgroupPath != "" && ok && !subset(a.PreferredCPUs, own) {
 			logger.Logger(ctx).Warn().Msgf("execution plan %s/%s: tid %d preferred CPUs %v outside cpuset %v; not applied",
 				plan.PolicyNamespace, plan.PolicyName, a.TID, a.PreferredCPUs, own)
 			continue

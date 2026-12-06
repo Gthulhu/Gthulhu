@@ -497,3 +497,13 @@ func TestCheckFreshDetectsEligibilityChange(t *testing.T) {
 	changed[0].NodeEligibility = dmdomain.NodeIneligible
 	assert.ErrorIs(t, plan.CheckFresh(changed, true, testNow), ErrStalePlan)
 }
+
+func TestFingerprintIncludesBoostDuration(t *testing.T) {
+	long, err := Compile(readyInput())
+	require.NoError(t, err)
+	in := readyInput()
+	in.Policy.Spec.Safety.MaxBoostDuration = &metav1.Duration{Duration: time.Second}
+	short, err := Compile(in)
+	require.NoError(t, err)
+	assert.NotEqual(t, long.Fingerprint(), short.Fingerprint(), "approving a 1s boost must not approve a 30s one")
+}

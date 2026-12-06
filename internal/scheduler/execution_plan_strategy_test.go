@@ -10,8 +10,12 @@ import (
 	"github.com/Gthulhu/api/decisionmaker/domain"
 )
 
+// planExpiry is far in the future so tests using the wall clock never see
+// the boost expire.
+var planExpiry = time.Date(2099, 1, 1, 0, 0, 30, 0, time.UTC)
+
 func planStrategy(role string) kernelStrategy {
-	expires := time.Date(2026, 12, 1, 0, 0, 30, 0, time.UTC)
+	expires := planExpiry
 	return kernelStrategy{
 		PID: 300, Priority: 10, ExecutionTime: 2000000, StartTime: 42,
 		ExecutionPlan: &domain.ExecutionPlanMatch{
@@ -41,7 +45,7 @@ func TestExecutionPlanStrategyIsVerifiedAndLogged(t *testing.T) {
 	apply, remove := records[0], records[1]
 	for key, want := range map[string]any{
 		"msg": "execution_plan_apply", "result": "verified", "policy_name": "decode", "role": "decode",
-		"generation": float64(3), "pod_uid": "pod-1", "adapter": "fixture", "boost_expires_at": "2026-12-01T00:00:30Z",
+		"generation": float64(3), "pod_uid": "pod-1", "adapter": "fixture", "boost_expires_at": "2099-01-01T00:00:30Z",
 	} {
 		if apply[key] != want {
 			t.Fatalf("apply %s = %v, want %v (%v)", key, apply[key], want, apply)
@@ -64,5 +68,34 @@ func TestExecutionPlanRoleChangeIsAReplacement(t *testing.T) {
 	if len(records) != 2 || records[0]["msg"] != "execution_plan_remove" || records[0]["reason"] != "strategy_replaced" ||
 		records[1]["msg"] != "execution_plan_apply" {
 		t.Fatalf("role change must log a replacement then an apply: %v", records)
+	}
+}
+
+func TestExpiredPlanBoostIsEnforcedLocally(t *testing.T) {
+	m := &testPriorityMap{entries: map[uint32]priorityTaskReadback{}}
+	var logs bytes.Buffer
+	now := planExpiry.Add(-30 * time.Second)
+	p := kernelPriorityTasks{writer: m, lookup: m.lookup, logger: slog.New(slog.NewJSONHandler(&logs, nil)),
+		now: func() time.Time { return now }}
+	p.reconcile([]kernelStrategy{planStrategy("decode")})
+	if _, ok := m.entries[300]; !ok {
+		t.Fatal("boost should be applied before its deadline")
+	}
+
+	// No new snapshot (Decision Maker outage): the deadline still applies.
+	now = now.Add(31 * time.Second)
+	p.verifyIdentities()
+	if _, ok := m.entries[300]; ok {
+		t.Fatal("expired boost must be removed between snapshots")
+	}
+	if !bytes.Contains(logs.Bytes(), []byte(`"reason":"boost_expired"`)) {
+		t.Fatalf("removal reason missing: %s", logs.String())
+	}
+
+	// A late snapshot still carrying the expired strategy is not applied.
+	m.updated = nil
+	p.reconcile([]kernelStrategy{planStrategy("decode")})
+	if len(m.updated) != 0 {
+		t.Fatalf("expired strategy re-applied: %v", m.updated)
 	}
 }
