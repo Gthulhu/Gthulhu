@@ -125,3 +125,20 @@ func TestPreviewExecutionPlansSkipsUnselectedWorkload(t *testing.T) {
 	assert.Empty(t, result.Plans)
 	assert.Len(t, result.Skipped, 2)
 }
+
+func TestPreviewExecutionPlansAssignsTasks(t *testing.T) {
+	svc, req := previewSetup(t)
+	require.NoError(t, svc.WorkloadAdapters().Register(NewFixtureWorkloadAdapter("fixture", []CommRule{{Comm: "decode", Role: "decode"}})))
+
+	result, err := svc.PreviewExecutionPlans(context.Background(), req)
+	require.NoError(t, err)
+	require.Len(t, result.Plans, 1)
+	plan := result.Plans[0]
+	require.Len(t, plan.Assignments, 2, "both decode threads, not the sidecar")
+	for _, a := range plan.Assignments {
+		assert.Equal(t, "decode", a.Role)
+		assert.Equal(t, []int{2, 3}, a.PreferredCPUs, "device-local CPU 4 is in another container, so the task's own cpuset is used")
+		assert.Equal(t, "fixture", a.Adapter)
+	}
+	assert.NotContains(t, result.Warnings, "no workload adapters registered; plans have no task assignments")
+}

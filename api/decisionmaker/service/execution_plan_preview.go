@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Gthulhu/api/decisionmaker/domain"
 	"github.com/Gthulhu/api/pkg/executionpolicy"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -54,7 +55,13 @@ func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpoli
 		result.Warnings = append(result.Warnings, fmt.Sprintf("CPU-to-NUMA topology unknown: %v", err))
 	}
 
+	adapters := svc.WorkloadAdapters()
+	if len(adapters.Names()) == 0 {
+		result.Warnings = append(result.Warnings, "no workload adapters registered; plans have no task assignments")
+	}
+
 	now := time.Now()
+	var plans []*executionpolicy.ExecutionPlan
 	for _, w := range req.Workloads {
 		cgroups := cgroupsByPod[w.PodUID]
 		if len(cgroups) == 0 {
@@ -62,7 +69,7 @@ func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpoli
 				PodUID: w.PodUID, Name: w.Name, Reason: "no tasks of this Pod are running on the node"})
 			continue
 		}
-		cpus, cpuErr := podEffectiveCPUs(cgroups)
+		cpus, perCgroup, cpuErr := podEffectiveCPUs(cgroups)
 		plan, err := executionpolicy.Compile(executionpolicy.CompileInput{
 			Policy: &req.Policy,
 			Workload: executionpolicy.Workload{
@@ -80,15 +87,45 @@ func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpoli
 		if cpuErr != nil {
 			plan.Warnings = append(plan.Warnings, fmt.Sprintf("allocated cpuset unknown: %v", cpuErr))
 		}
+		if plan.State == executionpolicy.PlanReady {
+			podTasks := tasksOfPod(tasks, w.PodUID)
+			matches, err := adapters.MatchAll(ctx, taskIdentities(podTasks))
+			if err != nil {
+				plan.Warnings = append(plan.Warnings, fmt.Sprintf("workload adapters failed: %v", err))
+				matches = nil
+			}
+			executionpolicy.AssignTasks(plan, executionpolicy.AssignInput{Tasks: podTasks, Matches: matches, TaskCPUs: perCgroup})
+		}
+		plans = append(plans, plan)
+	}
+	for _, plan := range plans {
 		result.Plans = append(result.Plans, *plan)
 	}
 	return result, nil
 }
 
+func tasksOfPod(tasks []domain.TaskInfo, pod types.UID) []domain.TaskInfo {
+	var result []domain.TaskInfo
+	for _, t := range tasks {
+		if types.UID(t.PodUID) == pod {
+			result = append(result, t)
+		}
+	}
+	return result
+}
+
+func taskIdentities(tasks []domain.TaskInfo) []domain.TaskIdentity {
+	ids := make([]domain.TaskIdentity, 0, len(tasks))
+	for _, t := range tasks {
+		ids = append(ids, domain.TaskIdentity{TGID: t.TGID, TID: t.TID, Starttime: t.StartTime, Comm: t.Comm})
+	}
+	return ids
+}
+
 // podEffectiveCPUs is the union of the effective cpusets of the Pod's
-// containers. If any container's cpuset cannot be read the result is nil
-// (unknown), never a guess.
-func podEffectiveCPUs(cgroups map[string]struct{}) ([]int, error) {
+// containers, plus each container's own cpuset. If any container's cpuset
+// cannot be read the union is nil (unknown), never a guess.
+func podEffectiveCPUs(cgroups map[string]struct{}) ([]int, map[string][]int, error) {
 	paths := make([]string, 0, len(cgroups))
 	for p := range cgroups {
 		paths = append(paths, p)
@@ -96,11 +133,13 @@ func podEffectiveCPUs(cgroups map[string]struct{}) ([]int, error) {
 	sort.Strings(paths)
 	root := hostCgroupRoot()
 	union := make(map[int]struct{})
+	perCgroup := make(map[string][]int, len(paths))
 	for _, p := range paths {
 		cpus, err := readEffectiveCPUs(root, p)
 		if err != nil {
-			return nil, err
+			return nil, perCgroup, err
 		}
+		perCgroup[p] = cpus
 		for _, c := range cpus {
 			union[c] = struct{}{}
 		}
@@ -110,5 +149,5 @@ func podEffectiveCPUs(cgroups map[string]struct{}) ([]int, error) {
 		result = append(result, c)
 	}
 	sort.Ints(result)
-	return result, nil
+	return result, perCgroup, nil
 }
