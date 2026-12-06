@@ -34,6 +34,7 @@ func NewService(params Params) (domain.Service, error) {
 		DMAdapter:     params.DMAdapter,
 		Repo:          params.Repo,
 		jwtPrivateKey: jwtPrivateKey,
+		planApprovals: &planApprovals{},
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -51,6 +52,10 @@ type Service struct {
 	DMAdapter     domain.DecisionMakerAdapter
 	Repo          domain.Repository
 	jwtPrivateKey *rsa.PrivateKey
+
+	// planApprovals remembers execution-plan fingerprints served through
+	// preview, per node (see execution_policy_preview.go).
+	planApprovals *planApprovals
 }
 
 func initRSAPrivateKey(pemStr string) (*rsa.PrivateKey, error) {

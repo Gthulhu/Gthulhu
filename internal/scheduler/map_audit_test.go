@@ -135,3 +135,65 @@ func TestMapAuditorRateLimit(t *testing.T) {
 		t.Fatalf("disabled auditor ran: %d", calls)
 	}
 }
+
+func TestStartupReconcileRemovesUnexplainedEntriesOnce(t *testing.T) {
+	// Entries left from before a restart: 10 and 11 are still desired, 50
+	// and 51 are not.
+	m := &testPriorityMap{entries: map[uint32]priorityTaskReadback{
+		10: {true, true, 1000, 5},
+		11: {true, true, 1, 1}, // stale values for a still-desired task
+		50: {true, true, 9, 9},
+		51: {false, true, 0, 2},
+	}}
+	var logs bytes.Buffer
+	p := &kernelPriorityTasks{writer: m, lookup: m.lookup, logger: slog.New(slog.NewJSONHandler(&logs, nil))}
+	a := &mapAuditor{interval: 0, listKeys: mapKeys(m), now: time.Now}
+
+	// The first snapshot after the restart.
+	p.reconcile([]kernelStrategy{{PID: 10, Priority: 5, ExecutionTime: 1000}, {PID: 11, Priority: 6, ExecutionTime: 2000}})
+	a.startupReconcile(p)
+
+	if _, ok := m.entries[50]; ok {
+		t.Fatal("unexplained entry 50 survived the startup reconcile")
+	}
+	if _, ok := m.entries[51]; ok {
+		t.Fatal("unexplained entry 51 survived the startup reconcile")
+	}
+	if got := m.entries[11]; got.slice != 2000 || got.level != 6 {
+		t.Fatalf("desired entry must hold the current values, got %+v", got)
+	}
+	if !bytes.Contains(logs.Bytes(), []byte(`"msg":"priority_map_startup_reconcile","scanned":4,"kept":2,"removed":2`)) {
+		t.Fatalf("missing startup summary: %s", logs.String())
+	}
+
+	// Only once: later unexplained entries are left to the periodic audit.
+	m.entries[60] = priorityTaskReadback{true, true, 1, 1}
+	a.startupReconcile(p)
+	if _, ok := m.entries[60]; !ok {
+		t.Fatal("startup reconcile must run only once")
+	}
+}
+
+func TestStartupReconcileRetriesAfterListFailure(t *testing.T) {
+	m := &testPriorityMap{entries: map[uint32]priorityTaskReadback{50: {true, true, 9, 9}}}
+	var logs bytes.Buffer
+	p := &kernelPriorityTasks{writer: m, lookup: m.lookup, logger: slog.New(slog.NewJSONHandler(&logs, nil))}
+	fail := true
+	a := &mapAuditor{listKeys: func() (map[uint32]struct{}, error) {
+		if fail {
+			return nil, errors.New("map not ready")
+		}
+		return mapKeys(m)()
+	}, now: time.Now}
+	a.startupReconcile(p)
+	fail = false
+	a.startupReconcile(p)
+	if _, ok := m.entries[50]; ok {
+		t.Fatal("startup reconcile must be retried after a failure")
+	}
+}
+
+func TestNilAuditorStartupReconcile(t *testing.T) {
+	var a *mapAuditor
+	a.startupReconcile(&kernelPriorityTasks{})
+}

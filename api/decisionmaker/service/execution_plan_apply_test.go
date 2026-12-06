@@ -203,3 +203,38 @@ func TestStrategyRemovalReasons(t *testing.T) {
 		assert.Empty(t, svc.RecentStrategyRemovals(time.Now().Add(strategyRemovalTTL+time.Second)))
 	})
 }
+
+func TestDecisionMakerRestartReconstructsOnlyValidState(t *testing.T) {
+	// Before the restart: the plan was previewed and applied.
+	before, req := applySetup(t, true)
+	preview, err := before.PreviewExecutionPlans(context.Background(), req)
+	require.NoError(t, err)
+	fingerprint := preview.Plans[0].Fingerprint()
+	require.Len(t, before.resolveExecutionPlanIntents(context.Background(), tasksOf(t, before), time.Now()), 2)
+
+	// A fresh Decision Maker: no bindings, no policies, no preview history.
+	after := &Service{taskSource: before.taskSource}
+	require.NoError(t, after.WorkloadAdapters().Register(NewFixtureWorkloadAdapter("fixture", []CommRule{{Comm: "decode", Role: "decode"}})))
+	intents, err := after.executionPlanIntents(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, intents, "nothing is applied before the Manager pushes state")
+
+	// Policies arrive before bindings: still nothing (fail closed, I9).
+	set := executionpolicy.NodePolicySet{NodeName: "node-a", ApprovedPlans: []string{fingerprint},
+		Policies: []executionpolicy.PolicyWorkloads{{Policy: req.Policy, Workloads: req.Workloads}}}
+	require.NoError(t, after.SetExecutionPolicies(context.Background(), set))
+	assert.Empty(t, after.resolveExecutionPlanIntents(context.Background(), tasksOf(t, after), time.Now()))
+
+	// Bindings arrive: the previewed plan is reconstructed and applied.
+	require.NoError(t, after.ReplaceClaimBindings(context.Background(), before.ClaimBindings().Snapshot))
+	assert.Len(t, after.resolveExecutionPlanIntents(context.Background(), tasksOf(t, after), time.Now()), 2)
+}
+
+func TestRestartDoesNotApproveDifferentPlans(t *testing.T) {
+	_, req := applySetup(t, true)
+	after, _ := applySetup(t, true)
+	set := executionpolicy.NodePolicySet{NodeName: "node-a", ApprovedPlans: []string{"some-other-plan"},
+		Policies: []executionpolicy.PolicyWorkloads{{Policy: req.Policy, Workloads: req.Workloads}}}
+	require.NoError(t, after.SetExecutionPolicies(context.Background(), set))
+	assert.Empty(t, after.resolveExecutionPlanIntents(context.Background(), tasksOf(t, after), time.Now()))
+}

@@ -91,6 +91,13 @@ func (svc *Service) PreviewDRAExecutionPolicy(ctx context.Context, policy *execu
 			result.Errors = append(result.Errors, executionpolicy.NodeError{Node: node, Error: err.Error()})
 			continue
 		}
+		var approved []string
+		for i := range preview.Plans {
+			if preview.Plans[i].State == executionpolicy.PlanReady {
+				approved = append(approved, preview.Plans[i].Fingerprint())
+			}
+		}
+		svc.planApprovals.add(node, approved...)
 		result.Nodes = append(result.Nodes, *preview)
 	}
 	return result, nil

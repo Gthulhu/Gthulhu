@@ -29,6 +29,31 @@ type mapAuditor struct {
 	listKeys    func() (map[uint32]struct{}, error)
 	now         func() time.Time
 	last        time.Time
+	startupDone bool
+}
+
+// startupReconcile runs once, right after the first authoritative Decision
+// Maker snapshot has been applied (invariant I7). Priority-map entries that
+// survived a restart (pinned maps, or a scheduler that kept running while
+// this process restarted) are kept only if the current desired state
+// explains them; everything else is removed, regardless of
+// map_audit_remove_extra. Before the first snapshot nothing is touched,
+// because the desired state is not known yet.
+func (a *mapAuditor) startupReconcile(p *kernelPriorityTasks) {
+	if a == nil || a.listKeys == nil || a.startupDone {
+		return
+	}
+	a.startupDone = true
+	result, err := p.auditMap(a.listKeys, true)
+	if err != nil {
+		// Retry on the next snapshot rather than leave stale entries.
+		a.startupDone = false
+		return
+	}
+	p.logger.Info("priority_map_startup_reconcile",
+		"scanned", result.Scanned, "kept", result.Scanned-len(result.Extra),
+		"removed", len(result.Removed), "unremovable", len(result.Extra)-len(result.Removed),
+		"missing", len(result.Missing), "mismatched", len(result.Mismatched))
 }
 
 func (a *mapAuditor) maybeRun(p *kernelPriorityTasks) {
