@@ -17,6 +17,8 @@ type TaskAssignment struct {
 	StartTime  uint64 `json:"startTime"`
 	Comm       string `json:"comm"`
 	CgroupPath string `json:"cgroupPath"`
+	// CpusetCgroupPath keys the task's own container cpuset (TaskCPUs).
+	CpusetCgroupPath string `json:"cpusetCgroupPath,omitempty"`
 
 	Role           string         `json:"role"`
 	RegisteredRole string         `json:"registeredRole"`
@@ -57,19 +59,22 @@ type AssignInput struct {
 	Tasks []dmdomain.TaskInfo
 	// Matches are workload-adapter role matches for those tasks.
 	Matches []dmdomain.RoleMatch
-	// TaskCPUs maps a cgroup path to that container's effective cpuset.
-	// A missing entry means unknown.
+	// TaskCPUs maps a task's cpuset cgroup path (TaskInfo.CpusetCgroupPath)
+	// to that container's effective cpuset. A missing entry means unknown.
 	TaskCPUs map[string][]int
 }
 
 // AssignTasks joins a Ready plan's roles with workload-adapter role matches
-// and fills plan.Assignments, plan.AssignmentConflicts and plan.Warnings.
+// and fills plan.Assignments, plan.AssignmentConflicts and
+// plan.AssignmentWarnings. All three are replaced on every call, so calling
+// it each cycle on a cached plan does not accumulate state.
 // It never assigns a task outside the plan's Pod, never uses a match whose
 // (TID, starttime) does not match the live task, and resolves competing
 // roles deterministically (ConflictRule).
 func AssignTasks(plan *ExecutionPlan, in AssignInput) {
 	plan.Assignments = []TaskAssignment{}
 	plan.AssignmentConflicts = []AssignmentConflict{}
+	plan.AssignmentWarnings = nil
 	if plan.State != PlanReady {
 		return
 	}
@@ -116,7 +121,7 @@ func AssignTasks(plan *ExecutionPlan, in AssignInput) {
 		}
 	}
 	if stale > 0 {
-		plan.Warnings = append(plan.Warnings, fmt.Sprintf("%d role match(es) ignored: task not in this Pod or identity changed", stale))
+		plan.AssignmentWarnings = append(plan.AssignmentWarnings, fmt.Sprintf("%d role match(es) ignored: task not in this Pod or identity changed", stale))
 	}
 
 	keys := make([]liveKey, 0, len(candidates))
@@ -147,12 +152,13 @@ func AssignTasks(plan *ExecutionPlan, in AssignInput) {
 		}
 
 		task := podTasks[key]
-		cpus, cpuWarning := taskPreferredCPUs(role.PreferredCPUs, in.TaskCPUs, task.CgroupPath)
+		cpus, cpuWarning := taskPreferredCPUs(role.PreferredCPUs, in.TaskCPUs, task.CpusetCgroupPath)
 		if cpuWarning != "" {
-			plan.Warnings = append(plan.Warnings, fmt.Sprintf("tid %d: %s", key.tid, cpuWarning))
+			plan.AssignmentWarnings = append(plan.AssignmentWarnings, fmt.Sprintf("tid %d: %s", key.tid, cpuWarning))
 		}
 		plan.Assignments = append(plan.Assignments, TaskAssignment{
-			TGID: task.TGID, TID: task.TID, StartTime: task.StartTime, Comm: task.Comm, CgroupPath: task.CgroupPath,
+			TGID: task.TGID, TID: task.TID, StartTime: task.StartTime, Comm: task.Comm,
+			CgroupPath: task.CgroupPath, CpusetCgroupPath: task.CpusetCgroupPath,
 			Role: role.Name, RegisteredRole: role.RegisteredRole, ExecutionClass: role.ExecutionClass,
 			Priority: role.Priority, TimeSliceNs: role.TimeSliceNs, PreferredCPUs: cpus,
 			BoostExpiresAt: role.BoostExpiresAt, Adapter: winner.match.Adapter, Reason: winner.match.Reason,
@@ -164,13 +170,15 @@ func AssignTasks(plan *ExecutionPlan, in AssignInput) {
 // container cpuset. If they do not overlap, the task's cpuset is used (the
 // task can never run elsewhere); if the container cpuset is unknown, the
 // role's preference is kept, as it is already inside the Pod's envelope.
+// An empty role preference (unknown envelope) stays empty: the plan names
+// no CPUs then, and a single readable container must not add some back.
 func taskPreferredCPUs(roleCPUs []int, taskCPUs map[string][]int, cgroup string) ([]int, string) {
-	own, known := taskCPUs[cgroup]
-	if !known {
-		return append([]int(nil), roleCPUs...), ""
-	}
 	if len(roleCPUs) == 0 {
-		return append([]int(nil), own...), ""
+		return nil, ""
+	}
+	own, known := taskCPUs[cgroup]
+	if cgroup == "" || !known {
+		return append([]int(nil), roleCPUs...), ""
 	}
 	set := make(map[int]bool, len(own))
 	for _, c := range own {
@@ -198,14 +206,17 @@ func ResolveCrossPlanConflicts(plans []*ExecutionPlan) {
 		plan *ExecutionPlan
 		idx  int
 	}
+	// TIDs and start times are node-local: only assignments for the same
+	// kernel task (same node) compete.
 	type taskKey struct {
+		node  string
 		tid   int
 		start uint64
 	}
 	byTask := make(map[taskKey][]ref)
 	for _, p := range plans {
 		for i, a := range p.Assignments {
-			k := taskKey{a.TID, a.StartTime}
+			k := taskKey{p.NodeName, a.TID, a.StartTime}
 			byTask[k] = append(byTask[k], ref{p, i})
 		}
 	}
@@ -214,7 +225,12 @@ func ResolveCrossPlanConflicts(plans []*ExecutionPlan) {
 	for k := range byTask {
 		keys = append(keys, k)
 	}
-	sort.Slice(keys, func(a, b int) bool { return keys[a].tid < keys[b].tid })
+	sort.Slice(keys, func(a, b int) bool {
+		if keys[a].node != keys[b].node {
+			return keys[a].node < keys[b].node
+		}
+		return keys[a].tid < keys[b].tid
+	})
 	for _, k := range keys {
 		refs := byTask[k]
 		if len(refs) < 2 {

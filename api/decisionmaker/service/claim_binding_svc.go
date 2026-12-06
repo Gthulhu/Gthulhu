@@ -37,12 +37,15 @@ func (c *claimBindingCache) clock() time.Time {
 // allocations into this node's plans.
 func (svc *Service) ReplaceClaimBindings(_ context.Context, snapshot domain.ClaimBindingSnapshot) error {
 	node := localNodeName()
-	if snapshot.NodeName != "" && node != "" && snapshot.NodeName != node {
-		return fmt.Errorf("claim bindings are for node %q, this decision maker runs on %q", snapshot.NodeName, node)
+	if snapshot.NodeName == "" {
+		return fmt.Errorf("claim bindings snapshot has no nodeName")
+	}
+	if snapshot.NodeName != node {
+		return fmt.Errorf("claim bindings are for node %q, this decision maker runs on %q (set NODE_NAME from spec.nodeName)", snapshot.NodeName, node)
 	}
 	bindings := make([]domain.ClaimBinding, 0, len(snapshot.Bindings))
 	for _, b := range snapshot.Bindings {
-		if snapshot.NodeName != "" && b.NodeName != snapshot.NodeName {
+		if b.NodeName != snapshot.NodeName {
 			return fmt.Errorf("binding for claim %s/%s is on node %q, snapshot is for %q", b.ClaimNamespace, b.ClaimName, b.NodeName, snapshot.NodeName)
 		}
 		b.NUMANodes = append([]int(nil), b.NUMANodes...)
