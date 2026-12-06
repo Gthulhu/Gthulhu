@@ -22,6 +22,25 @@ type SchedulerConfig struct {
 	SchedulerName   string `yaml:"scheduler_name,omitempty" description:"scx scheduler binary name when scheduler mode is 'scx'"`
 	KernelMode      bool   `yaml:"kernel_mode,omitempty" description:"Enable kernel-mode scheduling (BPF-only dispatching without user-space loop)"`
 	MaxTimeWatchdog bool   `yaml:"max_time_watchdog,omitempty" description:"Enable watchdog to detect scheduling stalls"`
+	// MapAuditIntervalSec controls the kernel-mode priority-map audit
+	// (whole-map comparison with the desired strategies). 0 uses the
+	// default of 30s; a negative value disables the audit.
+	MapAuditIntervalSec int `yaml:"map_audit_interval_sec,omitempty" description:"Kernel mode: seconds between whole priority-map audits (0 = 30s default, negative disables)"`
+	// MapAuditRemoveExtra removes priority-map entries that no current
+	// strategy explains. Off by default: the audit only reports.
+	MapAuditRemoveExtra bool `yaml:"map_audit_remove_extra,omitempty" description:"Kernel mode: remove priority-map entries not explained by any current strategy"`
+}
+
+// MapAuditInterval returns the effective audit interval in seconds; zero
+// means the audit is disabled.
+func (c SchedulerConfig) MapAuditInterval() int {
+	switch {
+	case c.MapAuditIntervalSec < 0:
+		return 0
+	case c.MapAuditIntervalSec == 0:
+		return 30
+	}
+	return c.MapAuditIntervalSec
 }
 
 type SimpleSchedulerConfig struct {
