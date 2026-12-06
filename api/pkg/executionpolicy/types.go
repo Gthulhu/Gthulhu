@@ -219,6 +219,9 @@ type ExecutionPlan struct {
 	// AssignmentConflicts records tasks several roles or plans claimed.
 	Assignments         []TaskAssignment     `json:"assignments,omitempty"`
 	AssignmentConflicts []AssignmentConflict `json:"assignmentConflicts,omitempty"`
+	// AssignmentWarnings belong to the latest AssignTasks call; Warnings
+	// are fixed at compile time.
+	AssignmentWarnings []string `json:"assignmentWarnings,omitempty"`
 }
 
 type ClaimProvenance struct {
@@ -261,4 +264,6 @@ type RolePlan struct {
 	// BoostExpiresAt is set for boosting classes; the boost must be removed
 	// at that time even if nothing else changes.
 	BoostExpiresAt *time.Time `json:"boostExpiresAt,omitempty"`
+	// BoostDurationNs is the boost budget the policy grants this role.
+	BoostDurationNs int64 `json:"boostDurationNs,omitempty"`
 }

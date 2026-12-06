@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/Gthulhu/api/decisionmaker/domain"
 )
 
 type strategyHTTPClient interface {
@@ -24,6 +26,9 @@ type kernelRemoval struct {
 	Reason     string    `json:"reason"`
 	Detail     string    `json:"detail,omitempty"`
 	ReleasedAt time.Time `json:"releasedAt"`
+	// ExecutionPlan is the provenance of the withdrawn strategy; a removal
+	// only explains a strategy with the same provenance.
+	ExecutionPlan *domain.ExecutionPlanMatch `json:"executionPlanMatch,omitempty"`
 }
 
 // kernelSnapshot is one complete strategies response.

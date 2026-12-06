@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sort"
+	"sync"
 
 	"github.com/Gthulhu/api/manager/domain"
 	"github.com/Gthulhu/api/manager/errs"
@@ -79,26 +81,51 @@ func (svc *Service) PreviewDRAExecutionPolicy(ctx context.Context, policy *execu
 		}
 	}
 
+	// Ask the nodes concurrently, each with its own deadline (covering
+	// token acquisition), so a Decision Maker that never answers cannot
+	// hang the preview or delay the other nodes.
+	targets := make([]*domain.DecisionMakerPod, 0, len(nodes))
 	for _, node := range nodes {
-		dm := dmByNode[node]
-		if dm == nil {
-			result.Errors = append(result.Errors, executionpolicy.NodeError{Node: node, Error: "no online decision maker on node"})
-			continue
+		if dm := dmByNode[node]; dm != nil {
+			targets = append(targets, dm)
 		}
-		preview, err := previewer.PreviewExecutionPlans(ctx, dm, executionpolicy.PreviewRequest{Policy: *policy, Workloads: workloadsByNode[node]})
+	}
+	var mu sync.Mutex
+	previews := make(map[string]*executionpolicy.NodePreview)
+	failures := make(map[string]error)
+	fanoutCtx, cancel := context.WithTimeout(ctx, nodePreviewTotalTimeout)
+	defer cancel()
+	forEachDM(fanoutCtx, targets, nodePreviewTimeout, func(callCtx context.Context, dm *domain.DecisionMakerPod) {
+		preview, err := previewer.PreviewExecutionPlans(callCtx, dm, executionpolicy.PreviewRequest{Policy: *policy, Workloads: workloadsByNode[dm.NodeID]})
+		if err == nil && preview == nil {
+			err = errors.New("empty preview")
+		}
+		mu.Lock()
+		defer mu.Unlock()
 		if err != nil {
-			logger.Logger(ctx).Warn().Err(err).Msgf("execution plan preview failed on dm %s", dm)
-			result.Errors = append(result.Errors, executionpolicy.NodeError{Node: node, Error: err.Error()})
-			continue
+			failures[dm.NodeID] = err
+			return
 		}
-		var approved []string
-		for i := range preview.Plans {
-			if preview.Plans[i].State == executionpolicy.PlanReady {
-				approved = append(approved, preview.Plans[i].Fingerprint())
+		previews[dm.NodeID] = preview
+	})
+
+	for _, node := range nodes {
+		switch {
+		case dmByNode[node] == nil:
+			result.Errors = append(result.Errors, executionpolicy.NodeError{Node: node, Error: "no online decision maker on node"})
+		case failures[node] != nil:
+			logger.Logger(ctx).Warn().Err(failures[node]).Msgf("execution plan preview failed on node %s", node)
+			result.Errors = append(result.Errors, executionpolicy.NodeError{Node: node, Error: failures[node].Error()})
+		default:
+			var approved []string
+			for i := range previews[node].Plans {
+				if previews[node].Plans[i].State == executionpolicy.PlanReady {
+					approved = append(approved, previews[node].Plans[i].Fingerprint())
+				}
 			}
+			svc.planApprovals.add(node, approved...)
+			result.Nodes = append(result.Nodes, *previews[node])
 		}
-		svc.planApprovals.add(node, approved...)
-		result.Nodes = append(result.Nodes, *preview)
 	}
 	return result, nil
 }

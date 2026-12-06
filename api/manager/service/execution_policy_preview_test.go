@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Gthulhu/api/manager/domain"
 	"github.com/Gthulhu/api/pkg/executionpolicy"
@@ -15,14 +17,22 @@ import (
 
 type fakePreviewer struct {
 	*domain.MockDecisionMakerAdapter
+	mu       sync.Mutex
 	requests map[string]executionpolicy.PreviewRequest
 	fail     map[string]bool
+	hang     map[string]bool
 }
 
-func (f *fakePreviewer) PreviewExecutionPlans(_ context.Context, dm *domain.DecisionMakerPod, req executionpolicy.PreviewRequest) (*executionpolicy.NodePreview, error) {
+func (f *fakePreviewer) PreviewExecutionPlans(ctx context.Context, dm *domain.DecisionMakerPod, req executionpolicy.PreviewRequest) (*executionpolicy.NodePreview, error) {
+	if f.hang[dm.NodeID] {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if f.fail[dm.NodeID] {
 		return nil, errors.New("dm unreachable")
 	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.requests[dm.NodeID] = req
 	return &executionpolicy.NodePreview{Node: dm.NodeID, BindingsUsable: true, Plans: []executionpolicy.ExecutionPlan{
 		{PolicyName: "decode", State: executionpolicy.PlanReady},
@@ -98,4 +108,26 @@ func TestPreviewDRAExecutionPolicyValidation(t *testing.T) {
 	noNS.Namespace = ""
 	_, err = svc.PreviewDRAExecutionPolicy(context.Background(), noNS)
 	require.Error(t, err)
+}
+
+func TestPreviewDRAExecutionPolicyBoundsHungNodes(t *testing.T) {
+	k8s := domain.NewMockK8SAdapter(t)
+	dm := &fakePreviewer{MockDecisionMakerAdapter: domain.NewMockDecisionMakerAdapter(t),
+		requests: map[string]executionpolicy.PreviewRequest{}, hang: map[string]bool{"node-a": true}}
+	k8s.EXPECT().QueryPods(mock.Anything, mock.Anything).Return([]*domain.Pod{
+		{Name: "d0", K8SNamespace: "llm", PodID: "p0", NodeID: "node-a", Labels: map[string]string{"role": "decode"}},
+		{Name: "d1", K8SNamespace: "llm", PodID: "p1", NodeID: "node-b", Labels: map[string]string{"role": "decode"}},
+	}, nil)
+	k8s.EXPECT().QueryDecisionMakerPods(mock.Anything, mock.Anything).Return([]*domain.DecisionMakerPod{
+		{NodeID: "node-a", State: domain.NodeStateOnline}, {NodeID: "node-b", State: domain.NodeStateOnline},
+	}, nil)
+
+	start := time.Now()
+	result, err := (&Service{K8SAdapter: k8s, DMAdapter: dm}).PreviewDRAExecutionPolicy(context.Background(), managerPreviewPolicy())
+	require.NoError(t, err)
+	assert.Less(t, time.Since(start), nodePreviewTimeout+time.Second)
+	require.Len(t, result.Nodes, 1)
+	assert.Equal(t, "node-b", result.Nodes[0].Node)
+	require.Len(t, result.Errors, 1)
+	assert.Equal(t, "node-a", result.Errors[0].Node)
 }

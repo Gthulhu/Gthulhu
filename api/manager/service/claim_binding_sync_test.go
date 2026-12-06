@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
+	"time"
 
 	dmdomain "github.com/Gthulhu/api/decisionmaker/domain"
 	"github.com/Gthulhu/api/manager/domain"
@@ -25,14 +27,22 @@ func (b *bindingK8S) QueryClaimDeviceBindings(types.UID) ([]domain.ClaimDeviceBi
 
 type bindingDM struct {
 	*domain.MockDecisionMakerAdapter
+	mu   sync.Mutex
 	sent map[string]dmdomain.ClaimBindingSnapshot
 	fail map[string]bool
+	hang map[string]bool
 }
 
-func (b *bindingDM) SendClaimBindings(_ context.Context, dm *domain.DecisionMakerPod, s dmdomain.ClaimBindingSnapshot) error {
+func (b *bindingDM) SendClaimBindings(ctx context.Context, dm *domain.DecisionMakerPod, s dmdomain.ClaimBindingSnapshot) error {
+	if b.hang[dm.NodeID] {
+		<-ctx.Done() // a DM that accepts the connection but never answers
+		return ctx.Err()
+	}
 	if b.fail[dm.NodeID] {
 		return errors.New("unreachable")
 	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.sent[dm.NodeID] = s
 	return nil
 }
@@ -103,4 +113,21 @@ func TestSyncClaimBindingsWithoutObserverIsNoop(t *testing.T) {
 	// Plain mocks implement neither ClaimBindingReader nor ClaimBindingSender.
 	svc := &Service{K8SAdapter: domain.NewMockK8SAdapter(t), DMAdapter: domain.NewMockDecisionMakerAdapter(t)}
 	require.NoError(t, svc.syncClaimBindingsToDMs(context.Background()))
+}
+
+func TestSyncClaimBindingsDoesNotStallOnHungDM(t *testing.T) {
+	k8s := &bindingK8S{MockK8SAdapter: domain.NewMockK8SAdapter(t), synced: true}
+	dm := &bindingDM{MockDecisionMakerAdapter: domain.NewMockDecisionMakerAdapter(t), sent: map[string]dmdomain.ClaimBindingSnapshot{},
+		hang: map[string]bool{"node-a": true}}
+	k8s.EXPECT().QueryDecisionMakerPods(mock.Anything, mock.Anything).Return([]*domain.DecisionMakerPod{
+		{NodeID: "node-a", State: domain.NodeStateOnline},
+		{NodeID: "node-b", State: domain.NodeStateOnline},
+	}, nil)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*dmSyncTimeout)
+	defer cancel()
+	start := time.Now()
+	require.NoError(t, (&Service{K8SAdapter: k8s, DMAdapter: dm}).syncClaimBindingsToDMs(ctx))
+	assert.Less(t, time.Since(start), dmSyncTimeout+time.Second, "the hung node is bounded by its own deadline")
+	assert.Contains(t, dm.sent, "node-b", "other nodes are still refreshed")
 }

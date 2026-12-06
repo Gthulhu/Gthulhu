@@ -76,6 +76,11 @@ type priorityTaskReadback struct {
 }
 
 func (r priorityTaskReadback) matches(strategy kernelStrategy) bool {
+	// A priority the map value cannot hold is never written (apply rejects
+	// it), so no stored value can match it.
+	if strategy.Priority < 0 || uint64(strategy.Priority) > math.MaxUint32 {
+		return false
+	}
 	return r.slicePresent && r.levelPresent && r.slice == strategy.ExecutionTime && r.level == uint32(strategy.Priority)
 }
 
@@ -93,6 +98,8 @@ type kernelPriorityTasks struct {
 	startTime func(tid int) (uint64, error)
 	logger    *slog.Logger
 	last      map[int]kernelStrategy
+	// pending holds removals not yet verified by readback.
+	pending map[int]pendingRemoval
 	// removals are the Decision Maker's reasons for strategies it stopped
 	// publishing, from the same snapshot as the next reconcile.
 	removals []kernelRemoval
@@ -101,17 +108,50 @@ type kernelPriorityTasks struct {
 	// apply could not be verified; they are not desired map state until
 	// the strategy changes.
 	rolledBack map[int]struct{}
+	// synced is set once an authoritative snapshot (possibly empty) has
+	// been reconciled; before that the desired state is unknown.
+	synced bool
 }
 
 // releaseFor finds the Decision Maker's removal reason for a strategy that
 // disappeared, matching TID and (when known) start time.
+//
+// Only plan-derived strategies are matched, and only by a removal carrying
+// the same plan provenance: an explicit node or Pod strategy for the same
+// task must never inherit a plan's release reason. Removals are searched
+// newest first, so the current withdrawal wins over older ones for the
+// same task.
 func (p *kernelPriorityTasks) releaseFor(strategy kernelStrategy) (kernelRemoval, bool) {
-	for _, r := range p.removals {
-		if r.PID == strategy.PID && (r.StartTime == 0 || r.StartTime == strategy.identityStartTime()) {
-			return r, true
+	if strategy.ExecutionPlan == nil {
+		return kernelRemoval{}, false
+	}
+	want := provenanceID(strategy)
+	for i := len(p.removals) - 1; i >= 0; i-- {
+		r := p.removals[i]
+		if r.PID != strategy.PID || (r.StartTime != 0 && r.StartTime != strategy.identityStartTime()) {
+			continue
 		}
+		if r.ExecutionPlan == nil || provenanceID(kernelStrategy{ExecutionPlan: r.ExecutionPlan}) != want {
+			continue
+		}
+		return r, true
 	}
 	return kernelRemoval{}, false
+}
+
+// logRelease reports the time from a Decision Maker release to the
+// verified removal of its entry (invariant I2). An unverified removal is
+// reported as failed instead; it stays pending and is retried.
+func (p *kernelPriorityTasks) logRelease(pid int, release kernelRemoval, verified bool) {
+	attrs := []any{"pid", pid, "reason", release.Reason}
+	if release.Detail != "" {
+		attrs = append(attrs, "detail", release.Detail)
+	}
+	if !verified {
+		p.logger.Warn("strategy_release_failed", attrs...)
+		return
+	}
+	p.logger.Info("strategy_release", append(attrs, "release_to_removal_ms", p.clock().Sub(release.ReleasedAt).Milliseconds())...)
 }
 
 func (p *kernelPriorityTasks) clock() time.Time {
@@ -119,6 +159,13 @@ func (p *kernelPriorityTasks) clock() time.Time {
 		return p.now()
 	}
 	return time.Now()
+}
+
+// boostExpired reports whether a plan-derived strategy's boost deadline
+// has passed. The scheduler enforces it locally, so a boost cannot outlive
+// its TTL during a Decision Maker outage or between slow polls.
+func (p *kernelPriorityTasks) boostExpired(s kernelStrategy) bool {
+	return s.ExecutionPlan != nil && s.ExecutionPlan.BoostExpiresAt != nil && !p.clock().Before(*s.ExecutionPlan.BoostExpiresAt)
 }
 
 // Identity check outcomes.
@@ -159,6 +206,7 @@ func (p *kernelPriorityTasks) checkIdentity(strategy kernelStrategy) (string, er
 // verifyIdentities re-checks every applied strategy between snapshots and
 // removes those whose TID now belongs to another task (or no task).
 func (p *kernelPriorityTasks) verifyIdentities() {
+	p.retryPending()
 	pids := make([]int, 0, len(p.last))
 	for pid := range p.last {
 		pids = append(pids, pid)
@@ -166,6 +214,13 @@ func (p *kernelPriorityTasks) verifyIdentities() {
 	slices.Sort(pids)
 	for _, pid := range pids {
 		strategy := p.last[pid]
+		if p.boostExpired(strategy) {
+			if strategy.Priority > 0 {
+				p.remove(strategy, "boost_expired")
+			}
+			delete(p.last, pid)
+			continue
+		}
 		reason, err := p.checkIdentity(strategy)
 		if reason == identityMatch {
 			continue
@@ -190,6 +245,9 @@ func (p *kernelPriorityTasks) logIdentityMismatch(strategy kernelStrategy, reaso
 // previous snapshot so removals can report the original task identity even
 // after the task exits or the policy disappears from Decision Maker.
 func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
+	// Retry earlier unverified removals first, against the previous
+	// desired state; a key this snapshot wants again is re-applied below.
+	p.retryPending()
 	next := make(map[int]kernelStrategy, len(snapshot))
 	mismatched := make(map[int]string)
 	for _, strategy := range snapshot {
@@ -199,6 +257,10 @@ func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
 		}
 		if m := strategy.NodePolicy; m != nil && (strategy.PID != m.IntendedKey || strategy.PID != m.Task.TID) {
 			p.logger.Warn("Invalid node policy key", matchLogAttrs(strategy)...)
+			continue
+		}
+		if p.boostExpired(strategy) {
+			mismatched[strategy.PID] = "boost_expired"
 			continue
 		}
 		if reason, err := p.checkIdentity(strategy); reason != identityMatch {
@@ -227,6 +289,9 @@ func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
 	for _, pid := range changed {
 		delete(p.rolledBack, pid)
 		strategy := next[pid]
+		if strategy.Priority > 0 {
+			delete(p.pending, pid) // the new write supersedes a pending removal
+		}
 		if strategy.Priority <= 0 {
 			// qumun treats priority 0 as highest and has no slice-only state.
 			// When superseding a boost, attribute removal to its old provenance.
@@ -247,19 +312,14 @@ func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
 		} else if released {
 			reason = release.Reason
 		}
-		p.remove(p.last[pid], reason)
+		verified := p.remove(p.last[pid], reason)
 		if released {
-			// Invariant I2: report the time from the release (as seen by
-			// the Decision Maker) to the verified removal attempt here.
-			attrs := []any{"pid", pid, "reason", release.Reason, "release_to_removal_ms", p.clock().Sub(release.ReleasedAt).Milliseconds()}
-			if release.Detail != "" {
-				attrs = append(attrs, "detail", release.Detail)
-			}
-			p.logger.Info("strategy_release", attrs...)
+			p.logRelease(pid, release, verified)
 		}
 	}
 	p.removals = nil
 	p.last = next
+	p.synced = true
 }
 
 func (p *kernelPriorityTasks) apply(strategy, previous kernelStrategy) {
@@ -274,7 +334,17 @@ func (p *kernelPriorityTasks) apply(strategy, previous kernelStrategy) {
 	if strategy.hasProvenance() || replaced {
 		observed, lookupErr := p.lookup(key)
 		if replaced {
-			p.logNodePolicyChange(previous.provenanceEvent("remove"), previous, "strategy_replaced", &strategy, observed, err, lookupErr)
+			// Another strategy took over the task. If the Decision Maker
+			// withdrew the previous plan, keep its reason and latency.
+			reason := "strategy_replaced"
+			release, released := p.releaseFor(previous)
+			if released {
+				reason = release.Reason
+			}
+			p.logNodePolicyChange(previous.provenanceEvent("remove"), previous, reason, &strategy, observed, err, lookupErr)
+			if released {
+				p.logRelease(previous.PID, release, err == nil && lookupErr == nil && observed.matches(strategy))
+			}
 		}
 		if strategy.hasProvenance() {
 			p.logNodePolicyChange(strategy.provenanceEvent("apply"), strategy, "", nil, observed, err, lookupErr)
@@ -298,15 +368,65 @@ func (p *kernelPriorityTasks) apply(strategy, previous kernelStrategy) {
 	}
 }
 
-func (p *kernelPriorityTasks) remove(strategy kernelStrategy, reason string) {
+// remove deletes the strategy's entry and reports whether both maps were
+// confirmed empty for the key by readback. An unverified removal is kept as
+// pending and retried (retryPending) until it is verified, independently of
+// later snapshots, so a stale boost cannot outlive a failed delete.
+func (p *kernelPriorityTasks) remove(strategy kernelStrategy, reason string) bool {
 	err := p.writer.RemovePriorityTask(uint32(strategy.PID))
-	if strategy.hasProvenance() {
-		observed, lookupErr := p.lookup(uint32(strategy.PID))
+	observed, lookupErr := p.lookup(uint32(strategy.PID))
+	verified := err == nil && lookupErr == nil && !observed.slicePresent && !observed.levelPresent
+	switch {
+	case strategy.hasProvenance():
 		p.logNodePolicyChange(strategy.provenanceEvent("remove"), strategy, reason, nil, observed, err, lookupErr)
-	} else if err != nil {
-		p.logger.Warn("RemovePriorityTask failed", "error", err, "pid", strategy.PID, "reason", reason)
-	} else if reason != "non_positive_priority" {
+	case !verified:
+		attrs := []any{"pid", strategy.PID, "reason", reason,
+			"slice_present", observed.slicePresent, "priority_present", observed.levelPresent}
+		if err != nil {
+			attrs = append(attrs, "error", err)
+		}
+		if lookupErr != nil {
+			attrs = append(attrs, "readback_error", lookupErr)
+		}
+		p.logger.Warn("RemovePriorityTask not verified", attrs...)
+	case reason != "non_positive_priority":
 		p.logger.Info("Removed priority task", "pid", strategy.PID, "reason", reason)
+	}
+	if verified {
+		delete(p.pending, strategy.PID)
+	} else {
+		if p.pending == nil {
+			p.pending = make(map[int]pendingRemoval)
+		}
+		if _, ok := p.pending[strategy.PID]; !ok {
+			p.pending[strategy.PID] = pendingRemoval{strategy: strategy, reason: reason}
+		}
+	}
+	return verified
+}
+
+// pendingRemoval is a removal whose effect has not been verified yet.
+type pendingRemoval struct {
+	strategy kernelStrategy
+	reason   string
+}
+
+// retryPending retries unverified removals. A pending key that is desired
+// again (the latest snapshot applied a strategy for it) belongs to that
+// strategy and is no longer retried.
+func (p *kernelPriorityTasks) retryPending() {
+	pids := make([]int, 0, len(p.pending))
+	for pid := range p.pending {
+		pids = append(pids, pid)
+	}
+	slices.Sort(pids)
+	for _, pid := range pids {
+		if current, ok := p.last[pid]; ok && current.Priority > 0 {
+			delete(p.pending, pid)
+			continue
+		}
+		pending := p.pending[pid]
+		p.remove(pending.strategy, pending.reason+"_retry")
 	}
 }
 
