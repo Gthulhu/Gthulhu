@@ -103,13 +103,43 @@ type kernelPriorityTasks struct {
 
 // releaseFor finds the Decision Maker's removal reason for a strategy that
 // disappeared, matching TID and (when known) start time.
+//
+// Only plan-derived strategies are matched, and only by a removal carrying
+// the same plan provenance: an explicit node or Pod strategy for the same
+// task must never inherit a plan's release reason. Removals are searched
+// newest first, so the current withdrawal wins over older ones for the
+// same task.
 func (p *kernelPriorityTasks) releaseFor(strategy kernelStrategy) (kernelRemoval, bool) {
-	for _, r := range p.removals {
-		if r.PID == strategy.PID && (r.StartTime == 0 || r.StartTime == strategy.identityStartTime()) {
-			return r, true
+	if strategy.ExecutionPlan == nil {
+		return kernelRemoval{}, false
+	}
+	want := provenanceID(strategy)
+	for i := len(p.removals) - 1; i >= 0; i-- {
+		r := p.removals[i]
+		if r.PID != strategy.PID || (r.StartTime != 0 && r.StartTime != strategy.identityStartTime()) {
+			continue
 		}
+		if r.ExecutionPlan == nil || provenanceID(kernelStrategy{ExecutionPlan: r.ExecutionPlan}) != want {
+			continue
+		}
+		return r, true
 	}
 	return kernelRemoval{}, false
+}
+
+// logRelease reports the time from a Decision Maker release to the
+// verified removal of its entry (invariant I2). An unverified removal is
+// reported as failed instead; it stays pending and is retried.
+func (p *kernelPriorityTasks) logRelease(pid int, release kernelRemoval, verified bool) {
+	attrs := []any{"pid", pid, "reason", release.Reason}
+	if release.Detail != "" {
+		attrs = append(attrs, "detail", release.Detail)
+	}
+	if !verified {
+		p.logger.Warn("strategy_release_failed", attrs...)
+		return
+	}
+	p.logger.Info("strategy_release", append(attrs, "release_to_removal_ms", p.clock().Sub(release.ReleasedAt).Milliseconds())...)
 }
 
 func (p *kernelPriorityTasks) clock() time.Time {
@@ -268,15 +298,9 @@ func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
 		} else if released {
 			reason = release.Reason
 		}
-		p.remove(p.last[pid], reason)
+		verified := p.remove(p.last[pid], reason)
 		if released {
-			// Invariant I2: report the time from the release (as seen by
-			// the Decision Maker) to the verified removal attempt here.
-			attrs := []any{"pid", pid, "reason", release.Reason, "release_to_removal_ms", p.clock().Sub(release.ReleasedAt).Milliseconds()}
-			if release.Detail != "" {
-				attrs = append(attrs, "detail", release.Detail)
-			}
-			p.logger.Info("strategy_release", attrs...)
+			p.logRelease(pid, release, verified)
 		}
 	}
 	p.removals = nil
@@ -295,7 +319,17 @@ func (p *kernelPriorityTasks) apply(strategy, previous kernelStrategy) {
 	if strategy.hasProvenance() || replaced {
 		observed, lookupErr := p.lookup(key)
 		if replaced {
-			p.logNodePolicyChange(previous.provenanceEvent("remove"), previous, "strategy_replaced", &strategy, observed, err, lookupErr)
+			// Another strategy took over the task. If the Decision Maker
+			// withdrew the previous plan, keep its reason and latency.
+			reason := "strategy_replaced"
+			release, released := p.releaseFor(previous)
+			if released {
+				reason = release.Reason
+			}
+			p.logNodePolicyChange(previous.provenanceEvent("remove"), previous, reason, &strategy, observed, err, lookupErr)
+			if released {
+				p.logRelease(previous.PID, release, err == nil && lookupErr == nil && observed.matches(strategy))
+			}
 		}
 		if strategy.hasProvenance() {
 			p.logNodePolicyChange(strategy.provenanceEvent("apply"), strategy, "", nil, observed, err, lookupErr)

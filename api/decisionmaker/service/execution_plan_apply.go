@@ -79,7 +79,7 @@ func (svc *Service) RecentStrategyRemovals(now time.Time) []domain.StrategyRemov
 func (s *executionPlanStore) pruneRemovals(now time.Time) {
 	kept := s.removals[:0]
 	for _, r := range s.removals {
-		if now.Sub(r.ReleasedAt) <= strategyRemovalTTL {
+		if now.Sub(r.RecordedAt) <= strategyRemovalTTL {
 			kept = append(kept, r)
 		}
 	}
@@ -355,10 +355,13 @@ func (s *executionPlanStore) recordRemovals(intents []*domain.SchedulingIntents,
 		next[in.PID] = emittedStrategy{startTime: in.StartTime, key: keyOf[in.PID], match: in.ExecutionPlanMatch}
 	}
 	for pid, old := range s.emitted {
-		if cur, ok := next[pid]; ok && cur.startTime == old.startTime {
+		// Same task and same plan: still published. A different plan for
+		// the same task (another policy took over) is still a withdrawal
+		// of the old plan and is recorded with its own reason.
+		if cur, ok := next[pid]; ok && cur.startTime == old.startTime && cur.key == old.key {
 			continue
 		}
-		removal := domain.StrategyRemoval{PID: pid, StartTime: old.startTime, ReleasedAt: now, Match: old.match}
+		removal := domain.StrategyRemoval{PID: pid, StartTime: old.startTime, ReleasedAt: now, RecordedAt: now, Match: old.match}
 		switch r, ok := s.keyReasons[old.key]; {
 		case ok:
 			removal.Reason, removal.Detail, removal.ReleasedAt = r.reason, r.detail, r.at

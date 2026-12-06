@@ -61,9 +61,11 @@ func TestSyncExecutionPoliciesToDMs(t *testing.T) {
 	assert.Equal(t, "d0", a.Policies[0].Workloads[0].Name)
 
 	b, ok := dm.sent["node-b"]
-	require.True(t, ok, "nodes without matching Pods get an empty set")
+	require.True(t, ok)
 	assert.Equal(t, "node-b", b.NodeName)
-	assert.Empty(t, b.Policies)
+	require.Len(t, b.Policies, 1, "the policy still exists, it just selects no Pod on node-b")
+	assert.NotNil(t, b.Policies[0].Workloads)
+	assert.Empty(t, b.Policies[0].Workloads)
 }
 
 func TestSyncExecutionPoliciesWithoutSourceIsNoop(t *testing.T) {
