@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"log/slog"
+	"math"
 	"reflect"
 	"testing"
 	"time"
@@ -196,4 +197,31 @@ func TestStartupReconcileRetriesAfterListFailure(t *testing.T) {
 func TestNilAuditorStartupReconcile(t *testing.T) {
 	var a *mapAuditor
 	a.startupReconcile(&kernelPriorityTasks{})
+}
+
+func TestAuditWaitsForFirstSnapshot(t *testing.T) {
+	m := &testPriorityMap{entries: map[uint32]priorityTaskReadback{10: {true, true, 1, 1}}}
+	var logs bytes.Buffer
+	p := &kernelPriorityTasks{writer: m, lookup: m.lookup, logger: slog.New(slog.NewJSONHandler(&logs, nil))}
+	a := &mapAuditor{interval: time.Second, removeExtra: true, listKeys: mapKeys(m), now: time.Now}
+
+	a.maybeRun(p)
+	if _, ok := m.entries[10]; !ok || logs.Len() != 0 {
+		t.Fatalf("no audit before the first snapshot: %s", logs.String())
+	}
+	p.reconcile(nil) // an explicitly empty snapshot is authoritative
+	a.maybeRun(p)
+	if _, ok := m.entries[10]; ok {
+		t.Fatal("after an empty snapshot the entry is unexplained and removed")
+	}
+}
+
+func TestAuditReportsOutOfRangePriorityAsMismatch(t *testing.T) {
+	m, p, _ := auditSetup(t)
+	// The desired priority cannot be stored; the old value 5 remains.
+	p.last[10] = kernelStrategy{PID: 10, Priority: math.MaxUint32 + 6, ExecutionTime: 1000}
+	result, err := p.auditMap(mapKeys(m), false)
+	if err != nil || !reflect.DeepEqual(result.Mismatched, []uint32{10}) {
+		t.Fatalf("out-of-range priority must be a mismatch: %+v %v", result, err)
+	}
 }
