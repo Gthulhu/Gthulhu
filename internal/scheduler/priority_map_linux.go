@@ -14,6 +14,19 @@ static int read_priority_slice(u32 key, u64 *slice) {
 		&key, sizeof(key), slice, sizeof(*slice), 0);
 }
 
+// which: 0 = priority_tasks (slice), 1 = priority_tasks_prio (level).
+// prev == NULL starts the iteration. Returns 0, -ENOENT at the end, or
+// another negative errno.
+static int next_priority_key(int which, const u32 *prev, u32 *next) {
+	if (!global_obj)
+		return -EBADF;
+	struct bpf_map *map = which == 0 ? global_obj->maps.priority_tasks
+					 : global_obj->maps.priority_tasks_prio;
+	if (!map)
+		return -EBADF;
+	return bpf_map__get_next_key(map, prev, next, sizeof(*next));
+}
+
 static int read_priority_level(u32 key, u32 *level) {
 	if (!global_obj || !global_obj->maps.priority_tasks_prio)
 		return -EBADF;
@@ -40,6 +53,31 @@ func readPriorityTask(key uint32) (priorityTaskReadback, error) {
 		slice:        uint64(slice),
 		level:        uint32(level),
 	}, errors.Join(sliceErr, levelErr)
+}
+
+// maxPriorityMapScan bounds one iteration. Keys deleted while iterating can
+// restart get_next_key from the beginning, so an unbounded loop could spin.
+const maxPriorityMapScan = 1 << 20
+
+// listPriorityKeys returns the union of keys in both loaded priority maps.
+func listPriorityKeys() (map[uint32]struct{}, error) {
+	keys := make(map[uint32]struct{})
+	for which, name := range []string{"priority_tasks", "priority_tasks_prio"} {
+		var next C.u32
+		ret := C.next_priority_key(C.int(which), nil, &next)
+		for n := 0; ret == 0; n++ {
+			if n >= maxPriorityMapScan {
+				return nil, fmt.Errorf("iterate %s: more than %d keys", name, maxPriorityMapScan)
+			}
+			keys[uint32(next)] = struct{}{}
+			prev := next
+			ret = C.next_priority_key(C.int(which), &prev, &next)
+		}
+		if ret != -C.ENOENT {
+			return nil, fmt.Errorf("iterate %s: %w", name, syscall.Errno(-ret))
+		}
+	}
+	return keys, nil
 }
 
 func priorityLookupResult(name string, ret C.int) (bool, error) {
