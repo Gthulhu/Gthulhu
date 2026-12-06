@@ -32,7 +32,7 @@ func setupFakeProcDir(t *testing.T) string {
 	}
 
 	// stat
-	statLine := "1234 (nginx) S 1 2 3 4 5 0 0 0 0 0 0 0 0 0 0 0 0 0 0"
+	statLine := "1234 (nginx) S 1 2 3 4 5 0 0 0 0 0 0 0 0 0 0 0 0 0 4242"
 	if err := os.WriteFile(filepath.Join(pidDir, "stat"), []byte(statLine), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -77,6 +77,8 @@ func TestFindPodInfoFrom(t *testing.T) {
 	assert.EqualValues(t, p.Processes[0].ContainerID, "10ec3c89629f71226b227e6510b2d465168b24005bbdcc5d7940517080830635", "unexpected containerID")
 	require.Len(t, p.Processes, 1, "should have one process")
 	assert.EqualValues(t, p.Processes[0].Command, "nginx", "unexpected command")
+	assert.EqualValues(t, 1, p.Processes[0].PPID, "unexpected ppid")
+	assert.EqualValues(t, 4242, p.Processes[0].StartTime, "unexpected start time")
 
 	p2 := pods["e52d4a2a-6e5f-44d9-a8b8-37ff3daa7413"]
 	require.NotNil(t, p2, "pod info should not be nil")
@@ -84,4 +86,17 @@ func TestFindPodInfoFrom(t *testing.T) {
 	assert.EqualValues(t, p2.Processes[0].ContainerID, "bc96d8a88e39e8be4ff9fc02f431c7db802002c1456a56166265f19d1a3cbbc3", "unexpected containerID")
 	require.Len(t, p2.Processes, 1, "should have one process")
 	assert.EqualValues(t, p2.Processes[0].Command, "busybox", "unexpected command")
+}
+
+// A process that exits between reading its cgroup and its stat must be
+// skipped, not published without a start time.
+func TestFindPodInfoFromSkipsProcessWithoutStat(t *testing.T) {
+	logger.InitLogger()
+	root := setupFakeProcDir(t)
+	require.NoError(t, os.Remove(filepath.Join(root, "1234", "stat")))
+
+	pods, err := (&Service{}).FindPodInfoFrom(context.Background(), root)
+	require.NoError(t, err)
+	assert.Nil(t, pods["20da609e-6973-4463-a1f9-2db9bcc5becc"], "no identity-less process is published")
+	assert.NotNil(t, pods["e52d4a2a-6e5f-44d9-a8b8-37ff3daa7413"])
 }

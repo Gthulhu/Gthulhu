@@ -1,7 +1,9 @@
 package scheduler
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"math"
 	"slices"
@@ -14,10 +16,28 @@ type kernelStrategy struct {
 	Priority      int                     `json:"priority"`
 	ExecutionTime uint64                  `json:"execution_time"`
 	NodePolicy    *domain.NodePolicyMatch `json:"nodePolicyMatch,omitempty"`
+	// StartTime is the start time (/proc/<tid>/stat field 22) of the task
+	// the Decision Maker resolved PID to. Zero means unknown (older
+	// Decision Makers); such strategies are not identity-checked.
+	StartTime uint64 `json:"startTime,omitempty"`
+}
+
+// identityStartTime returns the start time the strategy is bound to, falling
+// back to the node-policy match for Decision Makers that only report it
+// there.
+func (s kernelStrategy) identityStartTime() uint64 {
+	if s.StartTime != 0 {
+		return s.StartTime
+	}
+	if s.NodePolicy != nil {
+		return s.NodePolicy.Task.StartTime
+	}
+	return 0
 }
 
 func (s kernelStrategy) equal(other kernelStrategy) bool {
-	if s.PID != other.PID || s.Priority != other.Priority || s.ExecutionTime != other.ExecutionTime {
+	if s.PID != other.PID || s.Priority != other.Priority || s.ExecutionTime != other.ExecutionTime ||
+		s.identityStartTime() != other.identityStartTime() {
 		return false
 	}
 	if s.NodePolicy == nil || other.NodePolicy == nil {
@@ -50,18 +70,94 @@ type priorityTaskWriter interface {
 type kernelPriorityTasks struct {
 	writer priorityTaskWriter
 	lookup func(uint32) (priorityTaskReadback, error)
-	logger *slog.Logger
-	last   map[int]kernelStrategy
+	// startTime reads a TID's current start time; it returns an error
+	// wrapping fs.ErrNotExist when the TID does not exist. Nil disables
+	// identity checks.
+	startTime func(tid int) (uint64, error)
+	logger    *slog.Logger
+	last      map[int]kernelStrategy
+	// pending holds removals not yet verified by readback.
+	pending map[int]pendingRemoval
 	// synced is set once an authoritative snapshot (possibly empty) has
 	// been reconciled; before that the desired state is unknown.
 	synced bool
+}
+
+// Identity check outcomes.
+const (
+	identityMatch      = ""
+	identityTIDReused  = "tid_reused"
+	identityTaskExited = "task_exited"
+)
+
+// checkIdentity guards invariant I3: a strategy bound to (TID, starttime)
+// must never affect a different task that later reuses the TID. It returns
+// identityMatch when the strategy may be applied or kept.
+//
+// The check runs in user space, so between a TID being reused and the next
+// check (at most one scheduler loop iteration, about a second) the new task
+// can still see the old BPF entry. Closing that window entirely would need
+// the start time in the BPF map key or value and a kernel-side comparison,
+// which changes the qumun map layout; see #172.
+func (p *kernelPriorityTasks) checkIdentity(strategy kernelStrategy) (string, error) {
+	want := strategy.identityStartTime()
+	if p.startTime == nil || want == 0 {
+		return identityMatch, nil
+	}
+	got, err := p.startTime(strategy.PID)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return identityTaskExited, nil
+	case err != nil:
+		// Unknown identity: fail closed rather than boost a task that
+		// may not be the intended one.
+		return identityTaskExited, err
+	case got != want:
+		return identityTIDReused, nil
+	}
+	return identityMatch, nil
+}
+
+// verifyIdentities re-checks every applied strategy between snapshots and
+// removes those whose TID now belongs to another task (or no task).
+func (p *kernelPriorityTasks) verifyIdentities() {
+	p.retryPending()
+	pids := make([]int, 0, len(p.last))
+	for pid := range p.last {
+		pids = append(pids, pid)
+	}
+	slices.Sort(pids)
+	for _, pid := range pids {
+		strategy := p.last[pid]
+		reason, err := p.checkIdentity(strategy)
+		if reason == identityMatch {
+			continue
+		}
+		p.logIdentityMismatch(strategy, reason, err)
+		if strategy.Priority > 0 {
+			p.remove(strategy, reason)
+		}
+		delete(p.last, pid)
+	}
+}
+
+func (p *kernelPriorityTasks) logIdentityMismatch(strategy kernelStrategy, reason string, err error) {
+	attrs := []any{"pid", strategy.PID, "start_time", strategy.identityStartTime(), "reason", reason}
+	if err != nil {
+		attrs = append(attrs, "error", err)
+	}
+	p.logger.Warn("Strategy task identity mismatch", attrs...)
 }
 
 // reconcile accepts an authoritative snapshot, not fetch failures. Retain the
 // previous snapshot so removals can report the original task identity even
 // after the task exits or the policy disappears from Decision Maker.
 func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
+	// Retry earlier unverified removals first, against the previous
+	// desired state; a key this snapshot wants again is re-applied below.
+	p.retryPending()
 	next := make(map[int]kernelStrategy, len(snapshot))
+	mismatched := make(map[int]string)
 	for _, strategy := range snapshot {
 		if strategy.PID <= 0 || uint64(strategy.PID) > math.MaxInt32 {
 			p.logger.Warn("Invalid kernel strategy PID", "pid", strategy.PID)
@@ -69,6 +165,13 @@ func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
 		}
 		if m := strategy.NodePolicy; m != nil && (strategy.PID != m.IntendedKey || strategy.PID != m.Task.TID) {
 			p.logger.Warn("Invalid node policy key", matchLogAttrs(strategy)...)
+			continue
+		}
+		if reason, err := p.checkIdentity(strategy); reason != identityMatch {
+			// Not part of the desired state: if an entry for this TID was
+			// applied before, the removal loop below takes it out.
+			p.logIdentityMismatch(strategy, reason, err)
+			mismatched[strategy.PID] = reason
 			continue
 		}
 		next[strategy.PID] = strategy // same last-wins convention as the plugin
@@ -89,6 +192,9 @@ func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
 	slices.Sort(removed)
 	for _, pid := range changed {
 		strategy := next[pid]
+		if strategy.Priority > 0 {
+			delete(p.pending, pid) // the new write supersedes a pending removal
+		}
 		if strategy.Priority <= 0 {
 			// qumun treats priority 0 as highest and has no slice-only state.
 			// When superseding a boost, attribute removal to its old provenance.
@@ -101,7 +207,11 @@ func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
 		}
 	}
 	for _, pid := range removed {
-		p.remove(p.last[pid], "strategy_removed")
+		reason := "strategy_removed"
+		if r, ok := mismatched[pid]; ok {
+			reason = r
+		}
+		p.remove(p.last[pid], reason)
 	}
 	p.last = next
 	p.synced = true
@@ -134,15 +244,65 @@ func (p *kernelPriorityTasks) apply(strategy, previous kernelStrategy) {
 	}
 }
 
-func (p *kernelPriorityTasks) remove(strategy kernelStrategy, reason string) {
+// remove deletes the strategy's entry and reports whether both maps were
+// confirmed empty for the key by readback. An unverified removal is kept as
+// pending and retried (retryPending) until it is verified, independently of
+// later snapshots, so a stale boost cannot outlive a failed delete.
+func (p *kernelPriorityTasks) remove(strategy kernelStrategy, reason string) bool {
 	err := p.writer.RemovePriorityTask(uint32(strategy.PID))
-	if strategy.NodePolicy != nil {
-		observed, lookupErr := p.lookup(uint32(strategy.PID))
+	observed, lookupErr := p.lookup(uint32(strategy.PID))
+	verified := err == nil && lookupErr == nil && !observed.slicePresent && !observed.levelPresent
+	switch {
+	case strategy.NodePolicy != nil:
 		p.logNodePolicyChange("node_policy_remove", strategy, reason, nil, observed, err, lookupErr)
-	} else if err != nil {
-		p.logger.Warn("RemovePriorityTask failed", "error", err, "pid", strategy.PID, "reason", reason)
-	} else if reason == "strategy_removed" {
-		p.logger.Info("Removed priority task", "pid", strategy.PID)
+	case !verified:
+		attrs := []any{"pid", strategy.PID, "reason", reason,
+			"slice_present", observed.slicePresent, "priority_present", observed.levelPresent}
+		if err != nil {
+			attrs = append(attrs, "error", err)
+		}
+		if lookupErr != nil {
+			attrs = append(attrs, "readback_error", lookupErr)
+		}
+		p.logger.Warn("RemovePriorityTask not verified", attrs...)
+	case reason != "non_positive_priority":
+		p.logger.Info("Removed priority task", "pid", strategy.PID, "reason", reason)
+	}
+	if verified {
+		delete(p.pending, strategy.PID)
+	} else {
+		if p.pending == nil {
+			p.pending = make(map[int]pendingRemoval)
+		}
+		if _, ok := p.pending[strategy.PID]; !ok {
+			p.pending[strategy.PID] = pendingRemoval{strategy: strategy, reason: reason}
+		}
+	}
+	return verified
+}
+
+// pendingRemoval is a removal whose effect has not been verified yet.
+type pendingRemoval struct {
+	strategy kernelStrategy
+	reason   string
+}
+
+// retryPending retries unverified removals. A pending key that is desired
+// again (the latest snapshot applied a strategy for it) belongs to that
+// strategy and is no longer retried.
+func (p *kernelPriorityTasks) retryPending() {
+	pids := make([]int, 0, len(p.pending))
+	for pid := range p.pending {
+		pids = append(pids, pid)
+	}
+	slices.Sort(pids)
+	for _, pid := range pids {
+		if current, ok := p.last[pid]; ok && current.Priority > 0 {
+			delete(p.pending, pid)
+			continue
+		}
+		pending := p.pending[pid]
+		p.remove(pending.strategy, pending.reason+"_retry")
 	}
 }
 

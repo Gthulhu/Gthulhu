@@ -6,6 +6,9 @@ type PodProcess struct {
 	Command     string `json:"command"`
 	PPID        int    `json:"ppid,omitempty"`
 	ContainerID string `json:"container_id,omitempty"`
+	// StartTime is /proc/<pid>/stat field 22 (clock ticks since boot). With
+	// PID it identifies one task instance across PID reuse.
+	StartTime uint64 `json:"start_time,omitempty"`
 }
 
 // PodInfo represents pod information with associated processes
@@ -34,6 +37,11 @@ type SchedulingIntents struct {
 	Selectors       []LabelSelector  `json:"selectors,omitempty"`     // Label selectors to match pods
 	CommandRegex    string           `json:"command_regex,omitempty"` // Regex to match process command
 	NodePolicyMatch *NodePolicyMatch `json:"nodePolicyMatch,omitempty"`
+	// StartTime is the start time (/proc/<tid>/stat field 22) of the task
+	// PID resolved to. The scheduler applies the strategy only while the
+	// TID still has this start time, so a reused TID never inherits it.
+	// Zero means unknown.
+	StartTime uint64 `json:"startTime,omitempty"`
 }
 
 type LabelSelector struct {
