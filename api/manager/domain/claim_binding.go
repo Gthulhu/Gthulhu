@@ -1,6 +1,11 @@
 package domain
 
-import "k8s.io/apimachinery/pkg/types"
+import (
+	"context"
+
+	dmdomain "github.com/Gthulhu/api/decisionmaker/domain"
+	"k8s.io/apimachinery/pkg/types"
+)
 
 // ClaimDeviceBinding describes an observed allocation, not an execution policy.
 // Device identity comes exclusively from ResourceClaim.status.allocation.
@@ -52,4 +57,23 @@ type ClaimBindingReader interface {
 	// snapshot and whether the initial Pod/ResourceClaim lists have synced.
 	// An empty podUID selects all pods. This method never calls Kubernetes.
 	QueryClaimDeviceBindings(podUID types.UID) ([]ClaimDeviceBinding, bool)
+}
+
+// ClaimBindingSender pushes a node-scoped binding snapshot to that node's
+// Decision Maker. Like ClaimBindingReader it is separate from the scheduling
+// operations of DecisionMakerAdapter.
+type ClaimBindingSender interface {
+	SendClaimBindings(ctx context.Context, decisionMaker *DecisionMakerPod, snapshot dmdomain.ClaimBindingSnapshot) error
+}
+
+// ToDecisionMakerBinding converts a binding to the Decision Maker's wire form.
+func (b ClaimDeviceBinding) ToDecisionMakerBinding() dmdomain.ClaimBinding {
+	return dmdomain.ClaimBinding{
+		ClaimUID: string(b.ClaimUID), ClaimGeneration: b.ClaimGeneration,
+		ClaimNamespace: b.ClaimNamespace, ClaimName: b.ClaimName,
+		PodUID: string(b.PodUID), PodClaimName: b.PodClaimName,
+		NodeName: b.NodeName, NodeEligibility: string(b.NodeEligibility),
+		Request: b.Request, Driver: b.Driver, Pool: b.Pool, Device: b.Device,
+		NUMANodes: append([]int(nil), b.NUMANodes...), PCIeRoot: b.PCIeRoot, PCIBusID: b.PCIBusID,
+	}
 }

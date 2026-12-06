@@ -309,6 +309,35 @@ func (dm *DecisionMakerClient) SendNodeSchedulingPolicies(ctx context.Context, d
 	return nil
 }
 
+// SendClaimBindings replaces the Decision Maker's node-local ResourceClaim
+// binding snapshot.
+func (dm *DecisionMakerClient) SendClaimBindings(ctx context.Context, decisionMaker *domain.DecisionMakerPod, snapshot dmdomain.ClaimBindingSnapshot) error {
+	token, err := dm.GetToken(ctx, decisionMaker)
+	if err != nil {
+		return err
+	}
+	jsonBody, err := json.Marshal(snapshot)
+	if err != nil {
+		return err
+	}
+	endpoint := dm.scheme() + "://" + decisionMaker.Host + ":" + strconv.Itoa(decisionMaker.Port) + "/api/v1/claim-bindings"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, endpoint, bytes.NewBuffer(jsonBody))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := dm.Client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("decision maker %s returned non-OK status for claim bindings: %s", decisionMaker, resp.Status)
+	}
+	return nil
+}
+
 func (dm *DecisionMakerClient) PreviewNodeSchedulingPolicy(ctx context.Context, decisionMaker *domain.DecisionMakerPod, payload dmdomain.NodePolicyPreviewRequest) (*dmdomain.NodePolicyPreview, error) {
 	token, err := dm.GetToken(ctx, decisionMaker)
 	if err != nil {
