@@ -44,11 +44,20 @@ func (a *mapAuditor) startupReconcile(p *kernelPriorityTasks) {
 		return
 	}
 	a.startupDone = true
+	if !p.synced {
+		a.startupDone = false
+		return
+	}
 	result, err := p.auditMap(a.listKeys, true)
 	if err != nil {
 		// Retry on the next snapshot rather than leave stale entries.
 		a.startupDone = false
 		return
+	}
+	if len(result.Removed) < len(result.Extra) {
+		// Some leftover entries could not be removed (or their removal
+		// was not confirmed): retry on the next snapshot.
+		a.startupDone = false
 	}
 	p.logger.Info("priority_map_startup_reconcile",
 		"scanned", result.Scanned, "kept", result.Scanned-len(result.Extra),
