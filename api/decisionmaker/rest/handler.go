@@ -175,6 +175,8 @@ func (h *Handler) SetupRoutes(engine *echo.Echo) error {
 		apiV1.GET("/claim-bindings", h.echoHandler(h.GetClaimBindings), echo.WrapMiddleware(authMiddleware))
 		// DRAExecutionPolicy plan preview (no side effects)
 		apiV1.POST("/execution-plans/preview", h.echoHandler(h.PreviewExecutionPlans), echo.WrapMiddleware(authMiddleware))
+		apiV1.PUT("/execution-policies", h.echoHandler(h.SetExecutionPolicies), echo.WrapMiddleware(authMiddleware))
+		apiV1.GET("/execution-plans", h.echoHandler(h.ListExecutionPlans), echo.WrapMiddleware(authMiddleware))
 		apiV1.POST("/metrics", h.echoHandler(h.UpdateMetrics), echo.WrapMiddleware(authMiddleware))
 		apiV1.POST("/runtime-config", h.echoHandler(h.ApplyRuntimeConfig), echo.WrapMiddleware(authMiddleware))
 		apiV1.GET("/runtime-config", h.echoHandler(h.GetRuntimeConfig), echo.WrapMiddleware(authMiddleware))

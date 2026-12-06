@@ -94,6 +94,10 @@ type Service struct {
 	// registered explicitly (never auto-discovered).
 	workloadAdapters     *WorkloadAdapterRegistry
 	workloadAdaptersOnce sync.Once
+
+	// DRAExecutionPolicies for this node and the plans compiled from them.
+	// See execution_plan_apply.go.
+	executionPlans executionPlanStore
 }
 
 // WorkloadAdapters returns the node's workload adapter registry, creating
@@ -144,10 +148,15 @@ func (svc *Service) ListAllSchedulingIntents(ctx context.Context) ([]*domain.Sch
 		return nil, fmt.Errorf("resolve node scheduling intents: %w", err)
 	}
 
-	if len(nodeSchedulingIntents) == 0 {
-		return podSchedulingIntents, nil
+	planIntents, err := svc.executionPlanIntents(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("resolve execution plan intents: %w", err)
 	}
-	return append(podSchedulingIntents, nodeSchedulingIntents...), nil
+
+	// Plan-derived strategies go first: the scheduler keeps the last
+	// strategy per TID, so explicit pod and node intents take precedence.
+	result := append(planIntents, podSchedulingIntents...)
+	return append(result, nodeSchedulingIntents...), nil
 }
 
 // ProcessIntents processes a list of scheduling intents and updates the internal map

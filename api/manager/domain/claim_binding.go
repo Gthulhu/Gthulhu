@@ -84,3 +84,15 @@ func (b ClaimDeviceBinding) ToDecisionMakerBinding() dmdomain.ClaimBinding {
 type ExecutionPlanPreviewer interface {
 	PreviewExecutionPlans(ctx context.Context, decisionMaker *DecisionMakerPod, req executionpolicy.PreviewRequest) (*executionpolicy.NodePreview, error)
 }
+
+// ExecutionPolicySource lists the cluster's DRAExecutionPolicy objects
+// (scheduling.gthulhu.io/v1alpha1).
+type ExecutionPolicySource interface {
+	ListDRAExecutionPolicies(ctx context.Context) ([]executionpolicy.DRAExecutionPolicy, error)
+}
+
+// ExecutionPolicySender pushes a node's complete set of DRAExecutionPolicies
+// (with the Pods they select there) to that node's Decision Maker.
+type ExecutionPolicySender interface {
+	SendExecutionPolicies(ctx context.Context, decisionMaker *DecisionMakerPod, set executionpolicy.NodePolicySet) error
+}

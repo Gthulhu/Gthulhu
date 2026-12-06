@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 // PodProcess represents a process information within a pod
 type PodProcess struct {
 	PID         int    `json:"pid"`
@@ -42,6 +44,25 @@ type SchedulingIntents struct {
 	// TID still has this start time, so a reused TID never inherits it.
 	// Zero means unknown.
 	StartTime uint64 `json:"startTime,omitempty"`
+	// ExecutionPlanMatch is the provenance of a strategy derived from a
+	// DRAExecutionPolicy plan (Claim2Core Phase 4).
+	ExecutionPlanMatch *ExecutionPlanMatch `json:"executionPlanMatch,omitempty"`
+}
+
+// ExecutionPlanMatch explains which plan, role and allocation produced a
+// strategy, so the scheduler can log it with its readback.
+type ExecutionPlanMatch struct {
+	PolicyNamespace  string `json:"policyNamespace"`
+	PolicyName       string `json:"policyName"`
+	PolicyGeneration int64  `json:"policyGeneration"`
+	PodUID           string `json:"podUID"`
+	Role             string `json:"role"`
+	ExecutionClass   string `json:"executionClass"`
+	Adapter          string `json:"adapter"`
+	Reason           string `json:"reason"`
+	// Claims lists "<claimUID>@<generation>:<driver>/<pool>/<device>".
+	Claims         []string   `json:"claims"`
+	BoostExpiresAt *time.Time `json:"boostExpiresAt,omitempty"`
 }
 
 type LabelSelector struct {

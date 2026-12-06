@@ -52,6 +52,11 @@ func (svc *Service) ReconcileIntents(ctx context.Context) error {
 	if err := svc.syncClaimBindingsToDMs(ctx); err != nil {
 		logger.Logger(ctx).Warn().Err(err).Msg("failed to sync claim bindings during reconciliation")
 	}
+
+	// Step 7: Push each node's DRAExecutionPolicies (with selected Pods) to its DM
+	if err := svc.syncExecutionPoliciesToDMs(ctx); err != nil {
+		logger.Logger(ctx).Warn().Err(err).Msg("failed to sync execution policies during reconciliation")
+	}
 	return nil
 }
 

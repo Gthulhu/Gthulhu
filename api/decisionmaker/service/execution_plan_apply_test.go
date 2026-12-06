@@ -1,0 +1,137 @@
+package service
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/Gthulhu/api/decisionmaker/domain"
+	"github.com/Gthulhu/api/pkg/executionpolicy"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/types"
+)
+
+func applySetup(t *testing.T, requirePreview bool) (*Service, executionpolicy.PreviewRequest) {
+	t.Helper()
+	svc, req := previewSetup(t)
+	require.NoError(t, svc.WorkloadAdapters().Register(NewFixtureWorkloadAdapter("fixture", []CommRule{{Comm: "decode", Role: "decode"}})))
+	req.Policy.Spec.Safety.RequirePreview = &requirePreview
+	req.Workloads = req.Workloads[:1]
+	require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{
+		NodeName: "node-a",
+		Policies: []executionpolicy.PolicyWorkloads{{Policy: req.Policy, Workloads: req.Workloads}},
+	}))
+	return svc, req
+}
+
+func tasksOf(t *testing.T, svc *Service) []domain.TaskInfo {
+	t.Helper()
+	tasks, err := svc.taskSource.Snapshot(context.Background())
+	require.NoError(t, err)
+	return tasks
+}
+
+func TestExecutionPlanIntentsWaitForPreview(t *testing.T) {
+	svc, req := applySetup(t, true)
+	now := time.Now()
+
+	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), now), "requirePreview: nothing before preview")
+
+	_, err := svc.PreviewExecutionPlans(context.Background(), req)
+	require.NoError(t, err)
+	intents := svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), now)
+	require.Len(t, intents, 2, "both decode threads, not the sidecar")
+	for _, in := range intents {
+		assert.Equal(t, 10, in.Priority)
+		assert.Equal(t, uint64(2*time.Millisecond), in.ExecutionTime)
+		require.NotNil(t, in.ExecutionPlanMatch)
+		assert.Equal(t, "decode", in.ExecutionPlanMatch.Role)
+		assert.Equal(t, []string{"claim-uid@1:gpu.example.com/p/gpu0"}, in.ExecutionPlanMatch.Claims)
+		assert.Equal(t, previewPod, in.ExecutionPlanMatch.PodUID)
+	}
+	assert.Equal(t, []int{10, 11}, []int{intents[0].PID, intents[1].PID})
+}
+
+func TestExecutionPlanIntentsWithoutPreviewRequirement(t *testing.T) {
+	svc, _ := applySetup(t, false)
+	assert.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()), 2)
+	require.Len(t, svc.ExecutionPlans(), 1)
+}
+
+func TestExecutionPlanBoostExpiresWithoutRenewal(t *testing.T) {
+	svc, _ := applySetup(t, false)
+	start := time.Now()
+	require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), start), 2)
+	compiledAt := svc.ExecutionPlans()[0].CompiledAt
+
+	later := start.Add(executionpolicy.DefaultMaxBoostDuration + time.Second)
+	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), later), "expired boost is removed")
+	assert.Equal(t, compiledAt, svc.ExecutionPlans()[0].CompiledAt, "expiry must not trigger a recompile that renews the boost")
+}
+
+func TestExecutionPlanRecompilesOnReallocationAndNeedsNewPreview(t *testing.T) {
+	svc, req := applySetup(t, true)
+	_, err := svc.PreviewExecutionPlans(context.Background(), req)
+	require.NoError(t, err)
+	require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()), 2)
+
+	state := svc.ClaimBindings()
+	state.Snapshot.Bindings[0].Device = "gpu1"
+	require.NoError(t, svc.ReplaceClaimBindings(context.Background(), state.Snapshot))
+	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()),
+		"a reallocated claim yields a new plan, which must be previewed again")
+	assert.Equal(t, "gpu1", svc.ExecutionPlans()[0].Claims[0].Device)
+}
+
+func TestExecutionPlanStaleBindingsFallBack(t *testing.T) {
+	svc, _ := applySetup(t, false)
+	require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()), 2)
+	svc.claimBindings.now = func() time.Time { return time.Now().Add(2 * DefaultClaimBindingMaxAge) }
+	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()), "fail closed on stale bindings")
+	assert.Equal(t, executionpolicy.PlanFallback, svc.ExecutionPlans()[0].State)
+}
+
+func TestExecutionPlanNeverRollsBackGeneration(t *testing.T) {
+	svc, req := applySetup(t, false)
+	svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+	older := req.Policy
+	older.Generation = 1
+	require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{
+		NodeName: "node-a", Policies: []executionpolicy.PolicyWorkloads{{Policy: older, Workloads: req.Workloads}},
+	}))
+	svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+	assert.Equal(t, int64(2), svc.ExecutionPlans()[0].PolicyGeneration)
+}
+
+func TestExecutionPoliciesReplaceAndReject(t *testing.T) {
+	svc, req := applySetup(t, false)
+	svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+	require.Len(t, svc.ExecutionPlans(), 1)
+
+	require.Error(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{NodeName: "node-b"}))
+	invalid := req.Policy
+	invalid.Spec.TaskRoles = nil
+	require.Error(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{
+		NodeName: "node-a", Policies: []executionpolicy.PolicyWorkloads{{Policy: invalid}},
+	}))
+	require.Len(t, svc.ExecutionPlans(), 1, "rejected sets change nothing")
+
+	require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{NodeName: "node-a"}))
+	assert.Empty(t, svc.ExecutionPlans())
+	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()))
+}
+
+func TestExecutionPlanRefusesPreferenceOutsideCurrentCPUSet(t *testing.T) {
+	plan := &executionpolicy.ExecutionPlan{
+		State: executionpolicy.PlanReady, PodUID: types.UID(previewPod),
+		Assignments: []executionpolicy.TaskAssignment{
+			{TID: 10, Priority: 10, TimeSliceNs: 1, CgroupPath: "/ctr", PreferredCPUs: []int{4}},
+			{TID: 11, Priority: 10, TimeSliceNs: 1, CgroupPath: "/ctr", PreferredCPUs: []int{2}},
+		},
+	}
+	var store executionPlanStore
+	intents := store.planIntents(context.Background(), plan, map[string][]int{"/ctr": {2, 3}}, time.Now())
+	require.Len(t, intents, 1)
+	assert.Equal(t, 11, intents[0].PID)
+}
