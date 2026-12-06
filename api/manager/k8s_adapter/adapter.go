@@ -14,7 +14,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
@@ -482,131 +481,6 @@ func (a *Adapter) QueryNodesBySelectors(ctx context.Context, opt *domain.QueryNo
 	}
 
 	return results, nil
-}
-
-// resourceSliceGVR is the DRA (Dynamic Resource Allocation) ResourceSlice
-// GroupVersionResource. ResourceSlices are published by DRA drivers and
-// advertise which devices are available on which node.
-var resourceSliceGVR = schema.GroupVersionResource{
-	Group:    "resource.k8s.io",
-	Version:  "v1alpha3",
-	Resource: "resourceslices",
-}
-
-// QueryNodesByDRA returns the set of nodes that expose a device matching at
-// least one of the given DRASelectors (device class + optional attribute
-// key/value pairs), as published via resource.k8s.io ResourceSlice objects.
-func (a *Adapter) QueryNodesByDRA(ctx context.Context, opt *domain.QueryNodesByDRAOptions) ([]*domain.Node, error) {
-	if opt == nil {
-		return nil, domain.ErrNilQueryInput
-	}
-	if a == nil || a.dynamicClient == nil {
-		return nil, domain.ErrNoClient
-	}
-	if len(opt.DRASelectors) == 0 {
-		return nil, nil
-	}
-
-	list, err := a.dynamicClient.Resource(resourceSliceGVR).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("list resource slices: %w", err)
-	}
-
-	matchedNodeNames := make(map[string]struct{})
-	for i := range list.Items {
-		slice := &list.Items[i]
-		for _, selector := range opt.DRASelectors {
-			if resourceSliceMatchesSelector(slice, selector) {
-				if nodeName := getUnstructuredStr(slice.Object, "spec", "nodeName"); nodeName != "" {
-					matchedNodeNames[nodeName] = struct{}{}
-				}
-				break
-			}
-		}
-	}
-
-	if len(matchedNodeNames) == 0 {
-		return nil, nil
-	}
-
-	nodeList, err := a.client.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("list nodes: %w", err)
-	}
-	results := make([]*domain.Node, 0, len(matchedNodeNames))
-	for i := range nodeList.Items {
-		node := &nodeList.Items[i]
-		if _, ok := matchedNodeNames[node.Name]; ok {
-			results = append(results, nodeToDomain(node))
-		}
-	}
-	return results, nil
-}
-
-// resourceSliceMatchesSelector reports whether the ResourceSlice matches the
-// given DRASelector's device class (spec.driver) and, if provided, every
-// requested attribute key/value pair on at least one device in the slice.
-func resourceSliceMatchesSelector(slice *unstructured.Unstructured, selector domain.DRASelector) bool {
-	if selector.DeviceClass != "" {
-		driver := getUnstructuredStr(slice.Object, "spec", "driver")
-		if driver != selector.DeviceClass {
-			return false
-		}
-	}
-	if len(selector.Attributes) == 0 {
-		return true
-	}
-
-	devices, found, err := unstructured.NestedSlice(slice.Object, "spec", "devices")
-	if err != nil || !found {
-		return false
-	}
-	for _, d := range devices {
-		device, ok := d.(map[string]interface{})
-		if !ok {
-			continue
-		}
-		attrs, found, err := unstructured.NestedMap(device, "basic", "attributes")
-		if err != nil || !found {
-			continue
-		}
-		if deviceAttributesMatch(attrs, selector.Attributes) {
-			return true
-		}
-	}
-	return false
-}
-
-func deviceAttributesMatch(attrs map[string]interface{}, wanted []domain.LabelSelector) bool {
-	for _, sel := range wanted {
-		raw, ok := attrs[sel.Key]
-		if !ok {
-			return false
-		}
-		if sel.Value == "" {
-			continue
-		}
-		if attributeValueToString(raw) != sel.Value {
-			return false
-		}
-	}
-	return true
-}
-
-// attributeValueToString stringifies a DRA device attribute value. Attribute
-// values are encoded as a map with exactly one of "string"/"int"/"bool"/
-// "version" set, per the resource.k8s.io DeviceAttribute schema.
-func attributeValueToString(raw interface{}) string {
-	m, ok := raw.(map[string]interface{})
-	if !ok {
-		return fmt.Sprintf("%v", raw)
-	}
-	for _, key := range []string{"string", "int", "bool", "version"} {
-		if v, ok := m[key]; ok {
-			return fmt.Sprintf("%v", v)
-		}
-	}
-	return ""
 }
 
 func getUnstructuredStr(obj map[string]interface{}, fields ...string) string {

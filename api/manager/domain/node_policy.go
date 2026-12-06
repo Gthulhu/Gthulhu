@@ -6,10 +6,23 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// DRASelector matches nodes that expose a given Dynamic Resource Allocation
-// (DRA, resource.k8s.io) device class, optionally narrowed by device
-// attribute key/value pairs (as published in ResourceSlice objects).
+// DRASelector matches nodes whose DRA (resource.k8s.io) inventory, as
+// published in ResourceSlice objects, exposes at least one matching device.
+// This is inventory-level discovery: it does not mean a device is allocated
+// to any workload (allocation lives in ResourceClaim status).
+//
+//   - Driver: the DRA driver that publishes the device (ResourceSlice
+//     spec.driver), e.g. "gpu.nvidia.com".
+//   - DeviceClass: the name of a cluster-scoped DeviceClass object. It is
+//     resolved to the driver its CEL selectors require; other CEL terms are
+//     not evaluated, so the match is a superset of the class.
+//   - Attributes: device attribute key/value pairs. Keys may be qualified
+//     ("gpu.nvidia.com/family") or bare ("family"); a bare key belongs to the
+//     driver's domain. An empty value only requires the attribute to exist.
+//
+// When both Driver and DeviceClass are set they must agree.
 type DRASelector struct {
+	Driver      string          `bson:"driver,omitempty"`
 	DeviceClass string          `bson:"deviceClass,omitempty"`
 	Attributes  []LabelSelector `bson:"attributes,omitempty"`
 }
@@ -20,7 +33,7 @@ type DRASelector struct {
 // selector type that is non-empty:
 //   - NodeSelectors: node label selectors
 //   - NodeNames: explicit node names
-//   - DRASelectors: nodes that have the referenced DRA device class/attributes allocated
+//   - DRASelectors: nodes whose DRA inventory (ResourceSlices) exposes a matching device
 //
 // Process matching happens by executable/comm name via CommandRegex - there
 // is no Pod/K8sNamespace concept here.

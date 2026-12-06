@@ -333,6 +333,7 @@ func domainNodePolicyToUnstructured(p *domain.NodeSchedulingPolicy, namespace st
 			}
 		}
 		draSelectors[i] = map[string]interface{}{
+			"driver":      dra.Driver,
 			"deviceClass": dra.DeviceClass,
 			"attributes":  attrs,
 		}
@@ -429,7 +430,7 @@ func unstructuredToDomainNodePolicy(obj *unstructured.Unstructured) (*domain.Nod
 				if !ok {
 					continue
 				}
-				dra := domain.DRASelector{DeviceClass: getStr(m, "deviceClass")}
+				dra := domain.DRASelector{Driver: getStr(m, "driver"), DeviceClass: getStr(m, "deviceClass")}
 				if attrsRaw, ok := m["attributes"]; ok {
 					if attrsArr, ok := attrsRaw.([]interface{}); ok {
 						for _, attrItem := range attrsArr {

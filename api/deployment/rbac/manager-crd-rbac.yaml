@@ -6,7 +6,7 @@ metadata:
   name: gthulhu-manager-crd
 rules:
   - apiGroups: ["resource.k8s.io"]
-    resources: ["resourceclaims", "resourceslices"]
+    resources: ["resourceclaims", "resourceslices", "deviceclasses"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["gthulhu.io"]
     resources: ["schedulingstrategies", "schedulingintents"]
