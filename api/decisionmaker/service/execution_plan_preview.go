@@ -90,6 +90,9 @@ func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpoli
 			plan.Warnings = append(plan.Warnings, fmt.Sprintf("allocated cpuset unknown: %v", cpuErr))
 		}
 		if plan.State == executionpolicy.PlanReady {
+			// Exposing a plan through preview is what requirePreview
+			// waits for before the same plan may be applied.
+			svc.executionPlans.markPreviewed(plan.Fingerprint())
 			podTasks := tasksOfPod(tasks, w.PodUID)
 			matches, err := adapters.MatchAll(ctx, taskIdentities(podTasks))
 			if err != nil {

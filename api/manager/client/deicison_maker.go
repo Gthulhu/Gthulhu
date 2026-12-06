@@ -351,6 +351,35 @@ func (dm *DecisionMakerClient) PreviewExecutionPlans(ctx context.Context, decisi
 	return result.Data, nil
 }
 
+// SendExecutionPolicies replaces the Decision Maker's DRAExecutionPolicy set.
+func (dm *DecisionMakerClient) SendExecutionPolicies(ctx context.Context, decisionMaker *domain.DecisionMakerPod, set executionpolicy.NodePolicySet) error {
+	token, err := dm.GetToken(ctx, decisionMaker)
+	if err != nil {
+		return err
+	}
+	jsonBody, err := json.Marshal(set)
+	if err != nil {
+		return err
+	}
+	endpoint := dm.scheme() + "://" + decisionMaker.Host + ":" + strconv.Itoa(decisionMaker.Port) + "/api/v1/execution-policies"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, endpoint, bytes.NewBuffer(jsonBody))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := dm.Client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return fmt.Errorf("decision maker %s rejected execution policies: %s: %s", decisionMaker, resp.Status, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
 // SendClaimBindings replaces the Decision Maker's node-local ResourceClaim
 // binding snapshot.
 func (dm *DecisionMakerClient) SendClaimBindings(ctx context.Context, decisionMaker *domain.DecisionMakerPod, snapshot dmdomain.ClaimBindingSnapshot) error {

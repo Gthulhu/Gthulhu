@@ -6,7 +6,9 @@ import (
 	"io/fs"
 	"log/slog"
 	"math"
+	"reflect"
 	"slices"
+	"time"
 
 	"github.com/Gthulhu/api/decisionmaker/domain"
 )
@@ -20,6 +22,23 @@ type kernelStrategy struct {
 	// the Decision Maker resolved PID to. Zero means unknown (older
 	// Decision Makers); such strategies are not identity-checked.
 	StartTime uint64 `json:"startTime,omitempty"`
+	// ExecutionPlan is the provenance of a strategy derived from a
+	// DRAExecutionPolicy plan (Claim2Core Phase 4).
+	ExecutionPlan *domain.ExecutionPlanMatch `json:"executionPlanMatch,omitempty"`
+}
+
+// hasProvenance reports whether the strategy carries policy provenance whose
+// map writes are verified by readback and logged.
+func (s kernelStrategy) hasProvenance() bool {
+	return s.NodePolicy != nil || s.ExecutionPlan != nil
+}
+
+// provenanceEvent names the transition log event for the strategy's kind.
+func (s kernelStrategy) provenanceEvent(action string) string {
+	if s.NodePolicy == nil && s.ExecutionPlan != nil {
+		return "execution_plan_" + action
+	}
+	return "node_policy_" + action
 }
 
 // identityStartTime returns the start time the strategy is bound to, falling
@@ -38,6 +57,9 @@ func (s kernelStrategy) identityStartTime() uint64 {
 func (s kernelStrategy) equal(other kernelStrategy) bool {
 	if s.PID != other.PID || s.Priority != other.Priority || s.ExecutionTime != other.ExecutionTime ||
 		s.identityStartTime() != other.identityStartTime() {
+		return false
+	}
+	if !reflect.DeepEqual(s.ExecutionPlan, other.ExecutionPlan) {
 		return false
 	}
 	if s.NodePolicy == nil || other.NodePolicy == nil {
@@ -78,9 +100,24 @@ type kernelPriorityTasks struct {
 	last      map[int]kernelStrategy
 	// pending holds removals not yet verified by readback.
 	pending map[int]pendingRemoval
+	now     func() time.Time
 	// synced is set once an authoritative snapshot (possibly empty) has
 	// been reconciled; before that the desired state is unknown.
 	synced bool
+}
+
+func (p *kernelPriorityTasks) clock() time.Time {
+	if p.now != nil {
+		return p.now()
+	}
+	return time.Now()
+}
+
+// boostExpired reports whether a plan-derived strategy's boost deadline
+// has passed. The scheduler enforces it locally, so a boost cannot outlive
+// its TTL during a Decision Maker outage or between slow polls.
+func (p *kernelPriorityTasks) boostExpired(s kernelStrategy) bool {
+	return s.ExecutionPlan != nil && s.ExecutionPlan.BoostExpiresAt != nil && !p.clock().Before(*s.ExecutionPlan.BoostExpiresAt)
 }
 
 // Identity check outcomes.
@@ -129,6 +166,13 @@ func (p *kernelPriorityTasks) verifyIdentities() {
 	slices.Sort(pids)
 	for _, pid := range pids {
 		strategy := p.last[pid]
+		if p.boostExpired(strategy) {
+			if strategy.Priority > 0 {
+				p.remove(strategy, "boost_expired")
+			}
+			delete(p.last, pid)
+			continue
+		}
 		reason, err := p.checkIdentity(strategy)
 		if reason == identityMatch {
 			continue
@@ -165,6 +209,10 @@ func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
 		}
 		if m := strategy.NodePolicy; m != nil && (strategy.PID != m.IntendedKey || strategy.PID != m.Task.TID) {
 			p.logger.Warn("Invalid node policy key", matchLogAttrs(strategy)...)
+			continue
+		}
+		if p.boostExpired(strategy) {
+			mismatched[strategy.PID] = "boost_expired"
 			continue
 		}
 		if reason, err := p.checkIdentity(strategy); reason != identityMatch {
@@ -225,15 +273,14 @@ func (p *kernelPriorityTasks) apply(strategy, previous kernelStrategy) {
 	} else {
 		err = p.writer.UpdatePriorityTaskWithPrio(key, strategy.ExecutionTime, uint32(strategy.Priority))
 	}
-	replaced := previous.Priority > 0 && previous.NodePolicy != nil &&
-		(strategy.NodePolicy == nil || previous.NodePolicy.Policy.PolicyID != strategy.NodePolicy.Policy.PolicyID)
-	if strategy.NodePolicy != nil || replaced {
+	replaced := previous.Priority > 0 && previous.hasProvenance() && provenanceID(previous) != provenanceID(strategy)
+	if strategy.hasProvenance() || replaced {
 		observed, lookupErr := p.lookup(key)
 		if replaced {
-			p.logNodePolicyChange("node_policy_remove", previous, "strategy_replaced", &strategy, observed, err, lookupErr)
+			p.logNodePolicyChange(previous.provenanceEvent("remove"), previous, "strategy_replaced", &strategy, observed, err, lookupErr)
 		}
-		if strategy.NodePolicy != nil {
-			p.logNodePolicyChange("node_policy_apply", strategy, "", nil, observed, err, lookupErr)
+		if strategy.hasProvenance() {
+			p.logNodePolicyChange(strategy.provenanceEvent("apply"), strategy, "", nil, observed, err, lookupErr)
 			return
 		}
 	}
@@ -253,8 +300,8 @@ func (p *kernelPriorityTasks) remove(strategy kernelStrategy, reason string) boo
 	observed, lookupErr := p.lookup(uint32(strategy.PID))
 	verified := err == nil && lookupErr == nil && !observed.slicePresent && !observed.levelPresent
 	switch {
-	case strategy.NodePolicy != nil:
-		p.logNodePolicyChange("node_policy_remove", strategy, reason, nil, observed, err, lookupErr)
+	case strategy.hasProvenance():
+		p.logNodePolicyChange(strategy.provenanceEvent("remove"), strategy, reason, nil, observed, err, lookupErr)
 	case !verified:
 		attrs := []any{"pid", strategy.PID, "reason", reason,
 			"slice_present", observed.slicePresent, "priority_present", observed.levelPresent}
@@ -306,7 +353,34 @@ func (p *kernelPriorityTasks) retryPending() {
 	}
 }
 
+// provenanceID identifies the policy (and role) a strategy came from, so a
+// change of origin is logged as a replacement.
+func provenanceID(s kernelStrategy) string {
+	switch {
+	case s.NodePolicy != nil:
+		return "node:" + s.NodePolicy.Policy.PolicyID
+	case s.ExecutionPlan != nil:
+		e := s.ExecutionPlan
+		return "plan:" + e.PolicyNamespace + "/" + e.PolicyName + "/" + e.PodUID + "/" + e.Role
+	}
+	return ""
+}
+
 func matchLogAttrs(strategy kernelStrategy) []any {
+	if strategy.NodePolicy == nil && strategy.ExecutionPlan != nil {
+		e := strategy.ExecutionPlan
+		attrs := []any{
+			"policy_namespace", e.PolicyNamespace, "policy_name", e.PolicyName, "generation", e.PolicyGeneration,
+			"pod_uid", e.PodUID, "role", e.Role, "execution_class", e.ExecutionClass,
+			"adapter", e.Adapter, "match_reason", e.Reason, "claims", e.Claims,
+			"tid", strategy.PID, "start_time", strategy.StartTime,
+			"pid", strategy.PID, "priority", strategy.Priority, "execution_time", strategy.ExecutionTime,
+		}
+		if e.BoostExpiresAt != nil {
+			attrs = append(attrs, "boost_expires_at", e.BoostExpiresAt.UTC().Format(time.RFC3339))
+		}
+		return attrs
+	}
 	m := strategy.NodePolicy
 	return []any{
 		"policy_id", m.Policy.PolicyID, "generation", m.Policy.Generation,

@@ -30,6 +30,13 @@ func (svc *Service) ReconcileIntents(ctx context.Context) error {
 		logger.Logger(ctx).Warn().Err(err).Msg("failed to sync claim bindings during reconciliation")
 	}
 
+	// Push each node's DRAExecutionPolicies (with the Pods they select).
+	// Like the claim bindings it needs only Kubernetes and the DMs, so it
+	// must not depend on the database-backed steps below.
+	if err := svc.syncExecutionPoliciesToDMs(ctx); err != nil {
+		logger.Logger(ctx).Warn().Err(err).Msg("failed to sync execution policies during reconciliation")
+	}
+
 	// Step 1: Refresh stale intents (handle pod restarts)
 	if err := svc.refreshStaleIntents(ctx); err != nil {
 		logger.Logger(ctx).Warn().Err(err).Msg("failed to refresh stale intents during reconciliation")

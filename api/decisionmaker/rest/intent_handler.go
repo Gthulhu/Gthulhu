@@ -63,6 +63,8 @@ type SchedulingIntents struct {
 	// StartTime identifies the task instance PID resolved to (/proc stat
 	// field 22); zero means unknown.
 	StartTime uint64 `json:"startTime,omitempty"`
+	// ExecutionPlanMatch is set for strategies from a DRAExecutionPolicy plan.
+	ExecutionPlanMatch *domain.ExecutionPlanMatch `json:"executionPlanMatch,omitempty"`
 }
 
 // LabelSelector represents a key-value pair for pod label selection
@@ -89,13 +91,14 @@ func (h *Handler) ListIntents(w http.ResponseWriter, r *http.Request) {
 	schedulingIntents := make([]*SchedulingIntents, 0, len(intents))
 	for _, intent := range intents {
 		schedulingIntents = append(schedulingIntents, &SchedulingIntents{
-			Priority:        intent.Priority,
-			ExecutionTime:   intent.ExecutionTime,
-			PID:             intent.PID,
-			Selectors:       convertMapToLabelSelectors(intent.Selectors),
-			CommandRegex:    intent.CommandRegex,
-			NodePolicyMatch: intent.NodePolicyMatch,
-			StartTime:       intent.StartTime,
+			Priority:           intent.Priority,
+			ExecutionTime:      intent.ExecutionTime,
+			PID:                intent.PID,
+			Selectors:          convertMapToLabelSelectors(intent.Selectors),
+			CommandRegex:       intent.CommandRegex,
+			NodePolicyMatch:    intent.NodePolicyMatch,
+			StartTime:          intent.StartTime,
+			ExecutionPlanMatch: intent.ExecutionPlanMatch,
 		})
 	}
 
