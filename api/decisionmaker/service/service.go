@@ -89,6 +89,22 @@ type Service struct {
 	// ResourceClaim bindings for Pods on this node, pushed by the Manager.
 	// See claim_binding_svc.go.
 	claimBindings claimBindingCache
+
+	// workloadAdapters maps a Pod's tasks to explicit roles. Adapters are
+	// registered explicitly (never auto-discovered).
+	workloadAdapters     *WorkloadAdapterRegistry
+	workloadAdaptersOnce sync.Once
+}
+
+// WorkloadAdapters returns the node's workload adapter registry, creating
+// an empty one on first use.
+func (svc *Service) WorkloadAdapters() *WorkloadAdapterRegistry {
+	svc.workloadAdaptersOnce.Do(func() {
+		if svc.workloadAdapters == nil {
+			svc.workloadAdapters = NewWorkloadAdapterRegistry()
+		}
+	})
+	return svc.workloadAdapters
 }
 
 const (
