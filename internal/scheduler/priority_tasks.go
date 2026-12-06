@@ -34,6 +34,11 @@ type priorityTaskReadback struct {
 }
 
 func (r priorityTaskReadback) matches(strategy kernelStrategy) bool {
+	// A priority the map value cannot hold is never written (apply rejects
+	// it), so no stored value can match it.
+	if strategy.Priority < 0 || uint64(strategy.Priority) > math.MaxUint32 {
+		return false
+	}
 	return r.slicePresent && r.levelPresent && r.slice == strategy.ExecutionTime && r.level == uint32(strategy.Priority)
 }
 
@@ -47,6 +52,9 @@ type kernelPriorityTasks struct {
 	lookup func(uint32) (priorityTaskReadback, error)
 	logger *slog.Logger
 	last   map[int]kernelStrategy
+	// synced is set once an authoritative snapshot (possibly empty) has
+	// been reconciled; before that the desired state is unknown.
+	synced bool
 }
 
 // reconcile accepts an authoritative snapshot, not fetch failures. Retain the
@@ -96,6 +104,7 @@ func (p *kernelPriorityTasks) reconcile(snapshot []kernelStrategy) {
 		p.remove(p.last[pid], "strategy_removed")
 	}
 	p.last = next
+	p.synced = true
 }
 
 func (p *kernelPriorityTasks) apply(strategy, previous kernelStrategy) {
