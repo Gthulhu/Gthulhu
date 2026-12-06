@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Gthulhu/api/manager/domain"
+	dmdomain "github.com/Gthulhu/api/decisionmaker/domain"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
@@ -42,9 +42,10 @@ type Workload struct {
 type CompileInput struct {
 	Policy   *DRAExecutionPolicy
 	Workload Workload
-	// Bindings are the observed claim allocations (ClaimBindingReader);
+	// Bindings are the observed claim allocations (the Manager's
+	// ClaimBindingReader, or the Decision Maker's node-local copy);
 	// bindings of other Pods are ignored.
-	Bindings []domain.ClaimDeviceBinding
+	Bindings []dmdomain.ClaimBinding
 	// BindingsSynced is the claim observer's synced flag.
 	BindingsSynced bool
 	// Classes is the admin-owned class table; nil means DefaultClasses().
@@ -128,11 +129,14 @@ func Compile(in CompileInput) (*ExecutionPlan, error) {
 	// Allocation: only bindings of this Pod, for the referenced claims.
 	var reasons, staleness []string
 	if !in.BindingsSynced {
-		staleness = append(staleness, "claim observer has not synced")
+		// Unsynced or stale bindings fail closed regardless of
+		// failClosedOnStaleClaim: CPU preferences would otherwise be
+		// derived from allocations that may no longer exist.
+		reasons = append(reasons, "claim observer has not synced")
 	}
-	byClaim := make(map[string][]domain.ClaimDeviceBinding)
+	byClaim := make(map[string][]dmdomain.ClaimBinding)
 	for _, b := range in.Bindings {
-		if b.PodUID == w.PodUID && b.ClaimNamespace == w.Namespace {
+		if types.UID(b.PodUID) == w.PodUID && b.ClaimNamespace == w.Namespace {
 			byClaim[b.PodClaimName] = append(byClaim[b.PodClaimName], b)
 		}
 	}
@@ -154,14 +158,14 @@ func Compile(in CompileInput) (*ExecutionPlan, error) {
 			// node selector excludes (or cannot be checked against) the
 			// node is not usable there.
 			switch b.NodeEligibility {
-			case domain.NodeEligible:
-			case domain.NodeIneligible:
+			case dmdomain.NodeEligible:
+			case dmdomain.NodeIneligible:
 				reasons = append(reasons, fmt.Sprintf("claim %q allocation's node selector excludes node %q", name, w.NodeName))
 			default:
 				reasons = append(reasons, fmt.Sprintf("claim %q allocation's node eligibility for node %q is unknown", name, w.NodeName))
 			}
 			plan.Claims = append(plan.Claims, ClaimProvenance{
-				PodClaimName: name, ClaimUID: b.ClaimUID, ClaimGeneration: b.ClaimGeneration,
+				PodClaimName: name, ClaimUID: types.UID(b.ClaimUID), ClaimGeneration: b.ClaimGeneration,
 				Request: b.Request, Driver: b.Driver, Pool: b.Pool, Device: b.Device,
 				NodeName: b.NodeName, NodeEligibility: b.NodeEligibility,
 				NUMANodes: normalizeNUMA(b.NUMANodes), PCIeRoot: b.PCIeRoot,
@@ -293,7 +297,7 @@ func (p *ExecutionPlan) checkEnvelope() error {
 // generation alone is not enough: allocation lives in status and can change
 // without bumping metadata.generation. A boost whose TTL has passed yields
 // ErrBoostExpired.
-func (p *ExecutionPlan) CheckFresh(bindings []domain.ClaimDeviceBinding, synced bool, now time.Time) error {
+func (p *ExecutionPlan) CheckFresh(bindings []dmdomain.ClaimBinding, synced bool, now time.Time) error {
 	if p.State != PlanReady {
 		return nil
 	}
@@ -310,17 +314,17 @@ func (p *ExecutionPlan) CheckFresh(bindings []domain.ClaimDeviceBinding, synced 
 	}
 	got := make(map[string]int)
 	for _, b := range bindings {
-		if b.PodUID != p.PodUID || b.ClaimNamespace != p.PolicyNamespace || !referenced[b.PodClaimName] {
+		if types.UID(b.PodUID) != p.PodUID || b.ClaimNamespace != p.PolicyNamespace || !referenced[b.PodClaimName] {
 			continue
 		}
 		if b.NodeName != p.NodeName {
 			return fmt.Errorf("%w: claim %q is now bound on node %q, plan is for %q", ErrStalePlan, b.PodClaimName, b.NodeName, p.NodeName)
 		}
-		if b.NodeEligibility != domain.NodeEligible {
+		if b.NodeEligibility != dmdomain.NodeEligible {
 			return fmt.Errorf("%w: claim %q allocation node eligibility is %q", ErrStalePlan, b.PodClaimName, b.NodeEligibility)
 		}
 		got[provenanceKey(ClaimProvenance{
-			PodClaimName: b.PodClaimName, ClaimUID: b.ClaimUID, ClaimGeneration: b.ClaimGeneration,
+			PodClaimName: b.PodClaimName, ClaimUID: types.UID(b.ClaimUID), ClaimGeneration: b.ClaimGeneration,
 			Request: b.Request, Driver: b.Driver, Pool: b.Pool, Device: b.Device,
 			NodeName: b.NodeName, NodeEligibility: b.NodeEligibility,
 			NUMANodes: normalizeNUMA(b.NUMANodes), PCIeRoot: b.PCIeRoot,

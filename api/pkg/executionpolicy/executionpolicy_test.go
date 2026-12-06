@@ -6,11 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Gthulhu/api/manager/domain"
+	dmdomain "github.com/Gthulhu/api/decisionmaker/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/yaml"
 )
 
@@ -45,10 +44,10 @@ func llmDecodePolicy() *DRAExecutionPolicy {
 	}
 }
 
-func binding(podClaim, device string, numa int) domain.ClaimDeviceBinding {
-	return domain.ClaimDeviceBinding{
-		ClaimUID: types.UID("uid-" + podClaim), ClaimGeneration: 1, ClaimNamespace: "llm", ClaimName: "claim-" + podClaim,
-		PodUID: "pod-1", PodClaimName: podClaim, NodeName: "node-a", NodeEligibility: domain.NodeEligible, Request: podClaim,
+func binding(podClaim, device string, numa int) dmdomain.ClaimBinding {
+	return dmdomain.ClaimBinding{
+		ClaimUID: "uid-" + podClaim, ClaimGeneration: 1, ClaimNamespace: "llm", ClaimName: "claim-" + podClaim,
+		PodUID: "pod-1", PodClaimName: podClaim, NodeName: "node-a", NodeEligibility: dmdomain.NodeEligible, Request: podClaim,
 		Driver: podClaim + ".example.com", Pool: "pool", Device: device,
 		NUMANodes: []int{numa}, PCIeRoot: "pci0000:00",
 	}
@@ -71,7 +70,7 @@ func readyInput() CompileInput {
 	return CompileInput{
 		Policy:         llmDecodePolicy(),
 		Workload:       workload([]int{3, 2, 4, 5, 2}),
-		Bindings:       []domain.ClaimDeviceBinding{binding("gpu", "gpu0", 1), binding("rdma", "mlx0", 1)},
+		Bindings:       []dmdomain.ClaimBinding{binding("gpu", "gpu0", 1), binding("rdma", "mlx0", 1)},
 		BindingsSynced: true,
 		Now:            testNow,
 	}
@@ -335,20 +334,20 @@ func TestCheckFresh(t *testing.T) {
 
 	assert.ErrorIs(t, plan.CheckFresh(in.Bindings, false, testNow), ErrStalePlan)
 
-	regenerated := append([]domain.ClaimDeviceBinding(nil), in.Bindings...)
+	regenerated := append([]dmdomain.ClaimBinding(nil), in.Bindings...)
 	regenerated[0].ClaimGeneration = 2
 	assert.ErrorIs(t, plan.CheckFresh(regenerated, true, testNow), ErrStalePlan, "claim generation changed")
 
-	reallocated := append([]domain.ClaimDeviceBinding(nil), in.Bindings...)
+	reallocated := append([]dmdomain.ClaimBinding(nil), in.Bindings...)
 	reallocated[1].Device = "mlx1"
 	assert.ErrorIs(t, plan.CheckFresh(reallocated, true, testNow), ErrStalePlan, "device changed")
 
 	assert.ErrorIs(t, plan.CheckFresh(in.Bindings[:1], true, testNow), ErrStalePlan, "claim released")
 
-	extra := append(append([]domain.ClaimDeviceBinding(nil), in.Bindings...), binding("gpu", "gpu1", 1))
+	extra := append(append([]dmdomain.ClaimBinding(nil), in.Bindings...), binding("gpu", "gpu1", 1))
 	assert.ErrorIs(t, plan.CheckFresh(extra, true, testNow), ErrStalePlan, "claim gained a device")
 
-	unrelated := append(append([]domain.ClaimDeviceBinding(nil), in.Bindings...), binding("scratch", "nvme0", 0))
+	unrelated := append(append([]dmdomain.ClaimBinding(nil), in.Bindings...), binding("scratch", "nvme0", 0))
 	require.NoError(t, plan.CheckFresh(unrelated, true, testNow), "unreferenced claims do not matter")
 
 	assert.ErrorIs(t, plan.CheckFresh(in.Bindings, true, testNow.Add(30*time.Second)), ErrBoostExpired)
@@ -421,7 +420,7 @@ func TestCheckFreshDetectsNewlyAllocatedClaim(t *testing.T) {
 	assert.Equal(t, []string{"gpu", "rdma"}, plan.ReferencedClaims)
 	require.NoError(t, plan.CheckFresh(in.Bindings, true, testNow))
 
-	now := []domain.ClaimDeviceBinding{binding("gpu", "gpu0", 1), binding("rdma", "mlx0", 1)}
+	now := []dmdomain.ClaimBinding{binding("gpu", "gpu0", 1), binding("rdma", "mlx0", 1)}
 	assert.ErrorIs(t, plan.CheckFresh(now, true, testNow), ErrStalePlan)
 }
 
@@ -430,8 +429,8 @@ func TestCheckFreshDetectsNodeAndTopologyChanges(t *testing.T) {
 	plan, err := Compile(in)
 	require.NoError(t, err)
 
-	clone := func() []domain.ClaimDeviceBinding {
-		out := make([]domain.ClaimDeviceBinding, len(in.Bindings))
+	clone := func() []dmdomain.ClaimBinding {
+		out := make([]dmdomain.ClaimBinding, len(in.Bindings))
 		for i, b := range in.Bindings {
 			b.NUMANodes = append([]int(nil), b.NUMANodes...)
 			out[i] = b
@@ -477,8 +476,8 @@ func TestCompileRequiresWorkloadIdentity(t *testing.T) {
 }
 
 func TestCompileFallsBackOnIneligibleAllocationNode(t *testing.T) {
-	for _, eligibility := range []domain.NodeEligibility{domain.NodeIneligible, domain.NodeEligibilityUnknown, ""} {
-		t.Run(string(eligibility), func(t *testing.T) {
+	for _, eligibility := range []string{dmdomain.NodeIneligible, dmdomain.NodeEligibilityUnknown, ""} {
+		t.Run(eligibility, func(t *testing.T) {
 			in := readyInput()
 			in.Policy.Spec.Safety.FailClosedOnStaleClaim = ptr(false)
 			in.Bindings[1].NodeEligibility = eligibility
@@ -494,7 +493,7 @@ func TestCheckFreshDetectsEligibilityChange(t *testing.T) {
 	in := readyInput()
 	plan, err := Compile(in)
 	require.NoError(t, err)
-	changed := append([]domain.ClaimDeviceBinding(nil), in.Bindings...)
-	changed[0].NodeEligibility = domain.NodeIneligible
+	changed := append([]dmdomain.ClaimBinding(nil), in.Bindings...)
+	changed[0].NodeEligibility = dmdomain.NodeIneligible
 	assert.ErrorIs(t, plan.CheckFresh(changed, true, testNow), ErrStalePlan)
 }

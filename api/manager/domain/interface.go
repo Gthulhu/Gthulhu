@@ -4,6 +4,7 @@ import (
 	"context"
 
 	dmdomain "github.com/Gthulhu/api/decisionmaker/domain"
+	"github.com/Gthulhu/api/pkg/executionpolicy"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -141,6 +142,9 @@ type Service interface {
 
 	CreateNodeSchedulingPolicy(ctx context.Context, operator *Claims, policy *NodeSchedulingPolicy) error
 	PreviewNodeSchedulingPolicy(ctx context.Context, operator *Claims, policyID string, policy *NodeSchedulingPolicy) (*NodeSchedulingPolicyPreview, error)
+	// PreviewDRAExecutionPolicy compiles a DRAExecutionPolicy on the nodes of
+	// the Pods it selects and returns the plans, without side effects.
+	PreviewDRAExecutionPolicy(ctx context.Context, policy *executionpolicy.DRAExecutionPolicy) (*executionpolicy.ClusterPreview, error)
 	ListNodeSchedulingPolicies(ctx context.Context, filterOpts *QueryNodePolicyOptions) error
 	ListNodeSchedulingIntents(ctx context.Context, filterOpts *QueryNodeIntentOptions) error
 	UpdateNodeSchedulingPolicy(ctx context.Context, operator *Claims, policyID string, policy *NodeSchedulingPolicy) error
