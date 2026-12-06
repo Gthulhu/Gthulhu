@@ -71,3 +71,12 @@ func TestClaimBindingsRejectForeignNode(t *testing.T) {
 	require.Error(t, svc.ReplaceClaimBindings(context.Background(), mixed))
 	assert.True(t, svc.ClaimBindings().Stale, "rejected snapshots are not stored")
 }
+
+func TestClaimBindingsRequireNodeName(t *testing.T) {
+	t.Setenv("NODE_NAME", "node-a")
+	svc := &Service{}
+	anonymous := bindingSnapshot("node-b", true)
+	anonymous.NodeName = ""
+	require.Error(t, svc.ReplaceClaimBindings(context.Background(), anonymous), "a snapshot without node name cannot be checked")
+	assert.True(t, svc.ClaimBindings().Stale)
+}
