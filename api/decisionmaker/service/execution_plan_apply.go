@@ -134,6 +134,9 @@ func (svc *Service) SetExecutionPolicies(_ context.Context, set executionpolicy.
 		}
 	}
 	s := &svc.executionPlans
+	for _, fp := range set.ApprovedPlans {
+		s.markPreviewed(fp)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.policies = &set

@@ -299,6 +299,7 @@ func Run(args []string) error {
 				if snapshot := latest.Swap(nil); snapshot != nil {
 					priorities.removals = snapshot.removals
 					priorities.reconcile(snapshot.strategies)
+					audit.startupReconcile(&priorities)
 				} else {
 					// Between snapshots, drop entries whose TID was
 					// reused or whose task exited (invariant I3).

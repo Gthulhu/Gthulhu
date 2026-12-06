@@ -117,6 +117,13 @@ func (svc *Service) PreviewDRAExecutionPolicy(ctx context.Context, policy *execu
 			logger.Logger(ctx).Warn().Err(failures[node]).Msgf("execution plan preview failed on node %s", node)
 			result.Errors = append(result.Errors, executionpolicy.NodeError{Node: node, Error: failures[node].Error()})
 		default:
+			var approved []string
+			for i := range previews[node].Plans {
+				if previews[node].Plans[i].State == executionpolicy.PlanReady {
+					approved = append(approved, previews[node].Plans[i].Fingerprint())
+				}
+			}
+			svc.planApprovals.add(node, approved...)
 			result.Nodes = append(result.Nodes, *previews[node])
 		}
 	}

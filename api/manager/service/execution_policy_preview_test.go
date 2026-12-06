@@ -34,7 +34,10 @@ func (f *fakePreviewer) PreviewExecutionPlans(ctx context.Context, dm *domain.De
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.requests[dm.NodeID] = req
-	return &executionpolicy.NodePreview{Node: dm.NodeID, BindingsUsable: true}, nil
+	return &executionpolicy.NodePreview{Node: dm.NodeID, BindingsUsable: true, Plans: []executionpolicy.ExecutionPlan{
+		{PolicyName: "decode", State: executionpolicy.PlanReady},
+		{PolicyName: "decode", State: executionpolicy.PlanFallback},
+	}}, nil
 }
 
 func managerPreviewPolicy() *executionpolicy.DRAExecutionPolicy {
@@ -71,7 +74,7 @@ func TestPreviewDRAExecutionPolicy(t *testing.T) {
 		{NodeID: "node-c", State: domain.NodeStateOnline},
 	}, nil)
 
-	svc := &Service{K8SAdapter: k8s, DMAdapter: dm}
+	svc := &Service{K8SAdapter: k8s, DMAdapter: dm, planApprovals: &planApprovals{}}
 	result, err := svc.PreviewDRAExecutionPolicy(context.Background(), managerPreviewPolicy())
 	require.NoError(t, err)
 
@@ -82,6 +85,9 @@ func TestPreviewDRAExecutionPolicy(t *testing.T) {
 		names = append(names, w.Name)
 	}
 	assert.Equal(t, []string{"d0", "d1"}, names, "only selected Pods of that node")
+	assert.Equal(t, []string{(&executionpolicy.ExecutionPlan{PolicyName: "decode", State: executionpolicy.PlanReady}).Fingerprint()},
+		svc.planApprovals.forNode("node-a"), "only Ready plans served through preview are approved")
+	assert.Empty(t, svc.planApprovals.forNode("node-c"))
 	assert.Equal(t, []executionpolicy.NodeError{
 		{Node: "node-b", Error: "no online decision maker on node"},
 		{Node: "node-c", Error: "dm unreachable"},

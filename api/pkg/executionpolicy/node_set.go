@@ -17,6 +17,10 @@ type PolicyWorkloads struct {
 type NodePolicySet struct {
 	NodeName string            `json:"nodeName"`
 	Policies []PolicyWorkloads `json:"policies"`
+	// ApprovedPlans are plan fingerprints the Manager has served through
+	// preview for this node. They let a restarted Decision Maker honor
+	// requirePreview for plans that were already previewed.
+	ApprovedPlans []string `json:"approvedPlans,omitempty"`
 }
 
 // Fingerprint identifies the decision content of a plan: policy and

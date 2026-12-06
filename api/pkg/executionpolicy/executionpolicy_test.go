@@ -1,6 +1,7 @@
 package executionpolicy
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"testing"
@@ -496,6 +497,28 @@ func TestCheckFreshDetectsEligibilityChange(t *testing.T) {
 	changed := append([]dmdomain.ClaimBinding(nil), in.Bindings...)
 	changed[0].NodeEligibility = dmdomain.NodeIneligible
 	assert.ErrorIs(t, plan.CheckFresh(changed, true, testNow), ErrStalePlan)
+}
+
+func TestFingerprintStableAcrossJSONAndCompileTime(t *testing.T) {
+	first, err := Compile(readyInput())
+	require.NoError(t, err)
+	later := readyInput()
+	later.Now = testNow.Add(time.Hour)
+	second, err := Compile(later)
+	require.NoError(t, err)
+	assert.Equal(t, first.Fingerprint(), second.Fingerprint(), "compile time and boost expiry are not part of the fingerprint")
+
+	data, err := json.Marshal(first)
+	require.NoError(t, err)
+	var decoded ExecutionPlan
+	require.NoError(t, json.Unmarshal(data, &decoded))
+	assert.Equal(t, first.Fingerprint(), decoded.Fingerprint(), "the Manager computes fingerprints from the JSON it receives")
+
+	changed := readyInput()
+	changed.Bindings[0].Device = "gpu9"
+	third, err := Compile(changed)
+	require.NoError(t, err)
+	assert.NotEqual(t, first.Fingerprint(), third.Fingerprint())
 }
 
 func TestFingerprintIncludesBoostDuration(t *testing.T) {

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 
@@ -51,10 +52,13 @@ func TestSyncExecutionPoliciesToDMs(t *testing.T) {
 		{Name: "pf", K8SNamespace: "llm", PodID: "p1", NodeID: "node-a", Labels: map[string]string{"role": "prefill"}},
 	}, nil).Once()
 
-	svc := &Service{K8SAdapter: k8s, DMAdapter: dm}
+	svc := &Service{K8SAdapter: k8s, DMAdapter: dm, planApprovals: &planApprovals{}}
+	svc.planApprovals.add("node-a", "fp-2", "fp-1", "fp-2")
 	require.NoError(t, svc.syncExecutionPoliciesToDMs(context.Background()))
 
 	a := dm.sent["node-a"]
+	assert.Equal(t, []string{"fp-1", "fp-2"}, a.ApprovedPlans, "previewed plans are pushed with the set")
+	assert.Empty(t, dm.sent["node-b"].ApprovedPlans)
 	require.Len(t, a.Policies, 1, "invalid policies are skipped")
 	assert.Equal(t, "decode", a.Policies[0].Policy.Name)
 	require.Len(t, a.Policies[0].Workloads, 1)
@@ -71,4 +75,14 @@ func TestSyncExecutionPoliciesToDMs(t *testing.T) {
 func TestSyncExecutionPoliciesWithoutSourceIsNoop(t *testing.T) {
 	svc := &Service{K8SAdapter: domain.NewMockK8SAdapter(t), DMAdapter: domain.NewMockDecisionMakerAdapter(t)}
 	require.NoError(t, svc.syncExecutionPoliciesToDMs(context.Background()))
+}
+
+func TestPlanApprovalsAreBounded(t *testing.T) {
+	var a planApprovals
+	for i := 0; i < maxApprovalsPerNode+10; i++ {
+		a.add("n", fmt.Sprintf("fp-%05d", i))
+	}
+	got := a.forNode("n")
+	assert.Len(t, got, maxApprovalsPerNode)
+	assert.Equal(t, "fp-00010", got[0], "oldest approvals are forgotten first")
 }

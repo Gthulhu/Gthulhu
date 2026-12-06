@@ -90,6 +90,7 @@ func (svc *Service) syncExecutionPoliciesToDMs(ctx context.Context) error {
 		if set == nil {
 			set = &executionpolicy.NodePolicySet{NodeName: dm.NodeID, Policies: []executionpolicy.PolicyWorkloads{}}
 		}
+		set.ApprovedPlans = svc.planApprovals.forNode(dm.NodeID)
 		if err := sender.SendExecutionPolicies(callCtx, dm, *set); err != nil {
 			logger.Logger(ctx).Warn().Err(err).Msgf("failed to send %d execution policies to dm %s", len(set.Policies), dm)
 		}
