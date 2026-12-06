@@ -149,3 +149,16 @@ func TestReadTaskTracksCpusetHierarchyOnCgroupV1(t *testing.T) {
 	assert.Equal(t, pod+"/ctr-cpuset", tasks[0].CpusetCgroupPath)
 	assert.Equal(t, "31e4e721-a5a0-421a-ae1d-b7971ae30d6e", tasks[0].PodUID)
 }
+
+func TestParseTaskStat(t *testing.T) {
+	stat, err := parseTaskStat([]byte("77 (a) b (c)) S 12 2 3 4 5 4194560 0 0 0 0 0 0 0 0 0 0 0 0 98765 0\n"))
+	require.NoError(t, err)
+	assert.Equal(t, 12, stat.ppid)
+	assert.EqualValues(t, 4194560, stat.flags)
+	assert.EqualValues(t, 98765, stat.startTime)
+
+	_, err = parseTaskStat([]byte("77 (short) S 1 2"))
+	require.Error(t, err)
+	_, err = parseTaskStat([]byte("no parenthesis"))
+	require.Error(t, err)
+}

@@ -196,6 +196,7 @@ func (svc *Service) resolveSchedulingIntents(ctx context.Context, intents []*dom
 					Priority:      intent.Priority,
 					ExecutionTime: uint64(intent.ExecutionTime),
 					PID:           process.PID,
+					StartTime:     process.StartTime,
 					CommandRegex:  intent.CommandRegex,
 					Selectors:     labels,
 				}
@@ -332,16 +333,21 @@ func (svc *Service) getProcessInfo(rootDir string, pid int) (domain.PodProcess, 
 		process.Command = strings.TrimSpace(string(data))
 	}
 
-	// Read PPID from /proc/<pid>/stat
+	// Read PPID and start time from /proc/<pid>/stat. Without a start time
+	// the process cannot be bound to one task instance, so it is skipped
+	// (an identity-less strategy would bypass the scheduler's TID-reuse
+	// check); this happens when the process exits mid-scan.
 	statPath := fmt.Sprintf("/%s/%d/stat", rootDir, pid)
-	if data, err := os.ReadFile(statPath); err == nil {
-		fields := strings.Fields(string(data))
-		if len(fields) >= 4 {
-			if ppid, err := strconv.Atoi(fields[3]); err == nil {
-				process.PPID = ppid
-			}
-		}
+	data, err := os.ReadFile(statPath)
+	if err != nil {
+		return process, fmt.Errorf("read stat for pid %d: %w", pid, err)
 	}
+	stat, err := parseTaskStat(data)
+	if err != nil {
+		return process, fmt.Errorf("parse stat for pid %d: %w", pid, err)
+	}
+	process.PPID = stat.ppid
+	process.StartTime = stat.startTime
 
 	return process, nil
 }

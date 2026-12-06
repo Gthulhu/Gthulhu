@@ -60,6 +60,9 @@ type SchedulingIntents struct {
 	Selectors       []LabelSelector         `json:"selectors,omitempty"`     // Label selectors to match pods
 	CommandRegex    string                  `json:"command_regex,omitempty"` // Regex to match process command
 	NodePolicyMatch *domain.NodePolicyMatch `json:"nodePolicyMatch,omitempty"`
+	// StartTime identifies the task instance PID resolved to (/proc stat
+	// field 22); zero means unknown.
+	StartTime uint64 `json:"startTime,omitempty"`
 }
 
 // LabelSelector represents a key-value pair for pod label selection
@@ -92,6 +95,7 @@ func (h *Handler) ListIntents(w http.ResponseWriter, r *http.Request) {
 			Selectors:       convertMapToLabelSelectors(intent.Selectors),
 			CommandRegex:    intent.CommandRegex,
 			NodePolicyMatch: intent.NodePolicyMatch,
+			StartTime:       intent.StartTime,
 		})
 	}
 
