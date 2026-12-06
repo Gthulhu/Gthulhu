@@ -87,3 +87,16 @@ func TestFindPodInfoFrom(t *testing.T) {
 	require.Len(t, p2.Processes, 1, "should have one process")
 	assert.EqualValues(t, p2.Processes[0].Command, "busybox", "unexpected command")
 }
+
+// A process that exits between reading its cgroup and its stat must be
+// skipped, not published without a start time.
+func TestFindPodInfoFromSkipsProcessWithoutStat(t *testing.T) {
+	logger.InitLogger()
+	root := setupFakeProcDir(t)
+	require.NoError(t, os.Remove(filepath.Join(root, "1234", "stat")))
+
+	pods, err := (&Service{}).FindPodInfoFrom(context.Background(), root)
+	require.NoError(t, err)
+	assert.Nil(t, pods["20da609e-6973-4463-a1f9-2db9bcc5becc"], "no identity-less process is published")
+	assert.NotNil(t, pods["e52d4a2a-6e5f-44d9-a8b8-37ff3daa7413"])
+}

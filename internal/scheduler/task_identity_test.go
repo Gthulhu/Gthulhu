@@ -154,3 +154,58 @@ func TestReadTaskStartTime(t *testing.T) {
 		t.Fatal("short stat must fail")
 	}
 }
+
+func TestFailedRemovalIsRetriedUntilVerified(t *testing.T) {
+	m := &testPriorityMap{entries: map[uint32]priorityTaskReadback{}}
+	var logs bytes.Buffer
+	procs := fakeStartTimes{10: 500}
+	p := identityPriorities(m, procs, &logs)
+	p.reconcile([]kernelStrategy{plainStrategy(10, 500)})
+
+	// TID reused, but the delete silently fails.
+	procs[10] = 501
+	m.ignoreRemove = true
+	p.verifyIdentities()
+	if _, ok := m.entries[10]; !ok {
+		t.Fatal("test setup: entry should survive the failed delete")
+	}
+	if _, ok := p.pending[10]; !ok {
+		t.Fatal("an unverified removal must be kept as pending")
+	}
+	if !bytes.Contains(logs.Bytes(), []byte(`"msg":"RemovePriorityTask not verified"`)) {
+		t.Fatalf("unverified removal must be reported: %s", logs.String())
+	}
+
+	// A later snapshot (still naming the old identity) must not drop the
+	// retry, and once deletes work again the entry goes away.
+	p.reconcile([]kernelStrategy{plainStrategy(10, 500)})
+	m.ignoreRemove = false
+	p.verifyIdentities()
+	if _, ok := m.entries[10]; ok {
+		t.Fatal("pending removal was not retried")
+	}
+	if len(p.pending) != 0 {
+		t.Fatalf("verified removal must leave pending empty: %v", p.pending)
+	}
+}
+
+func TestPendingRemovalYieldsToNewStrategy(t *testing.T) {
+	m := &testPriorityMap{entries: map[uint32]priorityTaskReadback{}}
+	var logs bytes.Buffer
+	procs := fakeStartTimes{10: 500}
+	p := identityPriorities(m, procs, &logs)
+	p.reconcile([]kernelStrategy{plainStrategy(10, 500)})
+	m.ignoreRemove = true
+	p.reconcile(nil)
+	m.ignoreRemove = false
+
+	// The Decision Maker now wants TID 10 again (same task).
+	p.reconcile([]kernelStrategy{plainStrategy(10, 500)})
+	p.verifyIdentities()
+	if got := m.entries[10]; !got.slicePresent || got.level != 5 {
+		t.Fatalf("the re-desired entry must stay applied, got %+v", got)
+	}
+	if len(p.pending) != 0 {
+		t.Fatalf("pending removal must be dropped once the key is desired again: %v", p.pending)
+	}
+}
