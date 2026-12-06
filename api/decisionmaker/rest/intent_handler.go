@@ -78,6 +78,9 @@ type ListIntentsResponse struct {
 	Message    string               `json:"message"`
 	Timestamp  string               `json:"timestamp"`
 	Scheduling []*SchedulingIntents `json:"scheduling"`
+	// Removed lists recently withdrawn plan-derived strategies with the
+	// reason, so the scheduler can attribute and time their removal.
+	Removed []domain.StrategyRemoval `json:"removed,omitempty"`
 }
 
 func (h *Handler) ListIntents(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +110,7 @@ func (h *Handler) ListIntents(w http.ResponseWriter, r *http.Request) {
 		Message:    "Scheduling intents retrieved successfully",
 		Timestamp:  time.Now().UTC().Format(time.RFC3339), // You can set the current timestamp here if needed
 		Scheduling: schedulingIntents,
+		Removed:    h.Service.RecentStrategyRemovals(time.Now()),
 	}
 	h.JSONResponse(ctx, w, http.StatusOK, response)
 }

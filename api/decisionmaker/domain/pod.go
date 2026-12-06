@@ -69,3 +69,30 @@ type LabelSelector struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
 }
+
+// StrategyRemoval explains why a plan-derived strategy that was published
+// before is no longer published. The scheduler uses it as the removal reason
+// and to measure the time from release to verified removal.
+type StrategyRemoval struct {
+	PID        int       `json:"pid"`
+	StartTime  uint64    `json:"startTime,omitempty"`
+	Reason     string    `json:"reason"`
+	Detail     string    `json:"detail,omitempty"`
+	ReleasedAt time.Time `json:"releasedAt"`
+	// RecordedAt is when the Decision Maker recorded the withdrawal; the
+	// record is retained relative to it (ReleasedAt can be much earlier,
+	// e.g. an expiry noticed after a polling gap).
+	RecordedAt time.Time           `json:"recordedAt"`
+	Match      *ExecutionPlanMatch `json:"executionPlanMatch,omitempty"`
+}
+
+// Removal reasons for plan-derived strategies.
+const (
+	RemovalClaimReleased   = "claim_released"
+	RemovalPodDeleted      = "pod_deleted"
+	RemovalPolicyDeleted   = "policy_deleted"
+	RemovalPlanFallback    = "plan_fallback"
+	RemovalAwaitingPreview = "awaiting_preview"
+	RemovalBoostExpired    = "boost_expired"
+	RemovalTaskUnassigned  = "task_unassigned"
+)

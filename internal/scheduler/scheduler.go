@@ -278,7 +278,7 @@ func Run(args []string) error {
 	}
 
 	if cfg.Scheduler.KernelMode {
-		var latest atomic.Pointer[[]kernelStrategy]
+		var latest atomic.Pointer[kernelSnapshot]
 		if strategyClient != nil {
 			go pollKernelStrategies(ctx, strategyClient, cfg.Api.Url, time.Duration(cfg.Api.Interval)*time.Second, &latest)
 		}
@@ -297,7 +297,8 @@ func Run(args []string) error {
 		for {
 			if strategyClient != nil {
 				if snapshot := latest.Swap(nil); snapshot != nil {
-					priorities.reconcile(*snapshot)
+					priorities.removals = snapshot.removals
+					priorities.reconcile(snapshot.strategies)
 				} else {
 					// Between snapshots, drop entries whose TID was
 					// reused or whose task exited (invariant I3).
