@@ -57,12 +57,17 @@ which policy generation, claim generation and task identity produced it.
 
 | Phase | Goal | Tracking | Status | Where |
 |---|---|---|---|---|
-| 1 | Correct DRA semantics: `resource.k8s.io/v1`, all node scopes, DeviceClass ≠ driver, inline attributes, qualified names | #133 | In review | `k8s_adapter/dra_inventory.go` |
-| 2 | Read-only ResourceClaim observer: Claim → Pod → Node/device binding, no scheduling side effects | #144 | Done (#159) | `k8s_adapter/claim_bindings.go`, `domain.ClaimDeviceBinding` |
-| 3 | Preview / provenance: dry-run task matching and conflicts; intended-key provenance and BPF readback on apply / remove | #134 | Done (#161) | `decisionmaker/service/node_policy_preview.go`, `manager/service/node_policy_preview.go`, `internal/scheduler/priority_tasks.go` |
-| 4 | Static `DRAExecutionPolicy`: portable intent compiled into a bounded execution plan | #145 | API, validation and plan compiler landed; preview wiring and apply path open | `api/manager/executionpolicy`, `api/deployment/crds/draexecutionpolicy-crd.yaml` |
-| 5 | One workload adapter with explicit task-role mapping | #146 | Adapter interface + fixture adapter landed (#147) | `decisionmaker/service/workload_adapter.go`, `decisionmaker/domain/workload_adapter.go` |
-| 6 | Bounded closed-loop runtime controller | — | Not started; blocked on 4 | — |
+| 1 | Correct DRA semantics: `resource.k8s.io/v1`, all node scopes, DeviceClass ≠ driver, inline attributes, qualified names | #133 | Done (#166) | `k8s_adapter/dra_inventory.go` |
+| 2 | Read-only ResourceClaim observer: Claim → Pod → Node/device binding, no scheduling side effects | #144, #170 | Done (#159); delivery to the Decision Maker open (#170) | `k8s_adapter/claim_bindings.go`, `domain.ClaimDeviceBinding` |
+| 3 | Preview / provenance: dry-run task matching and conflicts; intended-key provenance and BPF readback on apply / remove | #134, #171, #176 | Done (#161); whole-map reconciliation (#171) and release cleanup (#176) open | `decisionmaker/service/node_policy_preview.go`, `manager/service/node_policy_preview.go`, `internal/scheduler/priority_tasks.go` |
+| 4 | Static `DRAExecutionPolicy`: portable intent compiled into a bounded execution plan | #145, #173–#175 | API, validation and plan compiler done (#169); preview (#173), role join (#174) and apply (#175) open | `api/manager/executionpolicy`, `api/deployment/crds/draexecutionpolicy-crd.yaml` |
+| 5 | One workload adapter with explicit task-role mapping | #146, #179 | Adapter interface + fixture adapter done (#147); first real adapter open (#179) | `decisionmaker/service/workload_adapter.go`, `decisionmaker/domain/workload_adapter.go` |
+| 6 | Bounded closed-loop runtime controller | #180 | Not started; blocked on #175 | — |
+
+Open invariant work: TID reuse I3 (#172), restart I7 (#177), rollback I8
+(#178). Research tracks: device-local execution domains (#181), shared-device
+interference (#182), health-aware degradation (#183), cooperative reclamation
+(#184). Evaluation harness: #185.
 
 Order matters: no phase may apply runtime policy that an earlier phase cannot
 explain. In particular, Phase 6 must not start before static policy (4) and
