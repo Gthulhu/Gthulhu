@@ -4,6 +4,7 @@ import (
 	"context"
 
 	dmdomain "github.com/Gthulhu/api/decisionmaker/domain"
+	"github.com/Gthulhu/api/pkg/executionpolicy"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -76,4 +77,10 @@ func (b ClaimDeviceBinding) ToDecisionMakerBinding() dmdomain.ClaimBinding {
 		Request: b.Request, Driver: b.Driver, Pool: b.Pool, Device: b.Device,
 		NUMANodes: append([]int(nil), b.NUMANodes...), PCIeRoot: b.PCIeRoot, PCIBusID: b.PCIBusID,
 	}
+}
+
+// ExecutionPlanPreviewer asks one Decision Maker to compile a
+// DRAExecutionPolicy for Pods on its node, without side effects.
+type ExecutionPlanPreviewer interface {
+	PreviewExecutionPlans(ctx context.Context, decisionMaker *DecisionMakerPod, req executionpolicy.PreviewRequest) (*executionpolicy.NodePreview, error)
 }

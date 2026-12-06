@@ -7,9 +7,11 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	cache "github.com/Code-Hex/go-generics-cache"
@@ -17,6 +19,7 @@ import (
 	dmdomain "github.com/Gthulhu/api/decisionmaker/domain"
 	dmrest "github.com/Gthulhu/api/decisionmaker/rest"
 	"github.com/Gthulhu/api/manager/domain"
+	"github.com/Gthulhu/api/pkg/executionpolicy"
 	"github.com/Gthulhu/api/pkg/logger"
 )
 
@@ -307,6 +310,45 @@ func (dm *DecisionMakerClient) SendNodeSchedulingPolicies(ctx context.Context, d
 		return fmt.Errorf("decision maker %s returned non-OK status: %s", decisionMaker, resp.Status)
 	}
 	return nil
+}
+
+// PreviewExecutionPlans asks the Decision Maker to compile a policy for Pods
+// on its node.
+func (dm *DecisionMakerClient) PreviewExecutionPlans(ctx context.Context, decisionMaker *domain.DecisionMakerPod, payload executionpolicy.PreviewRequest) (*executionpolicy.NodePreview, error) {
+	token, err := dm.GetToken(ctx, decisionMaker)
+	if err != nil {
+		return nil, err
+	}
+	jsonBody, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	endpoint := dm.scheme() + "://" + decisionMaker.Host + ":" + strconv.Itoa(decisionMaker.Port) + "/api/v1/execution-plans/preview"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewBuffer(jsonBody))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := dm.Client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return nil, fmt.Errorf("decision maker %s returned %s: %s", decisionMaker, resp.Status, strings.TrimSpace(string(body)))
+	}
+	var result struct {
+		Data *executionpolicy.NodePreview `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("decode execution plan preview: %w", err)
+	}
+	if result.Data == nil {
+		return nil, fmt.Errorf("decision maker %s returned an empty execution plan preview", decisionMaker)
+	}
+	return result.Data, nil
 }
 
 // SendClaimBindings replaces the Decision Maker's node-local ResourceClaim

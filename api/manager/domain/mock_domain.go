@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/Gthulhu/api/decisionmaker/domain"
+	"github.com/Gthulhu/api/pkg/executionpolicy"
 	mock "github.com/stretchr/testify/mock"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -3461,6 +3462,74 @@ func (_c *MockService_LogoutAll_Call) Return(err error) *MockService_LogoutAll_C
 }
 
 func (_c *MockService_LogoutAll_Call) RunAndReturn(run func(ctx context.Context, user *Claims) error) *MockService_LogoutAll_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// PreviewDRAExecutionPolicy provides a mock function for the type MockService
+func (_mock *MockService) PreviewDRAExecutionPolicy(ctx context.Context, policy *executionpolicy.DRAExecutionPolicy) (*executionpolicy.ClusterPreview, error) {
+	ret := _mock.Called(ctx, policy)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PreviewDRAExecutionPolicy")
+	}
+
+	var r0 *executionpolicy.ClusterPreview
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *executionpolicy.DRAExecutionPolicy) (*executionpolicy.ClusterPreview, error)); ok {
+		return returnFunc(ctx, policy)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *executionpolicy.DRAExecutionPolicy) *executionpolicy.ClusterPreview); ok {
+		r0 = returnFunc(ctx, policy)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*executionpolicy.ClusterPreview)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *executionpolicy.DRAExecutionPolicy) error); ok {
+		r1 = returnFunc(ctx, policy)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockService_PreviewDRAExecutionPolicy_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PreviewDRAExecutionPolicy'
+type MockService_PreviewDRAExecutionPolicy_Call struct {
+	*mock.Call
+}
+
+// PreviewDRAExecutionPolicy is a helper method to define mock.On call
+//   - ctx context.Context
+//   - policy *executionpolicy.DRAExecutionPolicy
+func (_e *MockService_Expecter) PreviewDRAExecutionPolicy(ctx interface{}, policy interface{}) *MockService_PreviewDRAExecutionPolicy_Call {
+	return &MockService_PreviewDRAExecutionPolicy_Call{Call: _e.mock.On("PreviewDRAExecutionPolicy", ctx, policy)}
+}
+
+func (_c *MockService_PreviewDRAExecutionPolicy_Call) Run(run func(ctx context.Context, policy *executionpolicy.DRAExecutionPolicy)) *MockService_PreviewDRAExecutionPolicy_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *executionpolicy.DRAExecutionPolicy
+		if args[1] != nil {
+			arg1 = args[1].(*executionpolicy.DRAExecutionPolicy)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockService_PreviewDRAExecutionPolicy_Call) Return(clusterPreview *executionpolicy.ClusterPreview, err error) *MockService_PreviewDRAExecutionPolicy_Call {
+	_c.Call.Return(clusterPreview, err)
+	return _c
+}
+
+func (_c *MockService_PreviewDRAExecutionPolicy_Call) RunAndReturn(run func(ctx context.Context, policy *executionpolicy.DRAExecutionPolicy) (*executionpolicy.ClusterPreview, error)) *MockService_PreviewDRAExecutionPolicy_Call {
 	_c.Call.Return(run)
 	return _c
 }

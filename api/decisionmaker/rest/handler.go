@@ -173,6 +173,8 @@ func (h *Handler) SetupRoutes(engine *echo.Echo) error {
 		// DRA ResourceClaim bindings for this node (pushed by the Manager)
 		apiV1.PUT("/claim-bindings", h.echoHandler(h.ReplaceClaimBindings), echo.WrapMiddleware(authMiddleware))
 		apiV1.GET("/claim-bindings", h.echoHandler(h.GetClaimBindings), echo.WrapMiddleware(authMiddleware))
+		// DRAExecutionPolicy plan preview (no side effects)
+		apiV1.POST("/execution-plans/preview", h.echoHandler(h.PreviewExecutionPlans), echo.WrapMiddleware(authMiddleware))
 		apiV1.POST("/metrics", h.echoHandler(h.UpdateMetrics), echo.WrapMiddleware(authMiddleware))
 		apiV1.POST("/runtime-config", h.echoHandler(h.ApplyRuntimeConfig), echo.WrapMiddleware(authMiddleware))
 		apiV1.GET("/runtime-config", h.echoHandler(h.GetRuntimeConfig), echo.WrapMiddleware(authMiddleware))

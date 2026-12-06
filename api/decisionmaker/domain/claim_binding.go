@@ -44,3 +44,11 @@ type ClaimBindingState struct {
 	// it is false (Claim2Core invariant I9).
 	Usable bool `json:"usable"`
 }
+
+// NodeEligibility values of ClaimBinding.NodeEligibility (whether the Pod's
+// node satisfies the allocation's node selector).
+const (
+	NodeEligible           = "Eligible"
+	NodeIneligible         = "Ineligible"
+	NodeEligibilityUnknown = "Unknown"
+)
