@@ -11,8 +11,10 @@ package k8sadapter
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/Gthulhu/api/manager/domain"
@@ -72,7 +74,17 @@ func (a *Adapter) QueryNodesByDRA(ctx context.Context, opt *domain.QueryNodesByD
 		matchers = append(matchers, m)
 	}
 
-	scopes := matchingNodeScopes(currentPoolSlices(slices), matchers)
+	current, incomplete := currentPoolSlices(slices)
+	for _, pool := range incomplete {
+		// Failing (instead of returning fewer nodes) lets callers keep
+		// existing intents and retry once the driver finishes publishing.
+		if anyMatcherCouldSelectDriver(matchers, pool.driver) {
+			return nil, fmt.Errorf("%w: driver %q pool %q is being republished (newest generation is incomplete); retry later",
+				ErrIncompleteResourcePool, pool.driver, pool.pool)
+		}
+	}
+
+	scopes := matchingNodeScopes(current, matchers)
 	if len(scopes) == 0 {
 		return nil, nil
 	}
@@ -81,17 +93,47 @@ func (a *Adapter) QueryNodesByDRA(ctx context.Context, opt *domain.QueryNodesByD
 	if err != nil {
 		return nil, fmt.Errorf("list nodes: %w", err)
 	}
+	// Most inventory is scoped to one node by name: index those so the
+	// per-node work only scans selector scopes.
+	byName := make(map[string]bool)
+	var selectorScopes []nodeScope
+	for _, scope := range scopes {
+		if scope.nodeName != "" {
+			byName[scope.nodeName] = true
+		} else {
+			selectorScopes = append(selectorScopes, scope)
+		}
+	}
 	results := make([]*domain.Node, 0)
 	for i := range nodeList.Items {
 		node := &nodeList.Items[i]
-		for _, scope := range scopes {
-			if scope.matches(node) {
-				results = append(results, nodeToDomain(node))
-				break
-			}
+		matched := byName[node.Name]
+		for j := 0; !matched && j < len(selectorScopes); j++ {
+			matched = selectorScopes[j].matches(node)
+		}
+		if matched {
+			results = append(results, nodeToDomain(node))
 		}
 	}
 	return results, nil
+}
+
+// ErrIncompleteResourcePool is returned while a relevant DRA pool is only
+// partly published.
+var ErrIncompleteResourcePool = errors.New("incomplete DRA resource pool")
+
+func anyMatcherCouldSelectDriver(matchers []draMatcher, driver string) bool {
+	for _, m := range matchers {
+		if m.drivers == nil {
+			return true
+		}
+		for _, d := range m.drivers {
+			if d == driver {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // listResourceSlices lists ResourceSlices from the newest served
@@ -112,18 +154,55 @@ func (a *Adapter) listResourceSlices(ctx context.Context) ([]unstructured.Unstru
 		strings.Join(draAPIVersions, ", "), lastErr)
 }
 
-// currentPoolSlices drops slices that belong to an outdated generation of
-// their (driver, pool). Drivers bump spec.pool.generation when they
-// republish a pool; older slices may linger until garbage collected and must
-// not advertise devices that are gone.
-func currentPoolSlices(slices []unstructured.Unstructured) []*unstructured.Unstructured {
-	latest := make(map[poolKey]int64)
+// currentPoolSlices keeps only the slices of the newest generation of each
+// (driver, pool). Drivers bump spec.pool.generation when they republish a
+// pool; older slices may linger until garbage collected and must not
+// advertise devices that are gone.
+//
+// It also reports the pools whose newest generation is not yet complete
+// (fewer slices than spec.pool.resourceSliceCount). Per the DRA pool
+// consistency contract such a pool must not be used: the newest slices are
+// only part of the pool, and the older ones are already outdated.
+func currentPoolSlices(slices []unstructured.Unstructured) ([]*unstructured.Unstructured, []poolKey) {
+	type poolState struct {
+		generation int64
+		published  int64
+		expected   int64
+	}
+	pools := make(map[poolKey]*poolState)
 	for i := range slices {
-		key, gen := slicePool(&slices[i])
-		if cur, ok := latest[key]; !ok || gen > cur {
-			latest[key] = gen
+		s := &slices[i]
+		if s.GetDeletionTimestamp() != nil {
+			continue
+		}
+		key, gen := slicePool(s)
+		count, _, _ := unstructured.NestedInt64(s.Object, "spec", "pool", "resourceSliceCount")
+		st, ok := pools[key]
+		if !ok || gen > st.generation {
+			st = &poolState{generation: gen}
+			pools[key] = st
+		}
+		if gen == st.generation {
+			st.published++
+			if count > st.expected {
+				st.expected = count
+			}
 		}
 	}
+	var incomplete []poolKey
+	for key, st := range pools {
+		// resourceSliceCount is required (>= 1) in resource.k8s.io/v1; a
+		// missing value cannot be checked and is treated as complete.
+		if st.expected > 0 && st.published < st.expected {
+			incomplete = append(incomplete, key)
+		}
+	}
+	sort.Slice(incomplete, func(i, j int) bool {
+		if incomplete[i].driver != incomplete[j].driver {
+			return incomplete[i].driver < incomplete[j].driver
+		}
+		return incomplete[i].pool < incomplete[j].pool
+	})
 	result := make([]*unstructured.Unstructured, 0, len(slices))
 	for i := range slices {
 		s := &slices[i]
@@ -131,11 +210,11 @@ func currentPoolSlices(slices []unstructured.Unstructured) []*unstructured.Unstr
 			continue
 		}
 		key, gen := slicePool(s)
-		if gen == latest[key] {
+		if st := pools[key]; st != nil && gen == st.generation {
 			result = append(result, s)
 		}
 	}
-	return result
+	return result, incomplete
 }
 
 func slicePool(s *unstructured.Unstructured) (poolKey, int64) {
@@ -244,9 +323,28 @@ func driverFromDeviceClass(class *unstructured.Unstructured) (string, error) {
 // rejected, because treating it as a positive requirement could select the
 // wrong driver.
 func celConjunctDrivers(expr string) ([]string, error) {
+	return conjunctDrivers(stripCELComments(expr))
+}
+
+func conjunctDrivers(expr string) ([]string, error) {
+	expr = stripOuterParens(strings.TrimSpace(expr))
+	conjuncts := splitTopLevelAnd(expr)
+	if len(conjuncts) > 1 {
+		// (a && b) && c: each part may itself be a parenthesised
+		// conjunction, so recurse after removing its enclosing parens.
+		var drivers []string
+		for _, c := range conjuncts {
+			d, err := conjunctDrivers(c)
+			if err != nil {
+				return nil, err
+			}
+			drivers = append(drivers, d...)
+		}
+		return drivers, nil
+	}
 	var drivers []string
-	for _, conjunct := range splitTopLevelAnd(expr) {
-		c := stripOuterParens(strings.TrimSpace(conjunct))
+	for _, c := range conjuncts {
+		c = strings.TrimSpace(c)
 		if m := driverEqualityRe.FindStringSubmatch(c); m != nil {
 			for _, name := range m[1:] {
 				if name != "" {
@@ -261,6 +359,43 @@ func celConjunctDrivers(expr string) ([]string, error) {
 		}
 	}
 	return drivers, nil
+}
+
+// stripCELComments removes CEL line comments (`// ...` up to the end of
+// the line) that are outside string literals, so commented-out text can
+// never be read as a condition.
+func stripCELComments(expr string) string {
+	var b strings.Builder
+	var quote byte
+	for i := 0; i < len(expr); i++ {
+		ch := expr[i]
+		if quote != 0 {
+			b.WriteByte(ch)
+			switch ch {
+			case '\\':
+				if i+1 < len(expr) {
+					i++
+					b.WriteByte(expr[i])
+				}
+			case quote:
+				quote = 0
+			}
+			continue
+		}
+		if ch == '"' || ch == '\'' {
+			quote = ch
+		} else if ch == '/' && i+1 < len(expr) && expr[i+1] == '/' {
+			for i < len(expr) && expr[i] != '\n' {
+				i++
+			}
+			if i < len(expr) {
+				b.WriteByte('\n')
+			}
+			continue
+		}
+		b.WriteByte(ch)
+	}
+	return b.String()
 }
 
 // splitTopLevelAnd splits a CEL expression on `&&` operators that are outside
