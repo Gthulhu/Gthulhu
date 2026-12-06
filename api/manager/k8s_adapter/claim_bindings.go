@@ -8,6 +8,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
@@ -23,17 +25,17 @@ var (
 var _ domain.ClaimBindingReader = (*Adapter)(nil)
 
 type claimObserver struct {
-	pods, claims, slices cache.SharedIndexInformer
-	changed              chan struct{}
-	mu                   sync.RWMutex
-	bindings             []domain.ClaimDeviceBinding
-	synced               bool
+	pods, nodes, claims, slices cache.SharedIndexInformer
+	changed                     chan struct{}
+	mu                          sync.RWMutex
+	bindings                    []domain.ClaimDeviceBinding
+	synced                      bool
 }
 
-func newClaimObserver(pods cache.SharedIndexInformer, client dynamic.Interface) (*claimObserver, dynamicinformer.DynamicSharedInformerFactory) {
+func newClaimObserver(pods, nodes cache.SharedIndexInformer, client dynamic.Interface) (*claimObserver, dynamicinformer.DynamicSharedInformerFactory) {
 	factory := dynamicinformer.NewDynamicSharedInformerFactory(client, 0)
 	o := &claimObserver{
-		pods: pods, claims: factory.ForResource(resourceClaimV1GVR).Informer(),
+		pods: pods, nodes: nodes, claims: factory.ForResource(resourceClaimV1GVR).Informer(),
 		slices: factory.ForResource(resourceSliceV1GVR).Informer(), changed: make(chan struct{}, 1),
 	}
 	notify := func(interface{}) {
@@ -47,6 +49,18 @@ func newClaimObserver(pods cache.SharedIndexInformer, client dynamic.Interface) 
 			AddFunc: notify, UpdateFunc: func(_, obj interface{}) { notify(obj) }, DeleteFunc: notify,
 		})
 	}
+	// Node eligibility only depends on a node's name and labels; ignore the
+	// frequent status-only node updates.
+	o.nodes.AddEventHandler(cache.ResourceEventHandlerFuncs{
+		AddFunc: notify, DeleteFunc: notify,
+		UpdateFunc: func(oldObj, newObj interface{}) {
+			oldNode, ok1 := oldObj.(*corev1.Node)
+			newNode, ok2 := newObj.(*corev1.Node)
+			if !ok1 || !ok2 || !labels.Equals(oldNode.Labels, newNode.Labels) {
+				notify(newObj)
+			}
+		},
+	})
 	return o, factory
 }
 
@@ -58,7 +72,7 @@ func (o *claimObserver) run(stop <-chan struct{}) {
 		o.bindings, o.synced = nil, false
 		o.mu.Unlock()
 	}()
-	if !cache.WaitForCacheSync(stop, o.pods.HasSynced, o.claims.HasSynced) {
+	if !cache.WaitForCacheSync(stop, o.pods.HasSynced, o.nodes.HasSynced, o.claims.HasSynced) {
 		return
 	}
 	for {
@@ -111,10 +125,13 @@ func (o *claimObserver) reconcile() {
 					}
 				}
 			}
-			if name == "" || seen[name] {
+			// Deduplicate by the Pod-local reference name: two references
+			// may resolve to the same claim, and each needs its own
+			// binding so policies can address it by either name.
+			if name == "" || seen[ref.Name] {
 				continue
 			}
-			seen[name] = true
+			seen[ref.Name] = true
 			obj, exists, _ := o.claims.GetStore().GetByKey(pod.Namespace + "/" + name)
 			if !exists {
 				continue
@@ -126,6 +143,7 @@ func (o *claimObserver) reconcile() {
 			if ref.ResourceClaimName == nil && !metav1.IsControlledBy(claim, pod) {
 				continue
 			}
+			eligibility := o.nodeEligibility(claim, pod.Spec.NodeName)
 			results, _, _ := unstructured.NestedSlice(claim.Object, "status", "allocation", "devices", "results")
 			for _, raw := range results {
 				result, ok := raw.(map[string]interface{})
@@ -135,7 +153,7 @@ func (o *claimObserver) reconcile() {
 				b := domain.ClaimDeviceBinding{
 					ClaimUID: claim.GetUID(), ClaimGeneration: claim.GetGeneration(),
 					ClaimNamespace: claim.GetNamespace(), ClaimName: claim.GetName(),
-					PodUID: pod.UID, NodeName: pod.Spec.NodeName,
+					PodUID: pod.UID, PodClaimName: ref.Name, NodeName: pod.Spec.NodeName, NodeEligibility: eligibility,
 					Request: getUnstructuredStr(result, "request"),
 					Driver:  getUnstructuredStr(result, "driver"), Pool: getUnstructuredStr(result, "pool"),
 					Device: getUnstructuredStr(result, "device"),
@@ -154,8 +172,8 @@ func (o *claimObserver) reconcile() {
 	}
 	sort.Slice(bindings, func(i, j int) bool {
 		a, b := bindings[i], bindings[j]
-		ak := []string{string(a.PodUID), string(a.ClaimUID), a.Request, a.Driver, a.Pool, a.Device}
-		bk := []string{string(b.PodUID), string(b.ClaimUID), b.Request, b.Driver, b.Pool, b.Device}
+		ak := []string{string(a.PodUID), a.PodClaimName, string(a.ClaimUID), a.Request, a.Driver, a.Pool, a.Device}
+		bk := []string{string(b.PodUID), b.PodClaimName, string(b.ClaimUID), b.Request, b.Driver, b.Pool, b.Device}
 		for k := range ak {
 			if ak[k] != bk[k] {
 				return ak[k] < bk[k]
@@ -166,6 +184,35 @@ func (o *claimObserver) reconcile() {
 	o.mu.Lock()
 	o.bindings, o.synced = bindings, true
 	o.mu.Unlock()
+}
+
+// nodeEligibility checks the Pod's node against the claim's
+// status.allocation.nodeSelector. An allocation without a node selector is
+// usable on any node.
+func (o *claimObserver) nodeEligibility(claim *unstructured.Unstructured, nodeName string) domain.NodeEligibility {
+	raw, found, err := unstructured.NestedMap(claim.Object, "status", "allocation", "nodeSelector")
+	if err != nil {
+		return domain.NodeEligibilityUnknown
+	}
+	if !found {
+		return domain.NodeEligible
+	}
+	var selector corev1.NodeSelector
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(raw, &selector); err != nil {
+		return domain.NodeEligibilityUnknown
+	}
+	obj, exists, err := o.nodes.GetStore().GetByKey(nodeName)
+	if err != nil || !exists {
+		return domain.NodeEligibilityUnknown
+	}
+	node, ok := obj.(*corev1.Node)
+	if !ok {
+		return domain.NodeEligibilityUnknown
+	}
+	if nodeSelectorMatches(&selector, node) {
+		return domain.NodeEligible
+	}
+	return domain.NodeIneligible
 }
 
 type deviceKey struct{ driver, pool, device string }

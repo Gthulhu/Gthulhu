@@ -70,10 +70,11 @@ func topologySlice() *unstructured.Unstructured {
 
 func bindingAdapter(t *testing.T, pods []*corev1.Pod, objects ...runtime.Object) (*Adapter, *fake.Clientset, *dynamicfake.FakeDynamicClient) {
 	t.Helper()
-	podObjects := make([]runtime.Object, len(pods))
+	podObjects := make([]runtime.Object, 0, len(pods)+1)
 	for i := range pods {
-		podObjects[i] = pods[i]
+		podObjects = append(podObjects, pods[i])
 	}
+	podObjects = append(podObjects, &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node-a", Labels: map[string]string{"zone": "a"}}})
 	client := fake.NewSimpleClientset(podObjects...)
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
 		map[schema.GroupVersionResource]string{
@@ -114,7 +115,8 @@ func TestClaimBindingsObserveAllocationAndTopology(t *testing.T) {
 	})
 	assert.Equal(t, domain.ClaimDeviceBinding{
 		ClaimUID: "claim-uid", ClaimGeneration: 1, ClaimNamespace: "ns", ClaimName: "claim",
-		PodUID: "pod", NodeName: "node-a", Request: "gpu", Driver: "gpu.example.com",
+		PodUID: "pod", PodClaimName: "gpu", NodeName: "node-a", NodeEligibility: domain.NodeEligible,
+		Request: "gpu", Driver: "gpu.example.com",
 		Pool: "pool-a", Device: "dev0", NUMANodes: []int{1}, PCIeRoot: "root-a", PCIBusID: "0000:01:00.0",
 		ResourceSliceUID: "slice-uid", ResourceSliceGeneration: 2, PoolGeneration: 3,
 	}, got[0])
@@ -311,4 +313,48 @@ func TestTemplateClaimBindingRequiresPodOwnership(t *testing.T) {
 	got, synced := a.QueryClaimDeviceBindings("")
 	require.True(t, synced)
 	assert.Empty(t, got)
+}
+
+func TestClaimBindingsKeepEveryPodLocalAlias(t *testing.T) {
+	pod := bindingPod("pod", "claim")
+	shared := "claim"
+	pod.Spec.ResourceClaims = append(pod.Spec.ResourceClaims, corev1.PodResourceClaim{Name: "accel", ResourceClaimName: &shared})
+	a, _, _ := bindingAdapter(t, []*corev1.Pod{pod}, allocatedClaim("claim"))
+
+	got := awaitBindings(t, a, func(b []domain.ClaimDeviceBinding) bool { return len(b) == 2 })
+	assert.Equal(t, "accel", got[0].PodClaimName)
+	assert.Equal(t, "gpu", got[1].PodClaimName)
+	assert.Equal(t, got[0].ClaimUID, got[1].ClaimUID)
+	assert.Equal(t, got[0].Device, got[1].Device)
+}
+
+func TestClaimBindingsAllocationNodeEligibility(t *testing.T) {
+	withSelector := func(name string, term map[string]interface{}) *unstructured.Unstructured {
+		c := allocatedClaim(name)
+		selector := map[string]interface{}{"nodeSelectorTerms": []interface{}{term}}
+		require.NoError(t, unstructured.SetNestedMap(c.Object, selector, "status", "allocation", "nodeSelector"))
+		return c
+	}
+	requirement := func(field, key, value string) map[string]interface{} {
+		return map[string]interface{}{field: []interface{}{
+			map[string]interface{}{"key": key, "operator": "In", "values": []interface{}{value}},
+		}}
+	}
+	elsewhere := bindingPod("elsewhere", "other-node-claim")
+	labelled := bindingPod("labelled", "zone-claim")
+	unknown := bindingPod("unknown", "zone-claim")
+	unknown.Spec.NodeName = "node-x"
+
+	a, _, _ := bindingAdapter(t, []*corev1.Pod{elsewhere, labelled, unknown},
+		withSelector("other-node-claim", requirement("matchFields", "metadata.name", "node-b")),
+		withSelector("zone-claim", requirement("matchExpressions", "zone", "a")))
+
+	got := awaitBindings(t, a, func(b []domain.ClaimDeviceBinding) bool { return len(b) == 3 })
+	byPod := map[types.UID]domain.NodeEligibility{}
+	for _, b := range got {
+		byPod[b.PodUID] = b.NodeEligibility
+	}
+	assert.Equal(t, domain.NodeIneligible, byPod["elsewhere"], "allocation restricted to node-b")
+	assert.Equal(t, domain.NodeEligible, byPod["labelled"], "node-a has zone=a")
+	assert.Equal(t, domain.NodeEligibilityUnknown, byPod["unknown"], "node-x is not observed")
 }

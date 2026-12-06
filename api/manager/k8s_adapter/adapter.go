@@ -98,7 +98,8 @@ func (a *Adapter) startPodWatcher() {
 		informerFactory := informers.NewSharedInformerFactory(a.client, 0)
 		podInformer := informerFactory.Core().V1().Pods().Informer()
 		if a.dynamicClient != nil {
-			observer, factory := newClaimObserver(podInformer, a.dynamicClient)
+			nodeInformer := informerFactory.Core().V1().Nodes().Informer()
+			observer, factory := newClaimObserver(podInformer, nodeInformer, a.dynamicClient)
 			a.claimObserver = observer
 			factory.Start(a.stopCh)
 			go observer.run(a.stopCh)

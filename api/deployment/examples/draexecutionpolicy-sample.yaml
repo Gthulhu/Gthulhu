@@ -1,0 +1,36 @@
+# Example DRAExecutionPolicy from issue #145: an LLM decode workload whose
+# GPU and RDMA claims define the execution envelope.
+apiVersion: scheduling.gthulhu.io/v1alpha1
+kind: DRAExecutionPolicy
+metadata:
+  name: llm-decode
+  namespace: llm
+spec:
+  workloadSelector:
+    matchLabels:
+      llm-d.ai/role: decode
+  resourceClaims:
+    - gpu
+    - rdma
+  topology:
+    respectAllocatedCPUSet: true
+    preferSameNUMA: true
+    preferSamePCIeRoot: true
+  taskRoles:
+    - name: decode
+      selector:
+        registeredRole: decode
+      executionClass: latency-critical
+    - name: communication
+      selector:
+        registeredRole: nccl-progress
+      executionClass: communication-progress
+    - name: maintenance
+      selector:
+        registeredRole: checkpoint
+      executionClass: background
+  safety:
+    requirePreview: true
+    maxBoostDuration: 30s
+    failClosedOnStaleClaim: true
+    fallback: default-scheduler
