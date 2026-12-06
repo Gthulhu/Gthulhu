@@ -8,6 +8,8 @@
 [![Portability](https://github.com/Gthulhu/Gthulhu/actions/workflows/portability.yaml/badge.svg)](https://github.com/Gthulhu/Gthulhu/actions/workflows/portability.yaml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/Gthulhu/Gthulhu)](https://goreportcard.com/report/github.com/Gthulhu/Gthulhu)
 
+[![Gthulhu/Gthulhu on GitRanks: starred by top developers](https://gitranks.com/badge/repo/Gthulhu/Gthulhu/starred-by-card.svg)](https://gitranks.com/repo/Gthulhu/Gthulhu)
+
 <img src="./assets/logo.svg" alt="logo" width="300"/>
 
 > **DRA chooses what and where; Gthulhu controls how it actually runs.**
