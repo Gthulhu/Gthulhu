@@ -95,6 +95,9 @@ func (p *kernelPriorityTasks) auditMap(listKeys func() (map[uint32]struct{}, err
 
 	desired := make(map[uint32]kernelStrategy, len(p.last))
 	for pid, strategy := range p.last {
+		if _, rolledBack := p.rolledBack[pid]; rolledBack {
+			continue
+		}
 		if strategy.Priority > 0 {
 			desired[uint32(pid)] = strategy
 		}

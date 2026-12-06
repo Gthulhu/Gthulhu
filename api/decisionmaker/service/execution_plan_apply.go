@@ -292,7 +292,9 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 				continue
 			}
 			if plan.State != executionpolicy.PlanReady {
-				if released := releasedClaims(cached, plan); released != "" {
+				if !bindings.Usable {
+					s.setKeyReason(key, domain.RemovalBindingsUnusable, strings.Join(plan.Reasons, "; "), now)
+				} else if released := releasedClaims(cached, plan); released != "" {
 					s.setKeyReason(key, domain.RemovalClaimReleased, released, now)
 				} else {
 					s.setKeyReason(key, domain.RemovalPlanFallback, strings.Join(plan.Reasons, "; "), now)

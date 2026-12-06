@@ -136,7 +136,16 @@ func Run(args []string) error {
 	}
 
 	bpfModule := core.LoadSched("main.bpf.o")
-	defer bpfModule.Close()
+	// afterDetach, when set, reports completion once sched_ext has been
+	// detached, with how long detaching took (invariant I8).
+	var afterDetach func(time.Duration)
+	defer func() {
+		start := time.Now()
+		bpfModule.Close()
+		if afterDetach != nil {
+			afterDetach(time.Since(start))
+		}
+	}()
 
 	bpfModule.SetPlugin(p)
 	if !cfg.Scheduler.KernelMode {
@@ -283,6 +292,9 @@ func Run(args []string) error {
 			go pollKernelStrategies(ctx, strategyClient, cfg.Api.Url, time.Duration(cfg.Api.Interval)*time.Second, &latest)
 		}
 		priorities := kernelPriorityTasks{writer: bpfModule, lookup: readPriorityTask, startTime: readTaskStartTime, logger: slog.Default()}
+		// An unverifiable rollback ends the scheduler: detaching sched_ext
+		// returns every task to the default scheduler.
+		priorities.forceFallback = cancel
 		var audit *mapAuditor
 		if strategyClient != nil {
 			// Only the snapshot path tracks the full desired state; with the
@@ -322,16 +334,25 @@ func Run(args []string) error {
 			}
 			if bpfModule.Stopped() {
 				uei, err := bpfModule.GetUeiData()
+				detail := ""
 				if err == nil {
 					slog.Info("uei", "kind", uei.Kind, "exitCode", uei.ExitCode, "reason", uei.GetReason(), "message", uei.GetMessage())
+					detail = uei.GetReason()
 				} else {
 					slog.Warn("GetUeiData failed", "error", err)
 				}
+				priorities.reportShutdown("sched_ext_exit", detail, true, 0)
 				return nil
 			}
 			select {
 			case <-ctx.Done():
 				slog.Info("context done, exiting kernel mode scheduler loop")
+				// sched_ext is still attached here; the completion record is
+				// emitted after the module is closed.
+				priorities.reportShutdown("scheduler_shutdown_requested", "detaching", false, 0)
+				afterDetach = func(d time.Duration) {
+					priorities.reportShutdown("scheduler_shutdown", "sched_ext detached", true, d)
+				}
 				return nil
 			default:
 			}
