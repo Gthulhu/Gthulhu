@@ -192,6 +192,7 @@ func (svc *Service) resolveSchedulingIntents(ctx context.Context, intents []*dom
 					Priority:      intent.Priority,
 					ExecutionTime: uint64(intent.ExecutionTime),
 					PID:           process.PID,
+					StartTime:     process.StartTime,
 					CommandRegex:  intent.CommandRegex,
 					Selectors:     labels,
 				}
@@ -328,14 +329,12 @@ func (svc *Service) getProcessInfo(rootDir string, pid int) (domain.PodProcess, 
 		process.Command = strings.TrimSpace(string(data))
 	}
 
-	// Read PPID from /proc/<pid>/stat
+	// Read PPID and start time from /proc/<pid>/stat
 	statPath := fmt.Sprintf("/%s/%d/stat", rootDir, pid)
 	if data, err := os.ReadFile(statPath); err == nil {
-		fields := strings.Fields(string(data))
-		if len(fields) >= 4 {
-			if ppid, err := strconv.Atoi(fields[3]); err == nil {
-				process.PPID = ppid
-			}
+		if stat, err := parseTaskStat(data); err == nil {
+			process.PPID = stat.ppid
+			process.StartTime = stat.startTime
 		}
 	}
 

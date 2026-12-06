@@ -282,11 +282,15 @@ func Run(args []string) error {
 		if strategyClient != nil {
 			go pollKernelStrategies(ctx, strategyClient, cfg.Api.Url, time.Duration(cfg.Api.Interval)*time.Second, &latest)
 		}
-		priorities := kernelPriorityTasks{writer: bpfModule, lookup: readPriorityTask, logger: slog.Default()}
+		priorities := kernelPriorityTasks{writer: bpfModule, lookup: readPriorityTask, startTime: readTaskStartTime, logger: slog.Default()}
 		for {
 			if strategyClient != nil {
 				if snapshot := latest.Swap(nil); snapshot != nil {
 					priorities.reconcile(*snapshot)
+				} else {
+					// Between snapshots, drop entries whose TID was
+					// reused or whose task exited (invariant I3).
+					priorities.verifyIdentities()
 				}
 			} else {
 				changed, removed := p.GetChangedStrategies()

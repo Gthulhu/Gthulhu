@@ -75,7 +75,7 @@ func (svc *Service) resolveNodeSchedulingIntents(ctx context.Context) ([]*domain
 		}
 		task.Node = policyNode(policy, node)
 		results = append(results, &domain.SchedulingIntents{
-			Priority: policy.Priority, ExecutionTime: uint64(policy.ExecutionTime), PID: task.TID,
+			Priority: policy.Priority, ExecutionTime: uint64(policy.ExecutionTime), PID: task.TID, StartTime: task.StartTime,
 			CommandRegex:    policy.CommandRegex,
 			NodePolicyMatch: &domain.NodePolicyMatch{Policy: policy, Task: task, IntendedKey: task.TID},
 		})
