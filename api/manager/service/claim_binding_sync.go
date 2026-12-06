@@ -31,18 +31,21 @@ func (svc *Service) syncClaimBindingsToDMs(ctx context.Context) error {
 	bindings, synced := reader.QueryClaimDeviceBindings("")
 	snapshots := buildClaimBindingSnapshots(bindings, synced)
 
+	online := make([]*domain.DecisionMakerPod, 0, len(dms))
 	for _, dm := range dms {
-		if dm.State != domain.NodeStateOnline {
-			continue
+		if dm.State == domain.NodeStateOnline {
+			online = append(online, dm)
 		}
+	}
+	forEachDM(ctx, online, dmSyncTimeout, func(callCtx context.Context, dm *domain.DecisionMakerPod) {
 		snapshot, found := snapshots[dm.NodeID]
 		if !found {
 			snapshot = dmdomain.ClaimBindingSnapshot{NodeName: dm.NodeID, Synced: synced, Bindings: []dmdomain.ClaimBinding{}}
 		}
-		if err := sender.SendClaimBindings(ctx, dm, snapshot); err != nil {
+		if err := sender.SendClaimBindings(callCtx, dm, snapshot); err != nil {
 			logger.Logger(ctx).Warn().Err(err).Msgf("failed to send %d claim bindings to dm %s", len(snapshot.Bindings), dm)
 		}
-	}
+	})
 	return nil
 }
 
