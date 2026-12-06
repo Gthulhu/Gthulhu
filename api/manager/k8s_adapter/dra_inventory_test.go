@@ -291,6 +291,11 @@ func TestDriverFromDeviceClass(t *testing.T) {
 		{name: "parenthesised", exprs: []string{`(device.driver == "x.io") && (device.attributes["x.io"].a == "b")`}, want: "x.io"},
 		{name: "&& inside string literal", exprs: []string{`device.driver == "x.io" && device.attributes["x.io"].tag == "a && b"`}, want: "x.io"},
 		{name: "unrelated disjunction is ignored", exprs: []string{`device.driver == "x.io" && (device.attributes["x.io"].a == "b" || device.attributes["x.io"].a == "c")`}, want: "x.io"},
+		{name: "parenthesised conjunction", exprs: []string{`(device.driver == "x.io" && device.attributes["x.io"].a == "b")`}, want: "x.io"},
+		{name: "nested parenthesised conjunctions", exprs: []string{`((device.driver == "x.io") && (device.attributes["x.io"].a == "b")) && device.attributes["x.io"].c == "d"`}, want: "x.io"},
+		{name: "commented-out driver term", exprs: []string{"true // && device.driver == \"gpu.example.com\""}, wantErr: true},
+		{name: "trailing comment", exprs: []string{"device.driver == \"x.io\" // the x driver\n&& device.attributes[\"x.io\"].a == \"b\""}, want: "x.io"},
+		{name: "slashes inside string literal", exprs: []string{`device.driver == "x.io" && device.attributes["x.io"].url == "http://a && b"`}, want: "x.io"},
 		{name: "disjunction", exprs: []string{`device.driver == "a.io" || device.driver == "b.io"`}, wantErr: true},
 		{name: "top-level || binds looser than &&", exprs: []string{`device.attributes["x.io"].a == "b" || device.attributes["x.io"].c == "d" && device.driver == "x.io"`}, wantErr: true},
 		{name: "ternary", exprs: []string{`device.attributes["x.io"].a == "b" ? true : device.driver == "x.io"`}, wantErr: true},
@@ -347,4 +352,45 @@ func TestNodeSelectorMatches(t *testing.T) {
 			assert.Equal(t, tc.want, nodeSelectorMatches(&apiv1.NodeSelector{NodeSelectorTerms: tc.terms}, node))
 		})
 	}
+}
+
+func TestQueryNodesByDRARejectsIncompletePoolGeneration(t *testing.T) {
+	poolSlice := func(name, node, driver string, gen, count int64) *unstructured.Unstructured {
+		s := draSlice(name, driver, map[string]interface{}{"nodeName": node}, draDevice("dev0", nil))
+		pool := map[string]interface{}{"name": "shared", "generation": gen, "resourceSliceCount": count}
+		require.NoError(t, unstructured.SetNestedMap(s.Object, pool, "spec", "pool"))
+		return s
+	}
+	// Generation 1 (complete, two slices) is being replaced by generation
+	// 2, of which only one of two slices has been published so far.
+	a, _ := draAdapter(t, threeNodes(),
+		poolSlice("g1-a", "node-a", testDriver, 1, 2),
+		poolSlice("g1-b", "node-b", testDriver, 1, 2),
+		poolSlice("g2-a", "node-a", testDriver, 2, 2),
+		draSlice("other", "nic.example.com", map[string]interface{}{"nodeName": "node-c"}, draDevice("dev0", nil)))
+
+	_, err := a.QueryNodesByDRA(context.Background(), &domain.QueryNodesByDRAOptions{
+		DRASelectors: []domain.DRASelector{{Driver: testDriver}},
+	})
+	require.ErrorIs(t, err, ErrIncompleteResourcePool)
+
+	_, err = a.QueryNodesByDRA(context.Background(), &domain.QueryNodesByDRAOptions{
+		DRASelectors: []domain.DRASelector{{}},
+	})
+	require.ErrorIs(t, err, ErrIncompleteResourcePool, "a selector without driver could match the pool")
+
+	// A pool of an unrelated driver does not block discovery.
+	assert.Equal(t, []string{"node-c"}, queryDRA(t, a, domain.DRASelector{Driver: "nic.example.com"}))
+}
+
+func TestQueryNodesByDRACompleteMultiSlicePool(t *testing.T) {
+	var slices []runtime.Object
+	for _, node := range []string{"node-a", "node-b"} {
+		s := draSlice("s-"+node, testDriver, map[string]interface{}{"nodeName": node}, draDevice("dev0", nil))
+		pool := map[string]interface{}{"name": "shared", "generation": int64(5), "resourceSliceCount": int64(2)}
+		require.NoError(t, unstructured.SetNestedMap(s.Object, pool, "spec", "pool"))
+		slices = append(slices, s)
+	}
+	a, _ := draAdapter(t, threeNodes(), slices...)
+	assert.ElementsMatch(t, []string{"node-a", "node-b"}, queryDRA(t, a, domain.DRASelector{Driver: testDriver}))
 }
