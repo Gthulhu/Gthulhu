@@ -17,7 +17,7 @@ func readyPlan(t *testing.T) *ExecutionPlan {
 }
 
 func task(tid int, start uint64, comm, cgroup string) dmdomain.TaskInfo {
-	return dmdomain.TaskInfo{TGID: 100, TID: tid, StartTime: start, Comm: comm, CgroupPath: cgroup, PodUID: "pod-1"}
+	return dmdomain.TaskInfo{TGID: 100, TID: tid, StartTime: start, Comm: comm, CgroupPath: cgroup, CpusetCgroupPath: cgroup, PodUID: "pod-1"}
 }
 
 func match(tid int, start uint64, role string) dmdomain.RoleMatch {
@@ -69,7 +69,7 @@ func TestAssignTasks(t *testing.T) {
 	require.Len(t, plan.AssignmentConflicts, 1)
 	assert.Equal(t, AssignmentConflict{TID: 104, StartTime: 1, Candidates: []string{"maintenance", "decode"},
 		Winner: "maintenance", Rule: ConflictRule}, plan.AssignmentConflicts[0])
-	assert.Contains(t, plan.Warnings, "2 role match(es) ignored: task not in this Pod or identity changed")
+	assert.Contains(t, plan.AssignmentWarnings, "2 role match(es) ignored: task not in this Pod or identity changed")
 }
 
 func TestAssignTasksNonOverlappingCPUs(t *testing.T) {
@@ -81,7 +81,17 @@ func TestAssignTasksNonOverlappingCPUs(t *testing.T) {
 	})
 	require.Len(t, plan.Assignments, 1)
 	assert.Equal(t, []int{2, 3}, plan.Assignments[0].PreferredCPUs, "the task can only run in its own cpuset")
-	assert.NotEmpty(t, plan.Warnings)
+	assert.NotEmpty(t, plan.AssignmentWarnings)
+
+	// Re-assigning each cycle replaces the warnings instead of growing them.
+	for range 3 {
+		AssignTasks(plan, AssignInput{
+			Tasks:    []dmdomain.TaskInfo{task(101, 1, "decode", "/ctr-b")},
+			Matches:  []dmdomain.RoleMatch{match(101, 1, "decode")},
+			TaskCPUs: map[string][]int{"/ctr-b": {2, 3}},
+		})
+	}
+	assert.Len(t, plan.AssignmentWarnings, 1)
 }
 
 func TestAssignTasksUnknownTaskCPUs(t *testing.T) {
@@ -125,4 +135,35 @@ func TestResolveCrossPlanConflicts(t *testing.T) {
 	require.Len(t, a.AssignmentConflicts, 1)
 	require.Len(t, b.AssignmentConflicts, 1)
 	assert.Equal(t, "llm/a-policy:maintenance", a.AssignmentConflicts[0].Winner)
+}
+
+func TestAssignTasksKeepsUnknownEnvelopeEmpty(t *testing.T) {
+	in := readyInput()
+	in.Workload.AllocatedCPUs = nil
+	in.Policy.Spec.Topology.RespectAllocatedCPUSet = ptr(false)
+	plan, err := Compile(in)
+	require.NoError(t, err)
+	require.Equal(t, PlanReady, plan.State)
+	AssignTasks(plan, AssignInput{
+		Tasks:    []dmdomain.TaskInfo{task(101, 1, "decode", "/ctr-a")},
+		Matches:  []dmdomain.RoleMatch{match(101, 1, "decode")},
+		TaskCPUs: map[string][]int{"/ctr-a": {2, 3}}, // one readable container
+	})
+	require.Len(t, plan.Assignments, 1)
+	assert.Empty(t, plan.Assignments[0].PreferredCPUs, "an unknown envelope names no CPUs")
+}
+
+func TestCrossPlanConflictsAreNodeScoped(t *testing.T) {
+	a := readyPlan(t)
+	a.NodeName = "node-a"
+	AssignTasks(a, AssignInput{Tasks: []dmdomain.TaskInfo{task(101, 1, "x", "/c")}, Matches: []dmdomain.RoleMatch{match(101, 1, "decode")}})
+	b := readyPlan(t)
+	b.NodeName = "node-b"
+	b.PolicyName = "other"
+	AssignTasks(b, AssignInput{Tasks: []dmdomain.TaskInfo{task(101, 1, "x", "/c")}, Matches: []dmdomain.RoleMatch{match(101, 1, "checkpoint")}})
+
+	ResolveCrossPlanConflicts([]*ExecutionPlan{a, b})
+	assert.Len(t, a.Assignments, 1, "same TID on another node is a different task")
+	assert.Len(t, b.Assignments, 1)
+	assert.Empty(t, a.AssignmentConflicts)
 }

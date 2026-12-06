@@ -88,6 +88,12 @@ spec:
             - /app/main
             - decisionmaker
           env:
+            # The Manager addresses node-scoped state (claim bindings,
+            # execution policies) by Kubernetes node name.
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
             - name: DM_SERVER_HOST
               value: {{ .Values.scheduler.sidecar.env.serverHost | quote }}
             - name: DM_LOGGING_LEVEL

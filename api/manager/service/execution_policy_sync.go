@@ -72,17 +72,20 @@ func (svc *Service) syncExecutionPoliciesToDMs(ctx context.Context) error {
 		}
 	}
 
+	online := make([]*domain.DecisionMakerPod, 0, len(dms))
 	for _, dm := range dms {
-		if dm.State != domain.NodeStateOnline {
-			continue
+		if dm.State == domain.NodeStateOnline {
+			online = append(online, dm)
 		}
+	}
+	forEachDM(ctx, online, dmSyncTimeout, func(callCtx context.Context, dm *domain.DecisionMakerPod) {
 		set := sets[dm.NodeID]
 		if set == nil {
 			set = &executionpolicy.NodePolicySet{NodeName: dm.NodeID, Policies: []executionpolicy.PolicyWorkloads{}}
 		}
-		if err := sender.SendExecutionPolicies(ctx, dm, *set); err != nil {
+		if err := sender.SendExecutionPolicies(callCtx, dm, *set); err != nil {
 			logger.Logger(ctx).Warn().Err(err).Msgf("failed to send %d execution policies to dm %s", len(set.Policies), dm)
 		}
-	}
+	})
 	return nil
 }

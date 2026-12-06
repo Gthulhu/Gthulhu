@@ -126,8 +126,8 @@ func TestExecutionPlanRefusesPreferenceOutsideCurrentCPUSet(t *testing.T) {
 	plan := &executionpolicy.ExecutionPlan{
 		State: executionpolicy.PlanReady, PodUID: types.UID(previewPod),
 		Assignments: []executionpolicy.TaskAssignment{
-			{TID: 10, Priority: 10, TimeSliceNs: 1, CgroupPath: "/ctr", PreferredCPUs: []int{4}},
-			{TID: 11, Priority: 10, TimeSliceNs: 1, CgroupPath: "/ctr", PreferredCPUs: []int{2}},
+			{TID: 10, Priority: 10, TimeSliceNs: 1, CgroupPath: "/ctr", CpusetCgroupPath: "/ctr", PreferredCPUs: []int{4}},
+			{TID: 11, Priority: 10, TimeSliceNs: 1, CgroupPath: "/ctr", CpusetCgroupPath: "/ctr", PreferredCPUs: []int{2}},
 		},
 	}
 	var store executionPlanStore
@@ -202,4 +202,68 @@ func TestStrategyRemovalReasons(t *testing.T) {
 		assert.NotEmpty(t, svc.RecentStrategyRemovals(time.Now()))
 		assert.Empty(t, svc.RecentStrategyRemovals(time.Now().Add(strategyRemovalTTL+time.Second)))
 	})
+}
+
+func TestOlderGenerationAfterEvictionIsRejected(t *testing.T) {
+	svc, req := applySetup(t, false) // generation 2
+	require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()), 2)
+
+	// No matching Pods for a while: the plan is evicted.
+	require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{NodeName: "node-a"}))
+	svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+
+	older := req.Policy
+	older.Generation = 1
+	require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{
+		NodeName: "node-a", Policies: []executionpolicy.PolicyWorkloads{{Policy: older, Workloads: req.Workloads}},
+	}))
+	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()),
+		"generation 1 must never be applied after generation 2")
+}
+
+func TestOlderGenerationDoesNotKeepInvalidNewerPlan(t *testing.T) {
+	svc, req := applySetup(t, false)
+	require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()), 2)
+
+	older := req.Policy
+	older.Generation = 1
+	require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{
+		NodeName: "node-a", Policies: []executionpolicy.PolicyWorkloads{{Policy: older, Workloads: req.Workloads}},
+	}))
+	// The newer plan's allocation changes meanwhile.
+	state := svc.ClaimBindings()
+	state.Snapshot.Bindings[0].Device = "gpu7"
+	require.NoError(t, svc.ReplaceClaimBindings(context.Background(), state.Snapshot))
+	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()),
+		"a stale newer plan is not emitted while an older generation is being offered")
+}
+
+func TestBoostBudgetSurvivesFallbackRecovery(t *testing.T) {
+	svc, _ := applySetup(t, false)
+	start := time.Now()
+	require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), start), 2)
+
+	// Bindings go stale after the boost expired, then recover with the
+	// same allocation: the recompiled plan must not grant a new boost.
+	later := start.Add(executionpolicy.DefaultMaxBoostDuration + 10*time.Second)
+	svc.claimBindings.now = func() time.Time { return time.Now().Add(2 * DefaultClaimBindingMaxAge) }
+	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), later))
+	svc.claimBindings.now = nil
+	require.NoError(t, svc.ReplaceClaimBindings(context.Background(), svc.ClaimBindings().Snapshot))
+	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), later.Add(time.Second)),
+		"same policy generation and allocation: the original boost budget is spent")
+	plan := svc.ExecutionPlans()[0]
+	require.Equal(t, executionpolicy.PlanReady, plan.State)
+	assert.Equal(t, start.Add(executionpolicy.DefaultMaxBoostDuration).Unix(), plan.Roles[0].BoostExpiresAt.Unix())
+}
+
+func TestNewAllocationStartsNewBoostBudget(t *testing.T) {
+	svc, _ := applySetup(t, false)
+	start := time.Now()
+	svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), start)
+	later := start.Add(executionpolicy.DefaultMaxBoostDuration + time.Second)
+	state := svc.ClaimBindings()
+	state.Snapshot.Bindings[0].Device = "gpu1"
+	require.NoError(t, svc.ReplaceClaimBindings(context.Background(), state.Snapshot))
+	assert.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), later), 2, "a new allocation is a new plan")
 }

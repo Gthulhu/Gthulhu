@@ -19,14 +19,18 @@ type NodePolicy struct {
 // The Linux scheduler acts on threads (TID); TGID ties a thread back to its
 // group, and Comm is the thread's own /proc/<tgid>/task/<tid>/comm.
 type TaskInfo struct {
-	Node         string `json:"node"`
-	TGID         int    `json:"tgid"`
-	TID          int    `json:"tid"`
-	Comm         string `json:"comm"`
-	StartTime    uint64 `json:"startTime"`
-	CgroupPath   string `json:"cgroupPath"`
-	PodUID       string `json:"podUID,omitempty"`
-	KernelThread bool   `json:"kernelThread,omitempty"`
+	Node       string `json:"node"`
+	TGID       int    `json:"tgid"`
+	TID        int    `json:"tid"`
+	Comm       string `json:"comm"`
+	StartTime  uint64 `json:"startTime"`
+	CgroupPath string `json:"cgroupPath"`
+	// CpusetCgroupPath is the task's path in the hierarchy that carries the
+	// cpuset controller (the unified path on cgroup v2, the cpuset
+	// hierarchy's path on v1). Empty when unknown.
+	CpusetCgroupPath string `json:"cpusetCgroupPath,omitempty"`
+	PodUID           string `json:"podUID,omitempty"`
+	KernelThread     bool   `json:"kernelThread,omitempty"`
 }
 
 type NodePolicyMatch struct {

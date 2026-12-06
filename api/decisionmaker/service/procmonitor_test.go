@@ -145,3 +145,20 @@ func TestParseTaskStat(t *testing.T) {
 	_, err = parseTaskStat([]byte("no parenthesis"))
 	require.Error(t, err)
 }
+
+func TestReadTaskTracksCpusetHierarchyOnCgroupV1(t *testing.T) {
+	root := t.TempDir()
+	writeTask(t, root, 1000, 1001, "worker")
+	pod := "/kubepods/burstable/pod31e4e721-a5a0-421a-ae1d-b7971ae30d6e"
+	// v1: the memory hierarchy is listed first and its path differs from
+	// the cpuset hierarchy's.
+	require.NoError(t, os.WriteFile(filepath.Join(root, "1000", "task", "1001", "cgroup"),
+		[]byte("4:memory:"+pod+"/ctr-mem\n12:cpuset,cpu:"+pod+"/ctr-cpuset\n"), 0o644))
+
+	tasks, err := NewProcTaskSource(root).Snapshot(context.Background())
+	require.NoError(t, err)
+	require.Len(t, tasks, 1)
+	assert.Equal(t, pod+"/ctr-mem", tasks[0].CgroupPath)
+	assert.Equal(t, pod+"/ctr-cpuset", tasks[0].CpusetCgroupPath)
+	assert.Equal(t, "31e4e721-a5a0-421a-ae1d-b7971ae30d6e", tasks[0].PodUID)
+}

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"sync"
 	"testing"
 
 	"github.com/Gthulhu/api/manager/domain"
@@ -22,10 +23,13 @@ func (p *policyK8S) ListDRAExecutionPolicies(context.Context) ([]executionpolicy
 
 type policyDM struct {
 	*domain.MockDecisionMakerAdapter
+	mu   sync.Mutex
 	sent map[string]executionpolicy.NodePolicySet
 }
 
 func (p *policyDM) SendExecutionPolicies(_ context.Context, dm *domain.DecisionMakerPod, set executionpolicy.NodePolicySet) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.sent[dm.NodeID] = set
 	return nil
 }
