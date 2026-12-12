@@ -82,6 +82,65 @@ func TestValidateAcceptsIssueExample(t *testing.T) {
 	require.NoError(t, ValidateClassTable(DefaultClasses()))
 }
 
+func TestControllerBoundsArePartOfPreview(t *testing.T) {
+	in := readyInput()
+	in.Classes = DefaultClasses()
+	original, err := Compile(in)
+	require.NoError(t, err)
+	require.Nil(t, original.Roles[0].Bounds)
+
+	// Bounds equal to the static values stay nil so existing fingerprints do not change.
+	fixed := in.Classes[ClassLatencyCritical]
+	fixed.MinPriority = ptr(fixed.Priority)
+	fixed.MaxPriority = ptr(fixed.Priority)
+	fixed.MinTimeSlice = ptr(fixed.TimeSlice)
+	fixed.MaxTimeSlice = ptr(fixed.TimeSlice)
+	in.Classes[ClassLatencyCritical] = fixed
+	fixedPlan, err := Compile(in)
+	require.NoError(t, err)
+	require.Nil(t, fixedPlan.Roles[0].Bounds)
+	require.Equal(t, original.Fingerprint(), fixedPlan.Fingerprint())
+
+	class := in.Classes[ClassLatencyCritical]
+	class.MinPriority = ptr(0)
+	class.MaxTimeSlice = ptr(4 * time.Millisecond)
+	in.Classes[ClassLatencyCritical] = class
+	bounded, err := Compile(in)
+	require.NoError(t, err)
+	require.Equal(t, &ControllerBounds{MinPriority: 0, MaxPriority: 10, MinTimeSlice: 2 * time.Millisecond, MaxTimeSlice: 4 * time.Millisecond}, bounded.Roles[0].Bounds)
+	require.NotEqual(t, original.Fingerprint(), bounded.Fingerprint())
+
+	require.True(t, bounded.Roles[0].Bounds.Contains(0, 2*time.Millisecond))
+	require.False(t, bounded.Roles[0].Bounds.Contains(11, 2*time.Millisecond))
+
+	raw, err := json.Marshal(bounded)
+	require.NoError(t, err)
+	var decoded ExecutionPlan
+	require.NoError(t, json.Unmarshal(raw, &decoded))
+	require.Equal(t, bounded.Fingerprint(), decoded.Fingerprint())
+	require.Equal(t, bounded.Roles[0].Bounds, decoded.Roles[0].Bounds)
+
+	*class.MinPriority = 11
+	require.Zero(t, bounded.Roles[0].Bounds.MinPriority)
+	require.Error(t, ValidateClassTable(in.Classes))
+
+	require.NoError(t, ValidateClassTable(ClassTable{
+		ClassBackground: {Priority: 0, TimeSlice: 5 * time.Millisecond, MinTimeSlice: ptr(2 * time.Millisecond), MaxTimeSlice: ptr(10 * time.Millisecond)},
+	}))
+	for _, bad := range []ClassParams{
+		{Priority: 1, TimeSlice: time.Millisecond, MinPriority: ptr(-1)},
+		{Priority: 1, TimeSlice: time.Millisecond, MinPriority: ptr(2)},
+		{Priority: 1, TimeSlice: time.Millisecond, MaxPriority: ptr(0)},
+		{Priority: 1, TimeSlice: time.Millisecond, MaxPriority: ptr(MaxClassPriority + 1)},
+		{Priority: 1, TimeSlice: time.Millisecond, MaxTimeSlice: ptr(MaxClassTimeSlice + 1)},
+		{Priority: 1, TimeSlice: time.Millisecond, MinTimeSlice: ptr(time.Duration(0))},
+		{Priority: 1, TimeSlice: 2 * time.Millisecond, MinTimeSlice: ptr(3 * time.Millisecond)},
+		{Priority: 0, TimeSlice: time.Millisecond, MaxPriority: ptr(1)},
+	} {
+		require.Error(t, ValidateClassTable(ClassTable{ClassLatencyCritical: bad}))
+	}
+}
+
 func TestValidateRejects(t *testing.T) {
 	cases := map[string]struct {
 		mutate func(p *DRAExecutionPolicy)

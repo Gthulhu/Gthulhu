@@ -241,6 +241,7 @@ func Compile(in CompileInput) (*ExecutionPlan, error) {
 			ExecutionClass: role.ExecutionClass,
 			Priority:       params.Priority,
 			TimeSliceNs:    params.TimeSlice.Nanoseconds(),
+			Bounds:         params.bounds(),
 			PreferredCPUs:  envelope,
 		}
 		if params.DeviceLocal && len(plan.Domain.DeviceLocalCPUs) > 0 {
