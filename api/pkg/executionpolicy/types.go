@@ -150,8 +150,54 @@ func (s DRAExecutionPolicySpec) fallback() string {
 type ClassParams struct {
 	Priority  int
 	TimeSlice time.Duration
+	// Omitted endpoints inherit the static value, including on old class tables.
+	MinPriority, MaxPriority   *int
+	MinTimeSlice, MaxTimeSlice *time.Duration
 	// DeviceLocal prefers CPUs local to the allocated devices.
 	DeviceLocal bool
+}
+
+// ControllerBounds is the per-class runtime modulation range approved at
+// preview time, with omitted endpoints resolved to the static class defaults.
+// MinTimeSlice and MaxTimeSlice serialize as integer nanoseconds.
+type ControllerBounds struct {
+	MinPriority  int           `json:"minPriority"`
+	MaxPriority  int           `json:"maxPriority"`
+	MinTimeSlice time.Duration `json:"minTimeSliceNs"`
+	MaxTimeSlice time.Duration `json:"maxTimeSliceNs"`
+}
+
+func (p ClassParams) bounds() *ControllerBounds {
+	b := ControllerBounds{p.Priority, p.Priority, p.TimeSlice, p.TimeSlice}
+	if p.MinPriority != nil {
+		b.MinPriority = *p.MinPriority
+	}
+	if p.MaxPriority != nil {
+		b.MaxPriority = *p.MaxPriority
+	}
+	if p.MinTimeSlice != nil {
+		b.MinTimeSlice = *p.MinTimeSlice
+	}
+	if p.MaxTimeSlice != nil {
+		b.MaxTimeSlice = *p.MaxTimeSlice
+	}
+	if b == (ControllerBounds{p.Priority, p.Priority, p.TimeSlice, p.TimeSlice}) {
+		return nil
+	}
+	return &b
+}
+
+// Contains reports whether (priority, slice) lies inside b and the global
+// class ceilings.
+func (b ControllerBounds) Contains(priority int, slice time.Duration) bool {
+	return 0 <= b.MinPriority && b.MinPriority <= priority && priority <= b.MaxPriority && b.MaxPriority <= MaxClassPriority &&
+		0 < b.MinTimeSlice && b.MinTimeSlice <= slice && slice <= b.MaxTimeSlice && b.MaxTimeSlice <= MaxClassTimeSlice
+}
+
+// ValidFor reports whether b is a valid modulation range for a class with
+// static baseline (priority, slice). Non-boosting classes may not boost.
+func (b ControllerBounds) ValidFor(priority int, slice time.Duration) bool {
+	return b.Contains(priority, slice) && (priority > 0 || b.MaxPriority == 0)
 }
 
 // Boosting reports whether the class raises priority and is therefore
@@ -254,11 +300,12 @@ type ExecutionDomain struct {
 }
 
 type RolePlan struct {
-	Name           string         `json:"name"`
-	RegisteredRole string         `json:"registeredRole"`
-	ExecutionClass ExecutionClass `json:"executionClass"`
-	Priority       int            `json:"priority"`
-	TimeSliceNs    int64          `json:"timeSliceNs"`
+	Name           string            `json:"name"`
+	RegisteredRole string            `json:"registeredRole"`
+	ExecutionClass ExecutionClass    `json:"executionClass"`
+	Priority       int               `json:"priority"`
+	TimeSliceNs    int64             `json:"timeSliceNs"`
+	Bounds         *ControllerBounds `json:"controllerBounds,omitempty"`
 	// PreferredCPUs is always a subset of Domain.CPUs.
 	PreferredCPUs []int `json:"preferredCPUs,omitempty"`
 	// BoostExpiresAt is set for boosting classes; the boost must be removed

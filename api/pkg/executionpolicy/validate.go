@@ -25,6 +25,9 @@ func ValidateClassTable(classes ClassTable) error {
 		if p.TimeSlice <= 0 || p.TimeSlice > MaxClassTimeSlice {
 			errs = append(errs, fmt.Errorf("class %q: time slice %s outside (0, %s]", name, p.TimeSlice, MaxClassTimeSlice))
 		}
+		if bounds := p.bounds(); bounds != nil && !bounds.ValidFor(p.Priority, p.TimeSlice) {
+			errs = append(errs, fmt.Errorf("class %q: invalid controller bounds %+v for priority %d and time slice %s", name, *bounds, p.Priority, p.TimeSlice))
+		}
 	}
 	return errors.Join(errs...)
 }
