@@ -223,7 +223,8 @@ func validSignal(s *Signals, compiledAt, tickAt time.Time, maxAge time.Duration)
 	if s == nil || s.ObservedAt.IsZero() || s.Window <= 0 || s.Window > maxAge {
 		return false
 	}
-	if s.WaitPerRun < 0 || s.BackgroundWaitPerRun < 0 || math.IsNaN(s.FeederWaitRatio) || s.FeederWaitRatio < 0 || s.FeederWaitRatio > 1 {
+	if s.RoleRuns < 0 || s.BackgroundRuns < 0 || s.WaitPerRun < 0 || s.BackgroundWaitPerRun < 0 ||
+		math.IsNaN(s.FeederWaitRatio) || s.FeederWaitRatio < 0 || s.FeederWaitRatio > 1 {
 		return false
 	}
 	return !s.ObservedAt.Before(compiledAt) && !s.ObservedAt.After(tickAt) && tickAt.Sub(s.ObservedAt) <= maxAge

@@ -195,9 +195,10 @@ func (b ControllerBounds) Contains(priority int, slice time.Duration) bool {
 }
 
 // ValidFor reports whether b is a valid modulation range for a class with
-// static baseline (priority, slice). Non-boosting classes may not boost.
+// static baseline (priority, slice). Non-boosting classes cannot be modulated
+// because they have no boost TTL and the priority map has no slice-only state.
 func (b ControllerBounds) ValidFor(priority int, slice time.Duration) bool {
-	return b.Contains(priority, slice) && (priority > 0 || b.MaxPriority == 0)
+	return priority > 0 && b.Contains(priority, slice)
 }
 
 // Boosting reports whether the class raises priority and is therefore

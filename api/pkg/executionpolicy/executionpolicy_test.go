@@ -124,8 +124,10 @@ func TestControllerBoundsArePartOfPreview(t *testing.T) {
 	require.Zero(t, bounded.Roles[0].Bounds.MinPriority)
 	require.Error(t, ValidateClassTable(in.Classes))
 
+	// Non-boosting classes without modulation bounds remain valid, while any
+	// modulation range (priority or time slice) on a Priority 0 class is rejected.
 	require.NoError(t, ValidateClassTable(ClassTable{
-		ClassBackground: {Priority: 0, TimeSlice: 5 * time.Millisecond, MinTimeSlice: ptr(2 * time.Millisecond), MaxTimeSlice: ptr(10 * time.Millisecond)},
+		ClassBackground: {Priority: 0, TimeSlice: 5 * time.Millisecond},
 	}))
 	for _, bad := range []ClassParams{
 		{Priority: 1, TimeSlice: time.Millisecond, MinPriority: ptr(-1)},
@@ -136,6 +138,7 @@ func TestControllerBoundsArePartOfPreview(t *testing.T) {
 		{Priority: 1, TimeSlice: time.Millisecond, MinTimeSlice: ptr(time.Duration(0))},
 		{Priority: 1, TimeSlice: 2 * time.Millisecond, MinTimeSlice: ptr(3 * time.Millisecond)},
 		{Priority: 0, TimeSlice: time.Millisecond, MaxPriority: ptr(1)},
+		{Priority: 0, TimeSlice: 5 * time.Millisecond, MinTimeSlice: ptr(2 * time.Millisecond), MaxTimeSlice: ptr(10 * time.Millisecond)},
 	} {
 		require.Error(t, ValidateClassTable(ClassTable{ClassLatencyCritical: bad}))
 	}

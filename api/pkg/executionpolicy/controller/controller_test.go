@@ -58,36 +58,52 @@ func testPlan() (*policy.ExecutionPlan, Rules) {
 func TestMeasureSignals(t *testing.T) {
 	now := time.Unix(2000, 0).UTC()
 	cfg := MeasureConfig{BackgroundBudget: 4 * time.Millisecond, FeederWaitRatioBudget: 0.4}
+	roleActive := SchedDelta{WaitTimeNs: int64(6 * time.Millisecond), CPUTimeNs: int64(4 * time.Millisecond), RunCount: 3}
+	bgHealthy := SchedDelta{WaitTimeNs: int64(4 * time.Millisecond), CPUTimeNs: int64(20 * time.Millisecond), RunCount: 2}
 
-	// Normal pressure + feeder starved + safe to preempt.
 	s, ok := Measure(Observation{
 		ObservedAt: now,
 		Window:     time.Second,
-		Role:       SchedDelta{WaitTimeNs: int64(6 * time.Millisecond), CPUTimeNs: int64(4 * time.Millisecond), RunCount: 3},
-		Background: SchedDelta{WaitTimeNs: int64(4 * time.Millisecond), CPUTimeNs: int64(20 * time.Millisecond), RunCount: 2},
+		Role:       roleActive,
+		Background: bgHealthy,
 	}, cfg)
 	require.True(t, ok)
+	assert.Equal(t, int64(3), s.RoleRuns)
 	assert.Equal(t, 2*time.Millisecond, s.WaitPerRun)
 	assert.InDelta(t, 0.6, s.FeederWaitRatio, 1e-9)
+	assert.Equal(t, int64(2), s.BackgroundRuns)
 	assert.Equal(t, 2*time.Millisecond, s.BackgroundWaitPerRun)
 	assert.True(t, s.DeviceFeederStarved)
 	assert.True(t, s.SafeToPreempt)
 
-	// Fully starved feeder (zero dispatches, non-zero wait) still triggers DeviceFeederStarved.
-	starved, ok := Measure(Observation{
+	// Zero background dispatches fail closed (SafeToPreempt == false) and record BackgroundRuns == 0.
+	noBg, ok := Measure(Observation{
 		ObservedAt: now,
 		Window:     time.Second,
-		Role:       SchedDelta{WaitTimeNs: int64(5 * time.Millisecond), CPUTimeNs: 0, RunCount: 0},
+		Role:       roleActive,
 	}, cfg)
 	require.True(t, ok)
-	assert.Equal(t, time.Duration(0), starved.WaitPerRun)
-	assert.InDelta(t, 1.0, starved.FeederWaitRatio, 1e-9)
-	assert.True(t, starved.DeviceFeederStarved)
+	assert.Equal(t, int64(0), noBg.BackgroundRuns)
+	assert.False(t, noBg.SafeToPreempt)
 
-	// Background over budget or congested scheduler blocks preemption.
+	// Measured 0ns wait across non-zero dispatches is distinct from no dispatches and safe to preempt.
+	zeroWait, ok := Measure(Observation{
+		ObservedAt: now,
+		Window:     time.Second,
+		Role:       SchedDelta{CPUTimeNs: int64(5 * time.Millisecond), RunCount: 4},
+		Background: SchedDelta{CPUTimeNs: int64(5 * time.Millisecond), RunCount: 5},
+	}, cfg)
+	require.True(t, ok)
+	assert.Equal(t, int64(4), zeroWait.RoleRuns)
+	assert.Equal(t, int64(5), zeroWait.BackgroundRuns)
+	assert.Equal(t, time.Duration(0), zeroWait.WaitPerRun)
+	assert.Equal(t, time.Duration(0), zeroWait.BackgroundWaitPerRun)
+	assert.True(t, zeroWait.SafeToPreempt)
+
 	bgStarved, ok := Measure(Observation{
 		ObservedAt: now,
 		Window:     time.Second,
+		Role:       roleActive,
 		Background: SchedDelta{WaitTimeNs: int64(10 * time.Millisecond), RunCount: 2},
 	}, cfg)
 	require.True(t, ok)
@@ -96,24 +112,28 @@ func TestMeasureSignals(t *testing.T) {
 	congested, ok := Measure(Observation{
 		ObservedAt:         now,
 		Window:             time.Second,
+		Role:               roleActive,
+		Background:         bgHealthy,
 		SchedulerCongested: true,
 	}, cfg)
 	require.True(t, ok)
 	assert.False(t, congested.SafeToPreempt)
 
-	// Invalid observations and configs fail closed (ok == false).
+	// Zero role dispatches and malformed observations/configs fail closed (ok == false).
 	for _, tc := range []struct {
 		obs Observation
 		cfg MeasureConfig
 	}{
-		{Observation{Window: time.Second}, cfg},
-		{Observation{ObservedAt: now, Window: 0}, cfg},
-		{Observation{ObservedAt: now, Window: time.Second, Role: SchedDelta{WaitTimeNs: -1}}, cfg},
-		{Observation{ObservedAt: now, Window: time.Second, Background: SchedDelta{RunCount: -1}}, cfg},
-		{Observation{ObservedAt: now, Window: time.Second}, MeasureConfig{BackgroundBudget: 0, FeederWaitRatioBudget: 0.4}},
-		{Observation{ObservedAt: now, Window: time.Second}, MeasureConfig{BackgroundBudget: time.Millisecond, FeederWaitRatioBudget: 0}},
-		{Observation{ObservedAt: now, Window: time.Second}, MeasureConfig{BackgroundBudget: time.Millisecond, FeederWaitRatioBudget: 1.5}},
-		{Observation{ObservedAt: now, Window: time.Second}, MeasureConfig{BackgroundBudget: time.Millisecond, FeederWaitRatioBudget: math.NaN()}},
+		{Observation{ObservedAt: now, Window: time.Second, Background: bgHealthy}, cfg},
+		{Observation{ObservedAt: now, Window: time.Second, Role: SchedDelta{WaitTimeNs: int64(5 * time.Millisecond), RunCount: 0}, Background: bgHealthy}, cfg},
+		{Observation{Window: time.Second, Role: roleActive, Background: bgHealthy}, cfg},
+		{Observation{ObservedAt: now, Window: 0, Role: roleActive, Background: bgHealthy}, cfg},
+		{Observation{ObservedAt: now, Window: time.Second, Role: SchedDelta{WaitTimeNs: -1, RunCount: 1}, Background: bgHealthy}, cfg},
+		{Observation{ObservedAt: now, Window: time.Second, Role: roleActive, Background: SchedDelta{RunCount: -1}}, cfg},
+		{Observation{ObservedAt: now, Window: time.Second, Role: roleActive, Background: bgHealthy}, MeasureConfig{BackgroundBudget: 0, FeederWaitRatioBudget: 0.4}},
+		{Observation{ObservedAt: now, Window: time.Second, Role: roleActive, Background: bgHealthy}, MeasureConfig{BackgroundBudget: time.Millisecond, FeederWaitRatioBudget: 0}},
+		{Observation{ObservedAt: now, Window: time.Second, Role: roleActive, Background: bgHealthy}, MeasureConfig{BackgroundBudget: time.Millisecond, FeederWaitRatioBudget: 1.5}},
+		{Observation{ObservedAt: now, Window: time.Second, Role: roleActive, Background: bgHealthy}, MeasureConfig{BackgroundBudget: time.Millisecond, FeederWaitRatioBudget: math.NaN()}},
 	} {
 		_, ok := Measure(tc.obs, tc.cfg)
 		require.False(t, ok)
@@ -365,6 +385,8 @@ func TestInvalidInputsAndInvariantChecker(t *testing.T) {
 		func(s *Signals) { s.ObservedAt = now.Add(time.Second) },
 		func(s *Signals) { s.Window = 0 },
 		func(s *Signals) { s.Window = rules.MaxAge + time.Second },
+		func(s *Signals) { s.RoleRuns = -1 },
+		func(s *Signals) { s.BackgroundRuns = -1 },
 		func(s *Signals) { s.WaitPerRun = -1 },
 		func(s *Signals) { s.BackgroundWaitPerRun = -1 },
 		func(s *Signals) { s.FeederWaitRatio = math.NaN() },

@@ -59,20 +59,26 @@ type MeasureConfig struct {
 
 // Signals is the normalized controller input over (ObservedAt-Window, ObservedAt].
 // WaitPerRun and BackgroundWaitPerRun are mean runqueue wait per dispatch, not
-// wakeup percentiles. A nil *Signals in a Tick means telemetry is missing.
+// wakeup percentiles. RoleRuns and BackgroundRuns distinguish a measured zero
+// wait from an unobserved window. A nil *Signals in a Tick means telemetry is
+// missing.
 type Signals struct {
 	ObservedAt           time.Time     `json:"observedAt"`
 	Window               time.Duration `json:"windowNs"`
+	RoleRuns             int64         `json:"roleRuns,omitempty"`
 	WaitPerRun           time.Duration `json:"waitPerRunNs"`
 	FeederWaitRatio      float64       `json:"feederWaitRatio,omitempty"`
+	BackgroundRuns       int64         `json:"backgroundRuns,omitempty"`
 	BackgroundWaitPerRun time.Duration `json:"backgroundWaitPerRunNs"`
 	DeviceFeederStarved  bool          `json:"deviceFeederStarved"`
 	SafeToPreempt        bool          `json:"safeToPreempt"`
 }
 
 // Measure derives normalized controller signals from raw per-role scheduling
-// deltas. It returns false when the observation or config is malformed so the
-// caller fails closed with a nil sample.
+// deltas. It fails closed (I9): when the observation or config is malformed, or
+// the controlled role had zero dispatches (Role.RunCount == 0), it returns
+// false so callers supply a nil sample; when no background dispatches were
+// observed (Background.RunCount == 0), SafeToPreempt is false.
 func Measure(obs Observation, cfg MeasureConfig) (Signals, bool) {
 	if obs.ObservedAt.IsZero() || obs.Window <= 0 || !obs.Role.valid() || !obs.Background.valid() {
 		return Signals{}, false
@@ -80,16 +86,21 @@ func Measure(obs Observation, cfg MeasureConfig) (Signals, bool) {
 	if cfg.BackgroundBudget <= 0 || math.IsNaN(cfg.FeederWaitRatioBudget) || cfg.FeederWaitRatioBudget <= 0 || cfg.FeederWaitRatioBudget > 1 {
 		return Signals{}, false
 	}
-	waitPerRun, _ := obs.Role.WaitPerRun()
+	waitPerRun, roleOK := obs.Role.WaitPerRun()
+	if !roleOK {
+		return Signals{}, false
+	}
 	feederRatio, ratioOK := obs.Role.WaitRatio()
-	bgWaitPerRun, _ := obs.Background.WaitPerRun()
+	bgWaitPerRun, bgOK := obs.Background.WaitPerRun()
 	return Signals{
 		ObservedAt:           obs.ObservedAt,
 		Window:               obs.Window,
+		RoleRuns:             obs.Role.RunCount,
 		WaitPerRun:           waitPerRun,
 		FeederWaitRatio:      feederRatio,
+		BackgroundRuns:       obs.Background.RunCount,
 		BackgroundWaitPerRun: bgWaitPerRun,
 		DeviceFeederStarved:  ratioOK && feederRatio > cfg.FeederWaitRatioBudget,
-		SafeToPreempt:        !obs.SchedulerCongested && bgWaitPerRun <= cfg.BackgroundBudget,
+		SafeToPreempt:        bgOK && !obs.SchedulerCongested && bgWaitPerRun <= cfg.BackgroundBudget,
 	}, true
 }
