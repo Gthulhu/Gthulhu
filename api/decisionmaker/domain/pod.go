@@ -63,6 +63,10 @@ type ExecutionPlanMatch struct {
 	// Claims lists "<claimUID>@<generation>:<driver>/<pool>/<device>".
 	Claims         []string   `json:"claims"`
 	BoostExpiresAt *time.Time `json:"boostExpiresAt,omitempty"`
+	// ControllerRule and ControllerClamped record the Phase 6 runtime
+	// controller decision that produced the effective priority/slice.
+	ControllerRule    string `json:"controllerRule,omitempty"`
+	ControllerClamped bool   `json:"controllerClamped,omitempty"`
 }
 
 type LabelSelector struct {
@@ -94,8 +98,9 @@ const (
 	RemovalPlanFallback  = "plan_fallback"
 	// RemovalBindingsUnusable: the claim bindings are not synced or stale,
 	// so every plan on the node fails closed.
-	RemovalBindingsUnusable = "bindings_unusable"
-	RemovalAwaitingPreview  = "awaiting_preview"
-	RemovalBoostExpired     = "boost_expired"
-	RemovalTaskUnassigned   = "task_unassigned"
+	RemovalBindingsUnusable  = "bindings_unusable"
+	RemovalAwaitingPreview   = "awaiting_preview"
+	RemovalBoostExpired      = "boost_expired"
+	RemovalTaskUnassigned    = "task_unassigned"
+	RemovalControllerDeboost = "controller_deboost"
 )

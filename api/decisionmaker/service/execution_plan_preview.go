@@ -20,7 +20,8 @@ import (
 func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpolicy.PreviewRequest) (executionpolicy.NodePreview, error) {
 	node := localNodeName()
 	result := executionpolicy.NodePreview{Node: node, Plans: []executionpolicy.ExecutionPlan{}, Skipped: []executionpolicy.SkippedWorkload{}}
-	if err := executionpolicy.Validate(&req.Policy, executionpolicy.DefaultClasses()); err != nil {
+	classes := svc.executionClasses()
+	if err := executionpolicy.Validate(&req.Policy, classes); err != nil {
 		return result, fmt.Errorf("invalid policy: %w", err)
 	}
 	if svc.taskSource == nil {
@@ -80,6 +81,7 @@ func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpoli
 			},
 			Bindings:       state.Snapshot.Bindings,
 			BindingsSynced: state.Usable,
+			Classes:        classes,
 			Now:            now,
 		})
 		if err != nil {

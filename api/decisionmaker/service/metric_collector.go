@@ -142,3 +142,9 @@ func (collector *MetricCollector) Collect(ch chan<- prometheus.Metric) {
 func (collector *MetricCollector) UpdateMetrics(newMetricSet *domain.MetricSet) {
 	collector.metricSet.Store(newMetricSet)
 }
+
+// Snapshot returns the latest MetricSet pushed by the scheduler, or nil if
+// none has been reported yet.
+func (collector *MetricCollector) Snapshot() *domain.MetricSet {
+	return collector.metricSet.Load()
+}

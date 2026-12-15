@@ -62,7 +62,7 @@ which policy generation, claim generation and task identity produced it.
 | 3 | Preview / provenance: dry-run task matching and conflicts; intended-key provenance and BPF readback on apply / remove | #134, #171, #176 | Done (#161); whole-map reconciliation (#171) and release cleanup (#176) open | `decisionmaker/service/node_policy_preview.go`, `manager/service/node_policy_preview.go`, `internal/scheduler/priority_tasks.go` |
 | 4 | Static `DRAExecutionPolicy`: portable intent compiled into a bounded execution plan | #145, #173–#175 | Done: API and compiler (#169), Decision Maker preview (#173), role assignment (#174), apply through the strategy path (#175) | `api/pkg/executionpolicy`, `api/deployment/crds/draexecutionpolicy-crd.yaml` |
 | 5 | One workload adapter with explicit task-role mapping | #146, #179 | Adapter interface + fixture adapter done (#147); first real adapter open (#179) | `decisionmaker/service/workload_adapter.go`, `decisionmaker/domain/workload_adapter.go` |
-| 6 | Bounded closed-loop runtime controller | #180 | Not started; blocked on #175 | — |
+| 6 | Bounded closed-loop runtime controller | #180 | Done: per-class bounds, pure controller and replay harness (#197), Decision Maker override wiring and node-local signal collection (#180) | `api/pkg/executionpolicy/controller`, `decisionmaker/service/execution_plan_controller.go` |
 
 Open invariant work: TID reuse I3 (#172), restart I7 (#177), rollback I8
 (#178). Research tracks: device-local execution domains (#181), shared-device

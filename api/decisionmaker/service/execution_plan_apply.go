@@ -12,6 +12,7 @@ import (
 
 	"github.com/Gthulhu/api/decisionmaker/domain"
 	"github.com/Gthulhu/api/pkg/executionpolicy"
+	"github.com/Gthulhu/api/pkg/executionpolicy/controller"
 	"github.com/Gthulhu/api/pkg/logger"
 	"github.com/prometheus/client_golang/prometheus"
 	"k8s.io/apimachinery/pkg/types"
@@ -42,7 +43,11 @@ type executionPlanStore struct {
 	// plans stopped producing strategies, and recent removals.
 	emitted    map[int]emittedStrategy
 	keyReasons map[string]releaseReason
+	tidReasons map[int]releaseReason
 	removals   []domain.StrategyRemoval
+
+	// Phase 6 bounded closed-loop runtime controller state.
+	ctrl executionPlanController
 }
 
 type emittedStrategy struct {
@@ -95,6 +100,15 @@ func (s *executionPlanStore) setKeyReason(key, reason, detail string, at time.Ti
 	}
 }
 
+func (s *executionPlanStore) setTIDReason(tid int, reason, detail string, at time.Time) {
+	if s.tidReasons == nil {
+		s.tidReasons = make(map[int]releaseReason)
+	}
+	if _, ok := s.tidReasons[tid]; !ok {
+		s.tidReasons[tid] = releaseReason{reason: reason, detail: detail, at: at}
+	}
+}
+
 func planKey(namespace, name string, pod types.UID) string {
 	return namespace + "/" + name + "/" + string(pod)
 }
@@ -128,8 +142,9 @@ func (svc *Service) SetExecutionPolicies(_ context.Context, set executionpolicy.
 	if set.NodeName != "" && node != "" && set.NodeName != node {
 		return fmt.Errorf("execution policies are for node %q, this decision maker runs on %q", set.NodeName, node)
 	}
+	classes := svc.executionClasses()
 	for i := range set.Policies {
-		if err := executionpolicy.Validate(&set.Policies[i].Policy, executionpolicy.DefaultClasses()); err != nil {
+		if err := executionpolicy.Validate(&set.Policies[i].Policy, classes); err != nil {
 			return fmt.Errorf("policy %s/%s: %w", set.Policies[i].Policy.Namespace, set.Policies[i].Policy.Name, err)
 		}
 	}
@@ -283,7 +298,8 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 					PodUID: w.PodUID, Namespace: w.Namespace, NodeName: node, Labels: w.Labels,
 					AllocatedCPUs: cpus, CPUToNUMA: topology,
 				},
-				Bindings: bindings.Snapshot.Bindings, BindingsSynced: bindings.Usable, Now: now,
+				Bindings: bindings.Snapshot.Bindings, BindingsSynced: bindings.Usable,
+				Classes: s.ctrl.activeClasses(), Now: now,
 			})
 			if err != nil {
 				logger.Logger(ctx).Warn().Err(err).Msgf("execution policy %s/%s: cannot compile for pod %s", pw.Policy.Namespace, pw.Policy.Name, w.PodUID)
@@ -333,11 +349,13 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 	}
 	executionpolicy.ResolveCrossPlanConflicts(active)
 
+	overrides := s.evaluateController(active, now, svc.schedStatReader(), svc.metricSnapshot())
+
 	var intents []*domain.SchedulingIntents
 	keyOf := make(map[int]string)
 	for _, plan := range active {
 		key := planKey(plan.PolicyNamespace, plan.PolicyName, plan.PodUID)
-		planned := s.planIntents(ctx, plan, taskCPUs, now)
+		planned := s.planIntents(ctx, plan, overrides[key], taskCPUs, now)
 		if plan.State == executionpolicy.PlanReady && plan.RequirePreview && !s.wasPreviewed(plan.Fingerprint()) {
 			s.setKeyReason(key, domain.RemovalAwaitingPreview, "the recompiled plan has not been previewed", now)
 		}
@@ -367,8 +385,12 @@ func (s *executionPlanStore) recordRemovals(intents []*domain.SchedulingIntents,
 			continue
 		}
 		removal := domain.StrategyRemoval{PID: pid, StartTime: old.startTime, ReleasedAt: now, RecordedAt: now, Match: old.match}
-		switch r, ok := s.keyReasons[old.key]; {
-		case ok:
+		switch {
+		case s.keyReasons[old.key].reason != "":
+			r := s.keyReasons[old.key]
+			removal.Reason, removal.Detail, removal.ReleasedAt = r.reason, r.detail, r.at
+		case s.tidReasons[pid].reason != "":
+			r := s.tidReasons[pid]
 			removal.Reason, removal.Detail, removal.ReleasedAt = r.reason, r.detail, r.at
 		case old.match != nil && old.match.BoostExpiresAt != nil && !now.Before(*old.match.BoostExpiresAt):
 			removal.Reason = domain.RemovalBoostExpired
@@ -382,6 +404,7 @@ func (s *executionPlanStore) recordRemovals(intents []*domain.SchedulingIntents,
 	}
 	s.emitted = next
 	s.keyReasons = nil
+	s.tidReasons = nil
 	s.pruneRemovals(now)
 }
 
@@ -494,8 +517,9 @@ func needsRecompile(plan *executionpolicy.ExecutionPlan, generation int64, cpus 
 	return err != nil && !errors.Is(err, executionpolicy.ErrBoostExpired)
 }
 
-// planIntents gates and converts one plan's assignments into strategies.
-func (s *executionPlanStore) planIntents(ctx context.Context, plan *executionpolicy.ExecutionPlan, taskCPUs map[string][]int, now time.Time) []*domain.SchedulingIntents {
+// planIntents gates and converts one plan's assignments into strategies,
+// applying any bounded Phase 6 controller overrides without mutating plan.
+func (s *executionPlanStore) planIntents(ctx context.Context, plan *executionpolicy.ExecutionPlan, overrides map[string]controller.Decision, taskCPUs map[string][]int, now time.Time) []*domain.SchedulingIntents {
 	if plan.State != executionpolicy.PlanReady {
 		return nil
 	}
@@ -509,7 +533,23 @@ func (s *executionPlanStore) planIntents(ctx context.Context, plan *executionpol
 	}
 	var intents []*domain.SchedulingIntents
 	for _, a := range plan.Assignments {
-		if a.Priority <= 0 {
+		priority, timeSliceNs := a.Priority, a.TimeSliceNs
+		var ctrlRule string
+		var ctrlClamped bool
+		if dec, ok := overrides[a.Role]; ok {
+			ctrlRule, ctrlClamped = dec.Rule, dec.Clamped
+			if dec.Rule == controller.RuleInactive {
+				continue
+			}
+			priority = dec.After.Priority
+			timeSliceNs = dec.After.TimeSlice.Nanoseconds()
+			if priority <= 0 && a.Priority > 0 {
+				s.setTIDReason(a.TID, domain.RemovalControllerDeboost,
+					fmt.Sprintf("runtime controller reduced priority to 0 (rule: %s)", dec.Rule), now)
+				continue
+			}
+		}
+		if priority <= 0 {
 			// The kernel-mode priority map has no slice-only state, so
 			// non-boosting classes keep the default scheduling.
 			continue
@@ -525,11 +565,12 @@ func (s *executionPlanStore) planIntents(ctx context.Context, plan *executionpol
 			continue
 		}
 		intents = append(intents, &domain.SchedulingIntents{
-			Priority: a.Priority, ExecutionTime: uint64(a.TimeSliceNs), PID: a.TID, StartTime: a.StartTime,
+			Priority: priority, ExecutionTime: uint64(timeSliceNs), PID: a.TID, StartTime: a.StartTime,
 			ExecutionPlanMatch: &domain.ExecutionPlanMatch{
 				PolicyNamespace: plan.PolicyNamespace, PolicyName: plan.PolicyName, PolicyGeneration: plan.PolicyGeneration,
 				PodUID: string(plan.PodUID), Role: a.Role, ExecutionClass: string(a.ExecutionClass),
 				Adapter: a.Adapter, Reason: a.Reason, Claims: claims, BoostExpiresAt: a.BoostExpiresAt,
+				ControllerRule: ctrlRule, ControllerClamped: ctrlClamped,
 			},
 		})
 	}
