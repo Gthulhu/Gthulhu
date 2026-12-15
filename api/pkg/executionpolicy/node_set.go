@@ -39,6 +39,7 @@ func (p *ExecutionPlan) Fingerprint() string {
 		// The boost budget (not its absolute deadline) is part of what is
 		// approved: previewing a 1s boost must not unlock a 5m one.
 		BoostDurationNs int64
+		Bounds          *ControllerBounds `json:",omitempty"`
 	}
 	content := struct {
 		Namespace, Name string
@@ -51,7 +52,7 @@ func (p *ExecutionPlan) Fingerprint() string {
 		Roles           []role
 	}{p.PolicyNamespace, p.PolicyName, p.PolicyGeneration, string(p.PodUID), p.NodeName, p.State, p.Claims, p.Domain, nil}
 	for _, r := range p.Roles {
-		content.Roles = append(content.Roles, role{r.Name, r.RegisteredRole, r.ExecutionClass, r.Priority, r.TimeSliceNs, r.PreferredCPUs, r.BoostDurationNs})
+		content.Roles = append(content.Roles, role{r.Name, r.RegisteredRole, r.ExecutionClass, r.Priority, r.TimeSliceNs, r.PreferredCPUs, r.BoostDurationNs, r.Bounds})
 	}
 	data, _ := json.Marshal(content)
 	sum := sha256.Sum256(data)
