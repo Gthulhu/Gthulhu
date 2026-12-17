@@ -18,6 +18,11 @@ runs:
         toolchain: stable
     - name: Install Compilers & Formatters
       run: |
+        # The runner image ships a Microsoft apt source that intermittently
+        # returns 403, which makes apt-get update exit 100 and kills this
+        # whole step even though none of the packages below come from it
+        # (seen on PR #199, 2026-12-15). Drop it before updating.
+        sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d/ 2>/dev/null | xargs -r sudo rm -f
         sudo apt-get update
         sudo apt-get install --yes bsdutils
         sudo apt-get install --yes build-essential
