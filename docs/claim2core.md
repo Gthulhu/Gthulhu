@@ -64,6 +64,12 @@ which policy generation, claim generation and task identity produced it.
 | 5 | One workload adapter with explicit task-role mapping | #146, #179 | Adapter interface + fixture adapter done (#147); first real adapter open (#179) | `decisionmaker/service/workload_adapter.go`, `decisionmaker/domain/workload_adapter.go` |
 | 6 | Bounded closed-loop runtime controller | #180 | Done: per-class bounds, pure controller and replay harness (#197), Decision Maker override wiring and node-local signal collection (#180) | `api/pkg/executionpolicy/controller`, `decisionmaker/service/execution_plan_controller.go` |
 
+Note on Phase 6 background-starvation scoping: Decision Maker currently
+aggregates `ClassBackground` deltas within the same `ExecutionPlan`. Because
+`controller.Measure` fails closed when `Background.RunCount == 0` (I9), a
+policy without a matched background role stays capped at `unsafe_to_preempt`
+until cross-plan or node-wide background aggregation is added.
+
 Open invariant work: TID reuse I3 (#172), restart I7 (#177), rollback I8
 (#178). Research tracks: device-local execution domains (#181), shared-device
 interference (#182), health-aware degradation (#183), cooperative reclamation

@@ -126,12 +126,15 @@ func (svc *Service) ConfigureRuntimeController(cfg RuntimeControllerConfig) erro
 }
 
 // ControllerDecisions returns copies of recent Phase 6 controller decisions,
-// oldest first, so operators can inspect or replay them offline.
+// oldest first, so operators can inspect or replay them offline. Always
+// returns a non-nil slice so JSON encodes as [] rather than null.
 func (svc *Service) ControllerDecisions() []controller.Decision {
 	s := &svc.executionPlans
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]controller.Decision(nil), s.ctrl.decisions...)
+	out := make([]controller.Decision, len(s.ctrl.decisions))
+	copy(out, s.ctrl.decisions)
+	return out
 }
 
 func (svc *Service) executionClasses() executionpolicy.ClassTable {
@@ -294,15 +297,23 @@ func diffSchedDelta(prev, cur controller.SchedDelta) (controller.SchedDelta, boo
 
 // readProcTaskSchedStat reads cumulative /proc/<tgid>/task/<tid>/schedstat
 // counters ("cpu_time_ns wait_time_ns run_count") using only node-local procfs
-// (I10). Returns false on unreadable or malformed files so callers fail closed.
+// (I10). When startTime > 0, it verifies /proc/<tgid>/task/<tid>/stat field 22
+// before and after reading schedstat so a reused TID does not feed another
+// task's counters (I3). Returns false on mismatch or unreadable files.
 func readProcTaskSchedStat(rootDir string) TaskSchedStatReader {
 	if rootDir == "" {
 		rootDir = procDir
 	}
-	return func(tgid, tid int, _ uint64) (controller.SchedDelta, bool) {
-		path := fmt.Sprintf("%s/%d/task/%d/schedstat", rootDir, tgid, tid)
-		data, err := os.ReadFile(path)
+	return func(tgid, tid int, startTime uint64) (controller.SchedDelta, bool) {
+		taskDir := fmt.Sprintf("%s/%d/task/%d", rootDir, tgid, tid)
+		if startTime > 0 && !taskStartTimeMatches(taskDir, startTime) {
+			return controller.SchedDelta{}, false
+		}
+		data, err := os.ReadFile(taskDir + "/schedstat")
 		if err != nil {
+			return controller.SchedDelta{}, false
+		}
+		if startTime > 0 && !taskStartTimeMatches(taskDir, startTime) {
 			return controller.SchedDelta{}, false
 		}
 		fields := strings.Fields(string(data))
@@ -321,4 +332,13 @@ func readProcTaskSchedStat(rootDir string) TaskSchedStatReader {
 			RunCount:   runs,
 		}, true
 	}
+}
+
+func taskStartTimeMatches(taskDir string, want uint64) bool {
+	raw, err := os.ReadFile(taskDir + "/stat")
+	if err != nil {
+		return false
+	}
+	parsed, err := parseTaskStat(raw)
+	return err == nil && parsed.startTime == want
 }

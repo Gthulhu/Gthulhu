@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -90,7 +91,12 @@ func TestRuntimeControllerAppliesBoundedOverrideWithoutMutatingPlan(t *testing.T
 
 	// Unpreviewed plan neither emits intents nor advances controller state.
 	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), t0))
-	assert.Empty(t, svc.ControllerDecisions())
+	emptyDecisions := svc.ControllerDecisions()
+	assert.NotNil(t, emptyDecisions)
+	assert.Empty(t, emptyDecisions)
+	rawEmpty, err := json.Marshal(emptyDecisions)
+	require.NoError(t, err)
+	assert.Equal(t, "[]", string(rawEmpty))
 
 	preview, err := svc.PreviewExecutionPlans(context.Background(), req)
 	require.NoError(t, err)
@@ -259,14 +265,27 @@ func TestConfigureRuntimeControllerValidationAndRecompile(t *testing.T) {
 
 func TestReadProcTaskSchedStat(t *testing.T) {
 	root := t.TempDir()
+	// /proc/<tgid>/task/<tid>/stat fields 3..22 after "(comm) "; field 22 is startTime (4200).
+	stat4200 := "11 (decode) S 1 1 1 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 4200\n"
 	writeFile(t, filepath.Join(root, "10/task/11/schedstat"), "5000000 2000000 4\n")
+	writeFile(t, filepath.Join(root, "10/task/11/stat"), stat4200)
 	writeFile(t, filepath.Join(root, "10/task/12/schedstat"), "malformed\n")
 	writeFile(t, filepath.Join(root, "10/task/13/schedstat"), "-1 2000000 4\n")
+	writeFile(t, filepath.Join(root, "10/task/14/schedstat"), "5000000 2000000 4\n")
 
 	reader := readProcTaskSchedStat(root)
 	got, ok := reader(10, 11, 0)
 	require.True(t, ok)
 	assert.Equal(t, controller.SchedDelta{CPUTimeNs: 5000000, WaitTimeNs: 2000000, RunCount: 4}, got)
+
+	got, ok = reader(10, 11, 4200)
+	require.True(t, ok)
+	assert.Equal(t, controller.SchedDelta{CPUTimeNs: 5000000, WaitTimeNs: 2000000, RunCount: 4}, got)
+
+	_, ok = reader(10, 11, 9999)
+	assert.False(t, ok, "mismatched startTime must fail closed (I3)")
+	_, ok = reader(10, 14, 4200)
+	assert.False(t, ok, "missing stat file with non-zero startTime must fail closed")
 
 	_, ok = reader(10, 12, 0)
 	assert.False(t, ok)
