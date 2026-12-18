@@ -47,7 +47,8 @@ func NewService(params Params) (*Service, error) {
 		daemonHTTPClient: &http.Client{
 			Timeout: time.Duration(max(params.DaemonConfig.TimeoutSec, 5)) * time.Second,
 		},
-		taskSource: NewProcTaskSource(procDir),
+		taskSource:          NewProcTaskSource(procDir),
+		taskSchedStatReader: readProcTaskSchedStat(procDir),
 	}
 	if svc.daemonEndpoint == "" {
 		svc.daemonEndpoint = "http://127.0.0.1:18080"
@@ -61,6 +62,12 @@ func NewService(params Params) (*Service, error) {
 		var already prometheus.AlreadyRegisteredError
 		if !errors.As(err, &already) {
 			return nil, fmt.Errorf("failed to register execution plan release counter: %v", err)
+		}
+	}
+	if err := prometheus.Register(runtimeControllerDecisions); err != nil {
+		var already prometheus.AlreadyRegisteredError
+		if !errors.As(err, &already) {
+			return nil, fmt.Errorf("failed to register runtime controller decision counter: %v", err)
 		}
 	}
 	err = prometheus.Register(svc.podSchedCollector)
@@ -103,8 +110,9 @@ type Service struct {
 	workloadAdaptersOnce sync.Once
 
 	// DRAExecutionPolicies for this node and the plans compiled from them.
-	// See execution_plan_apply.go.
-	executionPlans executionPlanStore
+	// See execution_plan_apply.go and execution_plan_controller.go.
+	executionPlans      executionPlanStore
+	taskSchedStatReader TaskSchedStatReader
 }
 
 // WorkloadAdapters returns the node's workload adapter registry, creating

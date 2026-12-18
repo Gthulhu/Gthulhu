@@ -131,7 +131,7 @@ func TestExecutionPlanRefusesPreferenceOutsideCurrentCPUSet(t *testing.T) {
 		},
 	}
 	var store executionPlanStore
-	intents := store.planIntents(context.Background(), plan, map[string][]int{"/ctr": {2, 3}}, time.Now())
+	intents := store.planIntents(context.Background(), plan, nil, map[string][]int{"/ctr": {2, 3}}, time.Now())
 	require.Len(t, intents, 1)
 	assert.Equal(t, 11, intents[0].PID)
 }
