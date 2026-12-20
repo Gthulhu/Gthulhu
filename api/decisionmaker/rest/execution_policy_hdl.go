@@ -39,3 +39,14 @@ func (h *Handler) ListExecutionPlans(w http.ResponseWriter, r *http.Request) {
 	plans := h.Service.ExecutionPlans()
 	h.JSONResponse(r.Context(), w, http.StatusOK, NewSuccessResponse(&plans))
 }
+
+// ListControllerDecisions godoc
+// @Summary List recent Phase 6 runtime controller decisions on this node
+// @Tags ExecutionPolicies
+// @Produce json
+// @Success 200 {object} SuccessResponse[[]controller.Decision]
+// @Router /api/v1/execution-plans/decisions [get]
+func (h *Handler) ListControllerDecisions(w http.ResponseWriter, r *http.Request) {
+	decisions := h.Service.ControllerDecisions()
+	h.JSONResponse(r.Context(), w, http.StatusOK, NewSuccessResponse(&decisions))
+}
