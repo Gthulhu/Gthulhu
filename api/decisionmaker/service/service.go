@@ -113,6 +113,11 @@ type Service struct {
 	// See execution_plan_apply.go and execution_plan_controller.go.
 	executionPlans      executionPlanStore
 	taskSchedStatReader TaskSchedStatReader
+
+	// Last applied runtime controller config, nil until the first apply.
+	// See runtime_controller_svc.go.
+	runtimeControllerMu sync.RWMutex
+	runtimeController   *RuntimeControllerConfig
 }
 
 // WorkloadAdapters returns the node's workload adapter registry, creating
