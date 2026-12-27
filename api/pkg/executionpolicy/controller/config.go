@@ -21,6 +21,7 @@ type ClassParams struct {
 	Priority     int            `json:"priority"`
 	MinPriority  *int           `json:"minPriority,omitempty"`
 	MaxPriority  *int           `json:"maxPriority,omitempty"`
+	AllowDeboost bool           `json:"allowDeboost,omitempty"`
 	TimeSlice    time.Duration  `json:"timeSliceNs"`
 	MinTimeSlice *time.Duration `json:"minTimeSliceNs,omitempty"`
 	MaxTimeSlice *time.Duration `json:"maxTimeSliceNs,omitempty"`
@@ -38,6 +39,7 @@ func (c Config) ClassTable() policy.ClassTable {
 			Priority:     p.Priority,
 			MinPriority:  p.MinPriority,
 			MaxPriority:  p.MaxPriority,
+			AllowDeboost: p.AllowDeboost,
 			TimeSlice:    p.TimeSlice,
 			MinTimeSlice: p.MinTimeSlice,
 			MaxTimeSlice: p.MaxTimeSlice,
@@ -58,6 +60,7 @@ func FromClassTable(table policy.ClassTable) map[policy.ExecutionClass]ClassPara
 			Priority:     p.Priority,
 			MinPriority:  p.MinPriority,
 			MaxPriority:  p.MaxPriority,
+			AllowDeboost: p.AllowDeboost,
 			TimeSlice:    p.TimeSlice,
 			MinTimeSlice: p.MinTimeSlice,
 			MaxTimeSlice: p.MaxTimeSlice,

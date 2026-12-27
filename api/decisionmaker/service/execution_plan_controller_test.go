@@ -86,7 +86,7 @@ func defaultControllerRules() controller.Rules {
 }
 
 func TestRuntimeControllerAppliesBoundedOverrideWithoutMutatingPlan(t *testing.T) {
-	svc, req, stats := controllerSetup(t, boundedClasses(8, 10, 12), defaultControllerRules(), true)
+	svc, req, stats := controllerSetup(t, boundedClasses(10, 12, 14), defaultControllerRules(), true)
 	t0 := time.Now().Truncate(time.Second)
 
 	// Unpreviewed plan neither emits intents nor advances controller state.
@@ -110,11 +110,11 @@ func TestRuntimeControllerAppliesBoundedOverrideWithoutMutatingPlan(t *testing.T
 	stats[20] = controller.SchedDelta{WaitTimeNs: int64(1 * time.Millisecond), CPUTimeNs: int64(10 * time.Millisecond), RunCount: 5}
 	intents := svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), t0)
 	require.Len(t, intents, 2)
-	assert.Equal(t, 10, intents[0].Priority)
+	assert.Equal(t, 12, intents[0].Priority)
 	assert.Equal(t, uint64(2*time.Millisecond), intents[0].ExecutionTime)
 	assert.Equal(t, controller.RuleStatic, intents[0].ExecutionPlanMatch.ControllerRule)
 
-	// Cycle 1: decode wait per run = (6ms+6ms)/(3+3) = 2ms > 1ms budget, background = 1ms <= 4ms -> boost to 11 / 3ms.
+	// Cycle 1: decode wait per run = (6ms+6ms)/(3+3) = 2ms > 1ms budget, background = 1ms <= 4ms -> strengthen 12 -> 11 / 3ms.
 	stats[10] = controller.SchedDelta{WaitTimeNs: int64(7 * time.Millisecond), CPUTimeNs: int64(25 * time.Millisecond), RunCount: 8}
 	stats[11] = controller.SchedDelta{WaitTimeNs: int64(7 * time.Millisecond), CPUTimeNs: int64(25 * time.Millisecond), RunCount: 8}
 	stats[20] = controller.SchedDelta{WaitTimeNs: int64(3 * time.Millisecond), CPUTimeNs: int64(20 * time.Millisecond), RunCount: 7}
@@ -130,16 +130,16 @@ func TestRuntimeControllerAppliesBoundedOverrideWithoutMutatingPlan(t *testing.T
 	// Cached ExecutionPlan stays immutable (fingerprint and static role params unchanged).
 	plan := svc.ExecutionPlans()[0]
 	assert.Equal(t, previewFP, plan.Fingerprint())
-	assert.Equal(t, 10, plan.Roles[0].Priority)
+	assert.Equal(t, 12, plan.Roles[0].Priority)
 	assert.Equal(t, int64(2*time.Millisecond), plan.Roles[0].TimeSliceNs)
 
-	// Cycle 2: background wait per run = 12ms/2 = 6ms > 4ms budget -> safety back-off bypasses cooldown (11 -> 10).
+	// Cycle 2: background wait per run = 12ms/2 = 6ms > 4ms budget -> safety back-off bypasses cooldown (11 -> 12).
 	stats[10] = controller.SchedDelta{WaitTimeNs: int64(13 * time.Millisecond), CPUTimeNs: int64(45 * time.Millisecond), RunCount: 11}
 	stats[11] = controller.SchedDelta{WaitTimeNs: int64(13 * time.Millisecond), CPUTimeNs: int64(45 * time.Millisecond), RunCount: 11}
 	stats[20] = controller.SchedDelta{WaitTimeNs: int64(15 * time.Millisecond), CPUTimeNs: int64(30 * time.Millisecond), RunCount: 9}
 	intents = svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), t0.Add(2*time.Second))
 	require.Len(t, intents, 2)
-	assert.Equal(t, 10, intents[0].Priority)
+	assert.Equal(t, 12, intents[0].Priority)
 	assert.Equal(t, uint64(2*time.Millisecond), intents[0].ExecutionTime)
 	assert.Equal(t, controller.RuleBackgroundStarved, intents[0].ExecutionPlanMatch.ControllerRule)
 
@@ -150,7 +150,12 @@ func TestRuntimeControllerAppliesBoundedOverrideWithoutMutatingPlan(t *testing.T
 }
 
 func TestRuntimeControllerDeboostToZeroRecordsRemovalReason(t *testing.T) {
-	svc, _, stats := controllerSetup(t, boundedClasses(0, 1, 3), defaultControllerRules(), false)
+	classes := boundedClasses(10, 12, 12)
+	lc := classes[executionpolicy.ClassLatencyCritical]
+	lc.AllowDeboost = true
+	classes[executionpolicy.ClassLatencyCritical] = lc
+
+	svc, _, stats := controllerSetup(t, classes, defaultControllerRules(), false)
 	t0 := time.Now().Truncate(time.Second)
 
 	stats[10] = controller.SchedDelta{WaitTimeNs: int64(1 * time.Millisecond), CPUTimeNs: int64(5 * time.Millisecond), RunCount: 2}
@@ -158,7 +163,7 @@ func TestRuntimeControllerDeboostToZeroRecordsRemovalReason(t *testing.T) {
 	stats[20] = controller.SchedDelta{WaitTimeNs: int64(1 * time.Millisecond), CPUTimeNs: int64(5 * time.Millisecond), RunCount: 2}
 	require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), t0), 2)
 
-	// Background starvation drives priority from 1 down to MinPriority 0.
+	// Background starvation steps priority past MaxPriority (12) to 0 (off) when AllowDeboost is set.
 	stats[10] = controller.SchedDelta{WaitTimeNs: int64(2 * time.Millisecond), CPUTimeNs: int64(10 * time.Millisecond), RunCount: 4}
 	stats[11] = controller.SchedDelta{WaitTimeNs: int64(2 * time.Millisecond), CPUTimeNs: int64(10 * time.Millisecond), RunCount: 4}
 	stats[20] = controller.SchedDelta{WaitTimeNs: int64(13 * time.Millisecond), CPUTimeNs: int64(10 * time.Millisecond), RunCount: 4}
@@ -173,7 +178,7 @@ func TestRuntimeControllerDeboostToZeroRecordsRemovalReason(t *testing.T) {
 }
 
 func TestRuntimeControllerRespectsCongestionAndBoostTTL(t *testing.T) {
-	svc, _, stats := controllerSetup(t, boundedClasses(8, 10, 12), defaultControllerRules(), false)
+	svc, _, stats := controllerSetup(t, boundedClasses(10, 12, 14), defaultControllerRules(), false)
 	t0 := time.Now().Truncate(time.Second)
 
 	stats[10] = controller.SchedDelta{WaitTimeNs: int64(1 * time.Millisecond), CPUTimeNs: int64(10 * time.Millisecond), RunCount: 2}
@@ -181,7 +186,7 @@ func TestRuntimeControllerRespectsCongestionAndBoostTTL(t *testing.T) {
 	stats[20] = controller.SchedDelta{WaitTimeNs: int64(1 * time.Millisecond), CPUTimeNs: int64(10 * time.Millisecond), RunCount: 2}
 	require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), t0), 2)
 
-	// Boost from 10 -> 11 under SLO pressure.
+	// Strengthen from 12 -> 11 under SLO pressure.
 	stats[10] = controller.SchedDelta{WaitTimeNs: int64(5 * time.Millisecond), CPUTimeNs: int64(30 * time.Millisecond), RunCount: 4}
 	stats[11] = controller.SchedDelta{WaitTimeNs: int64(5 * time.Millisecond), CPUTimeNs: int64(30 * time.Millisecond), RunCount: 4}
 	stats[20] = controller.SchedDelta{WaitTimeNs: int64(2 * time.Millisecond), CPUTimeNs: int64(20 * time.Millisecond), RunCount: 4}
@@ -189,14 +194,14 @@ func TestRuntimeControllerRespectsCongestionAndBoostTTL(t *testing.T) {
 	require.Len(t, intents, 2)
 	assert.Equal(t, 11, intents[0].Priority)
 
-	// Scheduler congestion delta forces SafeToPreempt == false -> capped back to static 10.
+	// Scheduler congestion delta forces SafeToPreempt == false -> capped back to static 12.
 	svc.metricCollector.UpdateMetrics(&domain.MetricSet{NrSchedCongested: 1})
 	stats[10] = controller.SchedDelta{WaitTimeNs: int64(9 * time.Millisecond), CPUTimeNs: int64(50 * time.Millisecond), RunCount: 6}
 	stats[11] = controller.SchedDelta{WaitTimeNs: int64(9 * time.Millisecond), CPUTimeNs: int64(50 * time.Millisecond), RunCount: 6}
 	stats[20] = controller.SchedDelta{WaitTimeNs: int64(3 * time.Millisecond), CPUTimeNs: int64(30 * time.Millisecond), RunCount: 6}
 	intents = svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), t0.Add(2*time.Second))
 	require.Len(t, intents, 2)
-	assert.Equal(t, 10, intents[0].Priority)
+	assert.Equal(t, 12, intents[0].Priority)
 	assert.Equal(t, controller.RuleUnsafeToPreempt, intents[0].ExecutionPlanMatch.ControllerRule)
 
 	// Past boost TTL: controller yields inactive and removal is attributed to boost_expired (I2/I8).
@@ -210,7 +215,7 @@ func TestRuntimeControllerRespectsCongestionAndBoostTTL(t *testing.T) {
 }
 
 func TestRuntimeControllerTIDReuseDoesNotMixCounters(t *testing.T) {
-	svc, _, stats := controllerSetup(t, boundedClasses(8, 10, 12), defaultControllerRules(), false)
+	svc, _, stats := controllerSetup(t, boundedClasses(10, 12, 14), defaultControllerRules(), false)
 	t0 := time.Now().Truncate(time.Second)
 
 	tasks := tasksOf(t, svc)
@@ -233,7 +238,7 @@ func TestRuntimeControllerTIDReuseDoesNotMixCounters(t *testing.T) {
 
 	intents := svc.resolveExecutionPlanIntents(context.Background(), reused, t0.Add(time.Second))
 	require.Len(t, intents, 2)
-	assert.Equal(t, 10, intents[0].Priority, "reused TIDs start fresh baselines and fail closed to static")
+	assert.Equal(t, 12, intents[0].Priority, "reused TIDs start fresh baselines and fail closed to static")
 	assert.Equal(t, controller.RuleStatic, intents[0].ExecutionPlanMatch.ControllerRule)
 }
 
@@ -251,12 +256,14 @@ func TestConfigureRuntimeControllerValidationAndRecompile(t *testing.T) {
 	bg.MaxTimeSlice = durPtr(10 * time.Millisecond)
 	bad[executionpolicy.ClassBackground] = bg
 	require.Error(t, svc.ConfigureRuntimeController(RuntimeControllerConfig{Classes: bad}))
+	// Bounds crossing the 9/10 preemption boundary are also rejected.
+	require.Error(t, svc.ConfigureRuntimeController(RuntimeControllerConfig{Classes: boundedClasses(9, 10, 12)}))
 	require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), t0.Add(time.Second)), 2)
 
 	// Switching to a bounded class table changes Fingerprint() so requirePreview re-gates the plan,
 	// while keeping the existing boostBudget deadline intact.
 	require.NoError(t, svc.ConfigureRuntimeController(RuntimeControllerConfig{
-		Classes: boundedClasses(8, 10, 12),
+		Classes: boundedClasses(10, 12, 14),
 		Rules:   defaultControllerRules(),
 	}))
 	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), t0.Add(2*time.Second)))
@@ -296,7 +303,7 @@ func TestReadProcTaskSchedStat(t *testing.T) {
 }
 
 func TestRuntimeControllerConcurrentRace(t *testing.T) {
-	svc, _, _ := controllerSetup(t, boundedClasses(8, 10, 12), defaultControllerRules(), false)
+	svc, _, _ := controllerSetup(t, boundedClasses(10, 12, 14), defaultControllerRules(), false)
 	svc.taskSchedStatReader = func(_, _ int, _ uint64) (controller.SchedDelta, bool) {
 		return controller.SchedDelta{WaitTimeNs: 1e6, CPUTimeNs: 5e6, RunCount: 2}, true
 	}

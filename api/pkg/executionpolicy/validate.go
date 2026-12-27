@@ -26,7 +26,19 @@ func ValidateClassTable(classes ClassTable) error {
 			errs = append(errs, fmt.Errorf("class %q: time slice %s outside (0, %s]", name, p.TimeSlice, MaxClassTimeSlice))
 		}
 		if bounds := p.bounds(); bounds != nil && !bounds.ValidFor(p.Priority, p.TimeSlice) {
-			errs = append(errs, fmt.Errorf("class %q: invalid controller bounds %+v for priority %d and time slice %s", name, *bounds, p.Priority, p.TimeSlice))
+			switch {
+			case p.Priority > 0 && bounds.MinPriority == 0:
+				errs = append(errs, fmt.Errorf("class %q: minPriority 0 is not allowed; set allowDeboost to permit stepping off to priority 0", name))
+			case p.Priority > 0 &&
+				bounds.MinPriority >= MinClassPriority &&
+				bounds.MinPriority <= bounds.MaxPriority &&
+				bounds.MaxPriority <= MaxClassPriority &&
+				!SamePriorityBand(bounds.MinPriority, bounds.MaxPriority):
+				errs = append(errs, fmt.Errorf("class %q: controller priority bounds [%d, %d] must not cross the preemption boundary (%d..%d vs %d..%d)",
+					name, bounds.MinPriority, bounds.MaxPriority, MinClassPriority, MaxPreemptivePriority, MinVTimePriority, MaxClassPriority))
+			default:
+				errs = append(errs, fmt.Errorf("class %q: invalid controller bounds %+v for priority %d and time slice %s", name, *bounds, p.Priority, p.TimeSlice))
+			}
 		}
 	}
 	return errors.Join(errs...)

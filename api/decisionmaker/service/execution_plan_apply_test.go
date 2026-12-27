@@ -312,16 +312,22 @@ func TestNewAllocationStartsNewBoostBudget(t *testing.T) {
 
 func TestWithdrawalRecordedWhenAnotherPlanTakesOver(t *testing.T) {
 	svc, req := applySetup(t, false)
+	// First policy starts with the stronger preemptive class (priority 5).
+	first := req.Policy
+	first.Spec.TaskRoles = []executionpolicy.TaskRole{{Name: "decode", Selector: executionpolicy.TaskRoleSelector{RegisteredRole: "decode"},
+		ExecutionClass: executionpolicy.ClassCommunicationProgress}}
+	require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{NodeName: "node-a",
+		Policies: []executionpolicy.PolicyWorkloads{{Policy: first, Workloads: req.Workloads}}}))
 	require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()), 2)
 
-	// A second policy selects the same Pod with a less boosting class for
-	// the same role: it wins the cross-plan conflict for both threads.
+	// A second policy selects the same Pod with a less boosting class (priority 10,
+	// vtime rather than preemptive 5): it wins the cross-plan conflict for both threads.
 	other := req.Policy
 	other.Name = "other"
 	other.Spec.TaskRoles = []executionpolicy.TaskRole{{Name: "decode", Selector: executionpolicy.TaskRoleSelector{RegisteredRole: "decode"},
-		ExecutionClass: executionpolicy.ClassCommunicationProgress}}
+		ExecutionClass: executionpolicy.ClassLatencyCritical}}
 	require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{NodeName: "node-a",
-		Policies: []executionpolicy.PolicyWorkloads{{Policy: req.Policy, Workloads: req.Workloads}, {Policy: other, Workloads: req.Workloads}}}))
+		Policies: []executionpolicy.PolicyWorkloads{{Policy: first, Workloads: req.Workloads}, {Policy: other, Workloads: req.Workloads}}}))
 	intents := svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
 	require.Len(t, intents, 2)
 	assert.Equal(t, "other", intents[0].ExecutionPlanMatch.PolicyName)

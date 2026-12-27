@@ -145,13 +145,20 @@ func (s DRAExecutionPolicySpec) fallback() string {
 }
 
 // ClassParams are the concrete runtime parameters behind an execution class.
-// Priority follows Gthulhu strategy semantics: > 0 is a boost, 0 is
-// non-boosting. TimeSlice maps to a strategy's executionTime.
+// Priority follows qumun strategy semantics: 1..9 are preemptive, 10..20 apply
+// decreasing virtual-time reduction (lower positive value is stronger), and 0
+// is non-boosting. TimeSlice maps to a strategy's executionTime.
 type ClassParams struct {
 	Priority  int
 	TimeSlice time.Duration
 	// Omitted endpoints inherit the static value, including on old class tables.
-	MinPriority, MaxPriority   *int
+	// MinPriority is the strongest (numerically lowest) positive level and
+	// MaxPriority is the weakest (numerically highest) positive level; both
+	// must lie in the same band (1..9 or 10..20) as Priority.
+	MinPriority, MaxPriority *int
+	// AllowDeboost lets sustained background-starvation backoff step past
+	// MaxPriority to priority 0 (withdrawing the boost).
+	AllowDeboost               bool
 	MinTimeSlice, MaxTimeSlice *time.Duration
 	// DeviceLocal prefers CPUs local to the allocated devices.
 	DeviceLocal bool
@@ -159,16 +166,20 @@ type ClassParams struct {
 
 // ControllerBounds is the per-class runtime modulation range approved at
 // preview time, with omitted endpoints resolved to the static class defaults.
+// MinPriority (strongest) and MaxPriority (weakest positive) must stay within
+// one qumun priority band (1..9 preemptive or 10..20 vtime); AllowDeboost
+// permits backoff past MaxPriority to priority 0 (off).
 // MinTimeSlice and MaxTimeSlice serialize as integer nanoseconds.
 type ControllerBounds struct {
 	MinPriority  int           `json:"minPriority"`
 	MaxPriority  int           `json:"maxPriority"`
+	AllowDeboost bool          `json:"allowDeboost,omitempty"`
 	MinTimeSlice time.Duration `json:"minTimeSliceNs"`
 	MaxTimeSlice time.Duration `json:"maxTimeSliceNs"`
 }
 
 func (p ClassParams) bounds() *ControllerBounds {
-	b := ControllerBounds{p.Priority, p.Priority, p.TimeSlice, p.TimeSlice}
+	b := ControllerBounds{p.Priority, p.Priority, p.AllowDeboost, p.TimeSlice, p.TimeSlice}
 	if p.MinPriority != nil {
 		b.MinPriority = *p.MinPriority
 	}
@@ -181,24 +192,42 @@ func (p ClassParams) bounds() *ControllerBounds {
 	if p.MaxTimeSlice != nil {
 		b.MaxTimeSlice = *p.MaxTimeSlice
 	}
-	if b == (ControllerBounds{p.Priority, p.Priority, p.TimeSlice, p.TimeSlice}) {
+	if b == (ControllerBounds{p.Priority, p.Priority, false, p.TimeSlice, p.TimeSlice}) {
 		return nil
 	}
 	return &b
 }
 
-// Contains reports whether (priority, slice) lies inside b and the global
-// class ceilings.
+func (b ControllerBounds) validRange() bool {
+	return b.MinPriority >= MinClassPriority &&
+		b.MinPriority <= b.MaxPriority &&
+		b.MaxPriority <= MaxClassPriority &&
+		SamePriorityBand(b.MinPriority, b.MaxPriority) &&
+		0 < b.MinTimeSlice &&
+		b.MinTimeSlice <= b.MaxTimeSlice &&
+		b.MaxTimeSlice <= MaxClassTimeSlice
+}
+
+// Contains reports whether (priority, slice) lies inside b, respects the
+// global class ceilings, and stays within one qumun priority band (plus
+// priority 0 when AllowDeboost is enabled).
 func (b ControllerBounds) Contains(priority int, slice time.Duration) bool {
-	return 0 <= b.MinPriority && b.MinPriority <= priority && priority <= b.MaxPriority && b.MaxPriority <= MaxClassPriority &&
-		0 < b.MinTimeSlice && b.MinTimeSlice <= slice && slice <= b.MaxTimeSlice && b.MaxTimeSlice <= MaxClassTimeSlice
+	if !b.validRange() {
+		return false
+	}
+	prioOK := (priority >= b.MinPriority && priority <= b.MaxPriority) ||
+		(priority == 0 && b.AllowDeboost)
+	return prioOK && slice >= b.MinTimeSlice && slice <= b.MaxTimeSlice
 }
 
 // ValidFor reports whether b is a valid modulation range for a class with
 // static baseline (priority, slice). Non-boosting classes cannot be modulated
 // because they have no boost TTL and the priority map has no slice-only state.
 func (b ControllerBounds) ValidFor(priority int, slice time.Duration) bool {
-	return priority > 0 && b.Contains(priority, slice)
+	return priority > 0 &&
+		b.validRange() &&
+		priority >= b.MinPriority && priority <= b.MaxPriority &&
+		slice >= b.MinTimeSlice && slice <= b.MaxTimeSlice
 }
 
 // Boosting reports whether the class raises priority and is therefore
@@ -210,8 +239,6 @@ func (p ClassParams) Boosting() bool { return p.Priority > 0 }
 type ClassTable map[ExecutionClass]ClassParams
 
 const (
-	// MaxClassPriority bounds any class's priority.
-	MaxClassPriority = 20
 	// MaxClassTimeSlice bounds any class's time slice.
 	MaxClassTimeSlice = 100 * time.Millisecond
 )

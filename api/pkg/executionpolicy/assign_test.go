@@ -167,3 +167,89 @@ func TestCrossPlanConflictsAreNodeScoped(t *testing.T) {
 	assert.Len(t, b.Assignments, 1)
 	assert.Empty(t, a.AssignmentConflicts)
 }
+
+func TestAssignTasksConflictPrefersWeakerPriority(t *testing.T) {
+	// Default classes: decode=10 (vtime), communication=5 (preemptive), maintenance=0 (off).
+	// In qumun, 10 is weaker than 5 and 0 is weaker than both.
+	plan := readyPlan(t)
+	AssignTasks(plan, AssignInput{
+		Tasks: []dmdomain.TaskInfo{
+			task(101, 1, "both-boost", "/ctr-a"),
+			task(102, 1, "all-three", "/ctr-a"),
+		},
+		Matches: []dmdomain.RoleMatch{
+			match(101, 1, "nccl-progress"), match(101, 1, "decode"),
+			match(102, 1, "nccl-progress"), match(102, 1, "decode"), match(102, 1, "checkpoint"),
+		},
+	})
+
+	byTID := map[int]TaskAssignment{}
+	for _, a := range plan.Assignments {
+		byTID[a.TID] = a
+	}
+	require.Len(t, byTID, 2)
+	assert.Equal(t, "decode", byTID[101].Role, "vtime level 10 must beat preemptive level 5")
+	assert.Equal(t, 10, byTID[101].Priority)
+	assert.Equal(t, "maintenance", byTID[102].Role, "unboosted 0 must beat both 10 and 5")
+	assert.Equal(t, 0, byTID[102].Priority)
+
+	require.Len(t, plan.AssignmentConflicts, 2)
+	assert.Equal(t, []string{"decode", "communication"}, plan.AssignmentConflicts[0].Candidates)
+	assert.Equal(t, "decode", plan.AssignmentConflicts[0].Winner)
+	assert.Equal(t, []string{"maintenance", "decode", "communication"}, plan.AssignmentConflicts[1].Candidates)
+	assert.Equal(t, "maintenance", plan.AssignmentConflicts[1].Winner)
+}
+
+func TestResolveCrossPlanConflictsPrefersWeakerPriority(t *testing.T) {
+	t.Run("10 beats 5 across plans", func(t *testing.T) {
+		p10 := readyPlan(t)
+		p10.PolicyName = "z-vtime"
+		AssignTasks(p10, AssignInput{
+			Tasks:   []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
+			Matches: []dmdomain.RoleMatch{match(101, 1, "decode")}, // priority 10
+		})
+		p5 := readyPlan(t)
+		p5.PolicyName = "a-preempt"
+		AssignTasks(p5, AssignInput{
+			Tasks:   []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
+			Matches: []dmdomain.RoleMatch{match(101, 1, "nccl-progress")}, // priority 5
+		})
+
+		ResolveCrossPlanConflicts([]*ExecutionPlan{p5, p10})
+		require.Len(t, p10.Assignments, 1)
+		assert.Equal(t, 10, p10.Assignments[0].Priority)
+		assert.Empty(t, p5.Assignments, "stronger preemptive priority 5 must lose to weaker 10")
+		require.Len(t, p10.AssignmentConflicts, 1)
+		assert.Equal(t, "llm/z-vtime:decode", p10.AssignmentConflicts[0].Winner)
+	})
+
+	t.Run("0 beats both 10 and 5 across plans", func(t *testing.T) {
+		p0 := readyPlan(t)
+		p0.PolicyName = "z-bg"
+		AssignTasks(p0, AssignInput{
+			Tasks:   []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
+			Matches: []dmdomain.RoleMatch{match(101, 1, "checkpoint")}, // priority 0
+		})
+		p10 := readyPlan(t)
+		p10.PolicyName = "m-vtime"
+		AssignTasks(p10, AssignInput{
+			Tasks:   []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
+			Matches: []dmdomain.RoleMatch{match(101, 1, "decode")}, // priority 10
+		})
+		p5 := readyPlan(t)
+		p5.PolicyName = "a-preempt"
+		AssignTasks(p5, AssignInput{
+			Tasks:   []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
+			Matches: []dmdomain.RoleMatch{match(101, 1, "nccl-progress")}, // priority 5
+		})
+
+		ResolveCrossPlanConflicts([]*ExecutionPlan{p5, p10, p0})
+		require.Len(t, p0.Assignments, 1)
+		assert.Equal(t, 0, p0.Assignments[0].Priority)
+		assert.Empty(t, p10.Assignments)
+		assert.Empty(t, p5.Assignments)
+		require.Len(t, p0.AssignmentConflicts, 1)
+		assert.Equal(t, []string{"llm/z-bg:maintenance", "llm/m-vtime:decode", "llm/a-preempt:communication"}, p0.AssignmentConflicts[0].Candidates)
+		assert.Equal(t, "llm/z-bg:maintenance", p0.AssignmentConflicts[0].Winner)
+	})
+}

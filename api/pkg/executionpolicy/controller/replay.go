@@ -10,7 +10,8 @@ import (
 )
 
 // Summary aggregates metrics across a replayed trace for offline what-if
-// comparison.
+// comparison. MinPriority and MaxPriority are the numeric minimum (strongest
+// positive or 0 when deboosted) and maximum priority values observed.
 type Summary struct {
 	Ticks         int            `json:"ticks"`
 	ActiveTicks   int            `json:"activeTicks"`
@@ -101,6 +102,22 @@ func VerifyInvariants(plan *policy.ExecutionPlan, roleName string, decisions []D
 		if !d.Rules.valid() || !validSignal(d.Tick.Signals, plan.CompiledAt, d.Tick.At, d.Rules.MaxAge) {
 			if d.Rule != RuleStatic || d.After != base {
 				return fmt.Errorf("tick %d: invalid/stale signal must fail closed to static %+v, got rule=%q after=%+v", i, base, d.Rule, d.After)
+			}
+			continue
+		}
+		switch d.Rule {
+		case RuleBackgroundStarved:
+			if policy.PriorityStronger(d.After.Priority, d.Before.Priority) || d.After.TimeSlice > d.Before.TimeSlice {
+				return fmt.Errorf("tick %d: %s strengthened params from %+v to %+v", i, d.Rule, d.Before, d.After)
+			}
+		case RuleUnsafeToPreempt:
+			if policy.PriorityStronger(d.After.Priority, d.Before.Priority) || policy.PriorityStronger(d.After.Priority, base.Priority) ||
+				d.After.TimeSlice > d.Before.TimeSlice || d.After.TimeSlice > base.TimeSlice {
+				return fmt.Errorf("tick %d: %s strengthened params beyond baseline %+v (before=%+v after=%+v)", i, d.Rule, base, d.Before, d.After)
+			}
+		case RuleDeviceFeederStarved, RuleRuntimeSLOPressure:
+			if policy.PriorityWeaker(d.After.Priority, d.Before.Priority) || d.After.TimeSlice < d.Before.TimeSlice {
+				return fmt.Errorf("tick %d: %s weakened params from %+v to %+v", i, d.Rule, d.Before, d.After)
 			}
 		}
 	}
