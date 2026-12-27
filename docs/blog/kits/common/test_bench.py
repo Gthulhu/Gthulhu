@@ -90,6 +90,17 @@ class Harness(unittest.TestCase):
                 self.assertIn(why, " ".join(r["invalid_reasons"]))
                 self.assertIn("INVALID", out)
 
+    def test_variant_runs_another_build_in_the_same_session(self):
+        other = self.fake_host() + "/main"
+        with open(other, "a") as f:
+            f.write("# another build\n")
+        _, out, _ = self.run_kit(extra=["--variant", f"before=gthulhu-kernel-boost,{other},20000"])
+        r = {x: json.load(open(f"{out}/rep0-{x}.json")) for x in ("before", "gthulhu-kernel-boost")}
+        for x in r.values():
+            self.assertTrue(x["valid"], x["invalid_reasons"])
+        env = json.load(open(f"{out}/session.json"))["env"]
+        self.assertNotEqual(env["variant_sha256"]["before"], env["gthulhu_sha256"])
+
     def test_overload_is_reported_not_dropped(self):
         r, _, out = self.run_kit(arm="eevdf-equal", extra=["--service-us", "9000"])
         self.assertTrue(r["valid"])

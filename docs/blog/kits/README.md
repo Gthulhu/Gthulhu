@@ -28,6 +28,10 @@ are what Linux offers with cgroup settings alone, and they are strong.
 `eevdf-equal` shows how bad contention gets untuned; quoting only that one would
 flatter Gthulhu.
 
+To compare two builds or two policy slices, run them in one session, where they see
+the same machine: `--variant before=gthulhu-kernel-boost,/path/to/old/main` adds an arm
+named `before`, and a slice in microseconds may follow the path after another comma.
+
 ## Rules
 
 - Every repetition runs all arms once, in shuffled order. The seed is recorded.
