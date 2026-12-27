@@ -1,14 +1,17 @@
-# Integration case drafts and experiment kits
+# Integration case experiment kits
 
-> **Status: drafts. No measurement has been published here.** Every number that
-> has to come from an experiment is a placeholder. Do not post a draft while it
-> contains `{{...}}` or `[TO WRITE`.
+This directory holds the code: experiment kits and the measurement runbook. **The
+blog posts live in [Gthulhu/docs](https://github.com/Gthulhu/docs)**, in
+[Gthulhu/docs#23](https://github.com/Gthulhu/docs/pull/23).
 
-| Case | Post draft | Kit |
+| Case | Post (in Gthulhu/docs) | Kit |
 |---|---|---|
-| Co-location: a latency-sensitive service next to batch jobs | [01-colocation.md](01-colocation.md) | [kits/colocation](kits/colocation) |
-| LLM serving: the CPU side of a GPU server | [02-llm-serving.md](02-llm-serving.md) | [kits/llm-serving](kits/llm-serving) |
-| Telecom: a user-plane function on shared cores | [03-upf.md](03-upf.md) | [kits/upf](kits/upf) |
+| Co-location: a latency-sensitive service next to batch jobs | `docs/colocation-tail-latency.md` | [kits/colocation](kits/colocation) |
+| LLM serving: the CPU side of a GPU server | `docs/llm-serving-host-cpu.md` | [kits/llm-serving](kits/llm-serving) |
+| Telecom: a user-plane function on shared cores | `docs/upf-shared-cores.md` | [kits/upf](kits/upf) |
+
+> **No bare-metal measurement exists yet.** The posts have placeholders for those
+> numbers. Do not publish one that still contains `{{...}}` or `[TO WRITE`.
 
 [measurement-runbook.md](measurement-runbook.md) covers building Gthulhu,
 attaching and detaching it without Kubernetes, and what an ejection looks like.
@@ -43,9 +46,20 @@ co-location, so it is better as a follow-up with a real database) and HPC/batch
 
 - `{{case.arm.metric}}`: median over valid repetitions, with `[min, max]`.
   `kits/common/summarize.py RESULTS --fill POST.md -o OUT.md` fills these and
-  lists what is left.
+  lists what is left. Use bare-metal results only.
 - `{{env.case.field}}`: a fact about the machine, from the same results.
 - `[TO WRITE AFTER MEASUREMENT: ...]`: prose that depends on the outcome.
+
+## Emulated numbers
+
+Numbers from an emulated guest are reference data for before/after comparisons
+within one session. Wherever they appear, label them exactly:
+
+> QEMU TCG emulated environment, relative comparison only — absolute values are not
+> bare-metal measurements
+
+State the QEMU version, vCPU count and guest kernel next to them, and keep them in
+a section and table of their own, never in the bare-metal table.
 
 ## Before publishing
 
@@ -56,4 +70,5 @@ co-location, so it is better as a follow-up with a real database) and HPC/batch
 - [ ] **Read every cited source.** The drafts cite them from search excerpts; the
       papers themselves could not be opened from the drafting environment.
 - [ ] Re-check the behaviour described as "current" against the release used.
-- [ ] Adapt the front matter to the docs site.
+- [ ] Fill in the author and date, remove the draft banner, and drop "Draft." from
+      the cards in `blog.md` and `blog.zh.md`.

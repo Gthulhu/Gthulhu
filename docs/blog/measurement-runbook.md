@@ -6,7 +6,7 @@ and no Kubernetes.
 **How this was checked.** The build was run on Ubuntu 24.04. Attach, detach, kill,
 SysRq and ejection were exercised on Ubuntu's `7.0.0-56-generic` kernel in an
 emulated 4-CPU VM. That proves the behaviour described here, not performance: no
-timing from that VM means anything.
+timing from that VM describes real hardware.
 
 ## 1. Check the machine
 
@@ -253,9 +253,10 @@ About 60, 46 and 46 minutes. Results go to `<case>/results/<timestamp>/`.
 Checks attach, detach and ejection when no sched_ext machine is at hand, for
 example in a cloud container without `/dev/kvm`.
 
-> **Never publish a number from inside this guest.** Without KVM, QEMU emulates
-> every CPU instruction. Latency, throughput and Gthulhu's own overhead in the
-> guest say nothing about real hardware. Only pass or fail counts.
+> **Timings from this guest are not measurements of real hardware.** Without KVM,
+> QEMU emulates every CPU instruction. They may be shown only as a comparison
+> within one emulated session, labeled "QEMU TCG emulated environment, relative
+> comparison only — absolute values are not bare-metal measurements".
 
 As root on Ubuntu 24.04, from the root of a checkout with a built `./main`
 (section 2). Install the tools. Ubuntu packages virtme-ng 1.22, whose interactive
@@ -295,6 +296,28 @@ Problems met on the way:
 | `insmod: short read`, then a panic mounting the root | `zstd` missing on the host; Ubuntu's modules are `.ko.zst` |
 | A file under `/tmp` is not found in the guest | the guest has its own `/tmp`; pass the directory with `--rodir` |
 | `$(...)` in `--exec` shows the host's values | `vng` expands it on the host; put the commands in a script |
+
+### Relative comparison in the guest
+
+The co-location kit also runs there. The kit's default load is mostly emulation
+overhead at this speed, so use requests 10 times longer and further apart, with the
+same CPU share. As `rel.sh` in the checkout:
+
+```bash
+cat > rel.sh <<'EOF'
+#!/bin/bash
+cp -r /mnt/gthulhu/docs/blog/kits /root/kits && cd /root/kits
+python3 colocation/run.py --gthulhu /mnt/gthulhu/main --reps 5 --warmup 10 --duration 60 --seed 20261227 --interval-us 10000 --service-us 2000 --arms eevdf-solo,gthulhu-solo,eevdf-weighted,eevdf-idle,gthulhu-kernel,gthulhu-kernel-boost --out /mnt/out/coloc-tcg
+EOF
+chmod +x rel.sh
+```
+
+```bash
+mkdir -p /mnt/out ~/emu-results && PATH=~/vng/bin:$PATH vng --run ~/scx-kernel/boot/vmlinuz-7.0.0-56-generic --disable-kvm --cpus 4 --memory 3G --user root --rodir=/mnt/gthulhu=$PWD --rwdir=/mnt/out=$HOME/emu-results --exec /mnt/gthulhu/rel.sh
+```
+
+It takes about 45 minutes. Leave the host idle meanwhile: anything else running
+there shows up as noise in the guest. Do not use `--fill` with these results.
 
 For planning only: with 4 emulated CPUs on a 4-CPU container, the guest took about
 22 seconds to reach a shell, the whole check 2 to 3 minutes, and a Bash loop ran
