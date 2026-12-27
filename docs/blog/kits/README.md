@@ -53,7 +53,9 @@ part of the result; say so.
 
 `common/bench.py` is the harness, `common/strategy_server.py` stands in for the
 Decision Maker, `common/summarize.py` makes the tables and fills the posts, and
-`common/src/` has the workloads. `--smoke` runs a kit without root or cgroups to
+`common/src/` has the workloads. `common/vng-check.sh` is the
+functional check for a virtme-ng guest ([runbook, section 8](../measurement-runbook.md)).
+`--smoke` runs a kit without root or cgroups to
 test it; those results are refused by the post filler.
 
 ## On Kubernetes

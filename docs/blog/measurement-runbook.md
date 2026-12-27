@@ -247,3 +247,56 @@ sudo python3 upf/run.py --gthulhu ../../../main
 ```
 
 About 60, 46 and 46 minutes. Results go to `<case>/results/<timestamp>/`.
+
+## 8. Functional verification via virtme-ng
+
+Checks attach, detach and ejection when no sched_ext machine is at hand, for
+example in a cloud container without `/dev/kvm`.
+
+> **Never publish a number from inside this guest.** Without KVM, QEMU emulates
+> every CPU instruction. Latency, throughput and Gthulhu's own overhead in the
+> guest say nothing about real hardware. Only pass or fail counts.
+
+As root on Ubuntu 24.04, from the root of a checkout with a built `./main`
+(section 2). Install the tools. Ubuntu packages virtme-ng 1.22, whose interactive
+shell exited at once here, so this uses pip:
+
+```bash
+apt-get install -y qemu-system-x86 busybox-static udev kmod zstd kbd iproute2 python3-venv && python3 -m venv ~/vng && ~/vng/bin/pip install virtme-ng==1.42
+```
+
+Fetch a kernel with sched_ext, without installing it. If this version is gone,
+`apt-cache search linux-image-unsigned-7` lists the current ones:
+
+```bash
+mkdir -p ~/scx-kernel && (cd ~/scx-kernel && apt-get download linux-image-unsigned-7.0.0-56-generic linux-modules-7.0.0-56-generic && for d in *.deb; do dpkg-deb -x "$d" .; done) && grep CONFIG_SCHED_CLASS_EXT= ~/scx-kernel/boot/config-7.0.0-56-generic
+```
+
+Run the check. The checkout is mounted read-only at `/mnt/gthulhu`:
+
+```bash
+mkdir -p /mnt/gthulhu && PATH=~/vng/bin:$PATH vng --run ~/scx-kernel/boot/vmlinuz-7.0.0-56-generic --disable-kvm --cpus 4 --memory 3G --user root --rodir=/mnt/gthulhu=$PWD --exec "/mnt/gthulhu/docs/blog/kits/common/vng-check.sh /mnt/gthulhu/main"
+```
+
+It ends with `RESULT: 0 failed check(s)`. Leave out `--exec ...` for a shell in the
+guest. [`vng-check.sh`](kits/common/vng-check.sh) refuses to run outside a
+virtme-ng guest, because it ejects the scheduler on purpose. It checks that:
+
+- the state becomes `enabled` with the name `goland`, in kernel and user mode;
+- busy loops finish while attached, as sched_ext tasks (`ext.enabled` is 1 in
+  `/proc/PID/sched`);
+- after `SIGTERM`, SysRq-S and a stall of over 5 seconds, the state is `disabled`,
+  and new busy loops finish with `ext.enabled` 0, so on EEVDF.
+
+Problems met on the way:
+
+| Symptom | Cause |
+|---|---|
+| `insmod: short read`, then a panic mounting the root | `zstd` missing on the host; Ubuntu's modules are `.ko.zst` |
+| A file under `/tmp` is not found in the guest | the guest has its own `/tmp`; pass the directory with `--rodir` |
+| `$(...)` in `--exec` shows the host's values | `vng` expands it on the host; put the commands in a script |
+
+For planning only: with 4 emulated CPUs on a 4-CPU container, the guest took about
+22 seconds to reach a shell, the whole check 2 to 3 minutes, and a Bash loop ran
+about 18 times slower than outside. If the watchdog ejects Gthulhu in the guest
+under heavier load, suspect the emulation first.
