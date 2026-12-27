@@ -10,6 +10,7 @@ This document lists the maintainers and contributors of Gthulhu project.
 | Meng Han Hsieh | -- | [@c9274326](https://github.com/c9274326) | Maintainer |
 | Vic Xu | -- | [@vx416](https://github.com/vx416) | Maintainer |
 | Yanun Yang | yanun0323@gmail.com | [@yanun0323](https://github.com/yanun0323) | Maintainer |
+| Pranav Ray | raypranav718@gmail.com | [@pranav718](https://github.com/pranav718) | Maintainer |
 
 ## Contributors
 
