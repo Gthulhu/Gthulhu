@@ -1,0 +1,9 @@
+Written before the run. Seed 20261228, 5 x 60 s, guests with 3 and 4 vCPUs.
+Main candidate: ab. Rule for a win over eevdf-weighted: median p99.9 at least 10% lower AND at least 4 of 5 paired reps lower, in both guests.
+D is kept if abd vs ab lowers wakeup p50 in at least 4 of 5 reps in both guests and does not move resp p99/p99.9/batch the wrong way by more than 5% in both guests.
+Result is reported whatever it is, next to the first session. The first session: ab passes with 4 vCPUs and fails with 3 (0.899, 3/5).
+
+Written before the third run. Seed 20261229, 5 x 60 s, guests with 3 and 4 vCPUs, arms eevdf-weighted, port, newbase, ab, abe.
+E (running_task as an array) is kept if abe vs ab lowers wakeup p50 in at least 4 of 5 reps in both guests and does not make resp p99, p99.9 or batch worse by more than 5% in both guests.
+Win rule against eevdf-weighted: unchanged. This is the third session; all three are reported. No further candidates after this one.
+Side effect of B: a third interactive thread without a priority in the batch cgroup, 5 x 40 s, 4 vCPUs, arms eevdf-weighted, port, a, ab, abe.

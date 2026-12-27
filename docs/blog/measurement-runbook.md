@@ -331,11 +331,12 @@ the guest's timers. With 4 vCPUs on 4 CPUs it had to wait for one, and 1% of the
 timers fired 6 ms late; with 3 vCPUs, less than 1 ms late. The command above keeps 4 so
 that it repeats the published session.
 
-To test the priority fix, which is not in the `qumun` submodule of this commit, fetch
-it before building (section 2), and keep the old binary for `--variant`:
+To test the priority fix ([Gthulhu/qumun#33](https://github.com/Gthulhu/qumun/pull/33), not merged),
+which is not in the `qumun` submodule of this commit, fetch it before building
+(section 2), and keep the old binary for `--variant`:
 
 ```bash
-git -C qumun fetch origin claude/happy-thompson-v2y15p && git -C qumun checkout 0b0562be01e49032146fff62901af7c1f117e50c
+git -C qumun fetch origin claude/happy-thompson-v2y15p && git -C qumun checkout be1b396d1309b21e5c65fd428534c277cd5f77c7
 ```
 
 For planning only: with 4 emulated CPUs on a 4-CPU container, the guest took about

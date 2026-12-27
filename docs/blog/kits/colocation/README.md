@@ -50,7 +50,7 @@ pressure, which no CPU scheduler can remove; `--priority 10` for the
 non-preemptive boost.
 
 **Set `--slice-us` above the longest CPU burst of a boosted thread**, backlog included.
-Without qumun [`0b0562b`](https://github.com/Gthulhu/qumun/commit/0b0562be01e49032146fff62901af7c1f117e50c), kernel mode makes a boosted
+Without [Gthulhu/qumun#33](https://github.com/Gthulhu/qumun/pull/33), kernel mode makes a boosted
 thread that outlives its slice wait for a whole slice of a batch job.
 
 ## Emulated sessions
@@ -58,5 +58,6 @@ thread that outlives its slice wait for a whole slice of a batch job.
 Labeled reference data, not for the bare-metal tables:
 [before the fix](emulated-20261227), [with it](emulated-20261227-fix),
 [with a free host CPU](emulated-20261227-fix-3cpu),
-[across priority levels](emulated-20261227-levels), and the
+[across priority levels](emulated-20261227-levels),
+[the ported fix and further improvements](emulated-20261227-improvements), and the
 [evidence for the cause](emulated-20261227-diagnosis).
