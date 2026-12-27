@@ -1,0 +1,249 @@
+# Runbook: building and running Gthulhu on a bare-metal test machine
+
+For a machine with kernel 6.12+, `CONFIG_SCHED_CLASS_EXT=y`, root and cgroup v2,
+and no Kubernetes.
+
+**How this was checked.** The build was run on Ubuntu 24.04. Attach, detach, kill,
+SysRq and ejection were exercised on Ubuntu's `7.0.0-56-generic` kernel in an
+emulated 4-CPU VM. That proves the behaviour described here, not performance: no
+timing from that VM means anything.
+
+## 1. Check the machine
+
+```bash
+uname -r; nproc
+grep CONFIG_SCHED_CLASS_EXT /boot/config-$(uname -r)
+cat /sys/kernel/sched_ext/state
+cat /sys/fs/cgroup/cgroup.controllers
+```
+
+Expect `=y`, `disabled`, and a controller list that contains `cpu`. If the state
+is `enabled`, another sched_ext scheduler is running; stop it first.
+
+## 2. Build
+
+Needs Go 1.26+, clang 17+, TinyGo 0.44 and LLVM 22's `llvm-link`, `opt` and `llc`.
+
+```bash
+sudo apt-get install -y build-essential clang llvm git curl pkg-config python3 libelf-dev zlib1g-dev libzstd-dev
+```
+
+```bash
+curl -fLO https://github.com/tinygo-org/tinygo/releases/download/v0.44.0/tinygo_0.44.0_amd64.deb && sudo apt-get install -y ./tinygo_0.44.0_amd64.deb
+```
+
+LLVM 22, only the tools the build uses, from the project's own release (a 1.9 GB
+download; CI uses `apt.llvm.org` instead, which works too):
+
+```bash
+sudo mkdir -p /usr/lib/llvm-22 && curl -fL https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.0/LLVM-22.1.0-Linux-X64.tar.xz | sudo tar -xJ -C /usr/lib/llvm-22 --strip-components=1 --wildcards '*/bin/llvm-link' '*/bin/opt' '*/bin/llc' '*/bin/llvm-objcopy' '*/bin/llvm-strip' '*/bin/llvm-ar'
+```
+
+```bash
+git clone https://github.com/Gthulhu/Gthulhu.git && cd Gthulhu
+```
+
+```bash
+git submodule update --init qumun libbpfgo
+```
+
+```bash
+make dep
+```
+
+```bash
+make build
+```
+
+- The result is `./main`. The scheduler's BPF object is embedded in it;
+  `sched_monitor.bpf.o` is needed only when the monitor is enabled.
+- The README also builds the `scx` submodule with Rust. The current `Makefile`
+  does not use it: the build above succeeds without `scx` and without Rust.
+- `make dep` clones `libbpf` and `bpftool` into the checkout and installs libbpf
+  system-wide. Run it once; it fails if those directories exist.
+- `make build` starts with `make clean`, so it also deletes the previous `./main`.
+- LLVM elsewhere: `make build LLVM_DIR=/path/to/bin`.
+
+## 3. Attach
+
+The kits do all of this themselves. By hand, write a config first; the shipped
+`config/config.yaml` turns on the monitor and its Kubernetes watcher.
+
+```bash
+cat > /tmp/gthulhu.yaml <<'EOF'
+monitor:
+  enabled: false
+scheduler:
+  mode: gthulhu
+  slice_ns_default: 20000000
+  slice_ns_min: 1000000
+  kernel_mode: true
+  max_time_watchdog: true
+api:
+  enabled: false
+EOF
+```
+
+Keep a second root shell open, and arm a dead man's switch that puts the machine
+back on EEVDF whatever happens:
+
+```bash
+sudo systemd-run --on-active=4h /bin/sh -c 'echo S > /proc/sysrq-trigger'
+```
+
+```bash
+sudo ./main scheduler -config /tmp/gthulhu.yaml
+```
+
+From the other shell:
+
+```bash
+cat /sys/kernel/sched_ext/state /sys/kernel/sched_ext/root/ops /sys/kernel/sched_ext/enable_seq
+```
+
+Attached means `enabled` and `goland`, the name of Gthulhu's BPF scheduler. Note
+`enable_seq`: it goes up at every attach, so a changed value means a re-attach.
+
+Use `scheduler`, not `daemon`, for experiments. The daemon restarts the scheduler
+two seconds after any exit, ejections included, which would hide them.
+
+| | `kernel_mode: true` | `kernel_mode: false` |
+|---|---|---|
+| Default in | the Helm chart | `config/config.yaml` |
+| Decisions made | in BPF | in the Go process, one round trip per wakeup |
+| Strategy lookup | by thread ID only | by thread ID, then process ID |
+| Priority 1-9 | preempts lower priorities | earliest deadline; the level is ignored |
+| Priority 10-20 | vruntime credit | same as 1-9 |
+| `execution_time` | time slice | also capped at 110% of the thread's last run |
+
+### Boosting threads without Kubernetes
+
+Gthulhu polls `GET /api/v1/scheduling/strategies`. In a cluster the Decision Maker
+answers; `kits/common/strategy_server.py` answers here:
+
+```bash
+sudo python3 docs/blog/kits/common/strategy_server.py --port 18099 --comm '^my-thread$' --priority 1
+```
+
+with this `api` section in the config. `public_key_path` must not be empty, or
+strategies are silently never fetched; the file is not opened while
+`auth_enabled` is false.
+
+```yaml
+api:
+  enabled: true
+  url: http://127.0.0.1:18099
+  interval: 1
+  public_key_path: unused
+  auth_enabled: false
+```
+
+In kernel mode each applied boost logs `msg="Updated priority task" pid=<TID>`.
+
+## 4. Detach
+
+```bash
+sudo pkill -TERM -f 'main scheduler -config /tmp/gthulhu.yaml'
+```
+
+```bash
+cat /sys/kernel/sched_ext/state
+```
+
+If it is not `disabled`, escalate:
+
+1. `SIGKILL` the process. The scheduler is held by a BPF link that belongs to the
+   process, so the kernel detaches it when the process dies.
+2. `echo S > /proc/sysrq-trigger` as root. **Capital S**: lowercase `s` is an
+   emergency sync. This works even if the process is stuck.
+
+All tasks return to EEVDF in every case; none is killed. Avoid CPU hotplug and
+suspend while attached, as the kernel ends the scheduler on hotplug.
+
+## 5. Watchdogs and ejection
+
+Two different things are called a watchdog.
+
+**The kernel's sched_ext watchdog** protects the machine. Gthulhu registers with
+`timeout_ms = 5000`. If a runnable task has not run for 5 seconds, the kernel
+ejects the scheduler and every task goes back to EEVDF. The check runs every 2.5
+seconds, so an ejection comes roughly 5 to 7.5 seconds after a stall begins.
+Errors in the BPF program also eject it, without that delay.
+
+**Gthulhu's `max_time_watchdog`** ejects nothing. It preempts a task that has held
+a CPU for over 500 ms.
+
+After stopping the user-mode Go process with `SIGSTOP`, `dmesg` showed:
+
+```text
+sched_ext: BPF scheduler "goland" disabled (runnable task stall)
+sched_ext: goland: watchdog failed to check in for 5.001s
+```
+
+and Gthulhu, once able to run again:
+
+```text
+msg=uei kind=1026 exitCode=0 reason="runnable task stall" message="watchdog failed to check in for 5.001s"
+```
+
+| `uei kind` | Meaning |
+|---:|---|
+| 0 | still attached when logged (a normal shutdown logs this) |
+| 64 | unregistered from user space |
+| 67 | SysRq-S |
+| 1024, 1025 | runtime error, or an error raised by the BPF program |
+| 1026 | runnable task stall: the watchdog |
+
+What this means for measurements:
+
+- **An ejection is quiet.** The workload keeps running, now on EEVDF, and Gthulhu
+  exits with status **0**, up to about 10 seconds later in user mode. Neither the
+  exit code nor a live process shows which scheduler was measured.
+- Check `state` and `enable_seq` before, during and after each run. The kits do,
+  and mark the run invalid.
+- Report ejections. A scheduler that was ejected in 1 of 5 runs is a result.
+- Other exit codes: 78 means sched_ext is unavailable; 1 is any other startup
+  failure, and the reason may not be printed, so read `dmesg` as well.
+
+## 6. cgroup CPU limits do not apply while Gthulhu is attached
+
+A sched_ext scheduler takes over all normal tasks. `cpu.weight`, `cpu.max` and
+`cpu.idle` reach it only through optional callbacks, and Gthulhu implements none.
+Work units completed on the emulated 7.0 machine:
+
+| Scheduler | `cpu.weight` 1000 vs 10, same CPU | `cpu.max` at 20% of a CPU |
+|---|---:|---:|
+| EEVDF | 5902 vs 41 | 1102 |
+| Gthulhu, kernel mode | 2768 vs 2762 | 5504 |
+
+So Kubernetes CPU **requests lose their weight and CPU limits are not enforced**
+on a node while Gthulhu schedules it. CPU affinity, and therefore `cpuset`, still
+applies, as do `nice` values. This is a semantic check, not a benchmark, but
+every post has to state it.
+
+## 7. Run the kits
+
+```bash
+cd docs/blog/kits && sudo -v && (cd common && python3 -m unittest test_bench)
+```
+
+```bash
+sudo python3 colocation/run.py --gthulhu ../../../main --reps 1 --duration 10 --warmup 5
+```
+
+That trial takes about 4 minutes. If every arm says `ok`, run the real thing, on
+an otherwise idle machine and inside `tmux`:
+
+```bash
+sudo python3 colocation/run.py --gthulhu ../../../main
+```
+
+```bash
+sudo python3 llm-serving/run.py --gthulhu ../../../main
+```
+
+```bash
+sudo python3 upf/run.py --gthulhu ../../../main
+```
+
+About 60, 46 and 46 minutes. Results go to `<case>/results/<timestamp>/`.

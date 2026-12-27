@@ -1,0 +1,8 @@
+{
+  "nodeNames": [
+    "REPLACE_WITH_NODE_NAME"
+  ],
+  "commandRegex": "^latprobe$",
+  "priority": 1,
+  "executionTime": 5000000
+}
