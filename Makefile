@@ -69,14 +69,12 @@ LIBBPF_DESTDIR = $(abspath ./$(OUTPUT))
 
 
 # qumun's BPF scheduler is written in Go (qumun/ebpf/main.go) and built with tinybpf, which qumun/ebpf/go.mod pins
-# and which runs TinyGo and LLVM's llvm-link, opt, and llc (LLVM_DIR, by default LLVM 22's). KERNEL_BTF overrides
-# the sched_ext kernel BTF its kfunc prototypes come from, qumun/ebpf/sched_ext.btf.
+# and which runs TinyGo and LLVM's llvm-link, opt, and llc (LLVM_DIR, by default LLVM 22's).
 BPF_OBJ = qumun/ebpf/main.bpf.o
-BPF_SRC = $(addprefix qumun/ebpf/,main.go go.mod go.sum tinybpf.json sched_ext.btf)
+BPF_SRC = $(addprefix qumun/ebpf/,main.go go.mod go.sum tinybpf.json)
 LLVM_DIR ?= $(firstword $(wildcard /usr/lib/llvm-22/bin /usr/lib/llvm-23/bin /usr/local/opt/llvm/bin))
 TINYGO ?= tinygo
-KERNEL_BTF ?=
-TINYBPF_FLAGS = --tinygo "$(shell command -v $(TINYGO))" $(if $(KERNEL_BTF),--kernel-btf "$(abspath $(KERNEL_BTF))")
+TINYBPF_FLAGS = --tinygo "$(shell command -v $(TINYGO))"
 
 # Monitor BPF target
 MONITOR_BPF_SRC = monitor/bpf/sched_monitor.bpf.c
