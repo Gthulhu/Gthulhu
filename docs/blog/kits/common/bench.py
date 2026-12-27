@@ -195,6 +195,7 @@ def start(proc, use_cg):
 def run_arm(arm, case, a, ipu, prefix):
     v = a.variants.get(arm, {})
     binary, slice_us = v.get("gthulhu", a.gthulhu), v.get("slice_us", a.slice_us)
+    priority = v.get("priority", a.priority)
     mode, boost, with_batch, weights, idle = ARMS[v.get("arm", arm)]
     res = {"arm": arm, "valid": False, "invalid_reasons": [], "smoke": a.smoke}
     bad = res["invalid_reasons"].append
@@ -211,7 +212,7 @@ def run_arm(arm, case, a, ipu, prefix):
     try:
         if mode:
             if boost:
-                server = StrategyServer(0, case.boost_comm, a.priority, slice_us, pids=[])
+                server = StrategyServer(0, case.boost_comm, priority, slice_us, pids=[])
             gth = Gthulhu(binary, mode, server and server.port, prefix + ".gthulhu.log")
             gth.attach()
         res["scx_before"] = before = scx_state()
@@ -323,23 +324,24 @@ def environment(a, ipu):
 
 
 def variant(text):
-    m = re.fullmatch(r"([a-z0-9-]+)=(gthulhu-[a-z-]+),([^,]+)(?:,(\d+))?", text)
+    m = re.fullmatch(r"([a-z0-9-]+)=(gthulhu-[a-z-]+),([^,]+)(?:,(\d+)(?:,([1-9]\d*))?)?", text)
     if not m or m[2] not in ARMS or m[1] in ARMS or not os.path.isfile(m[3]):
-        raise argparse.ArgumentTypeError(f"{text!r} is not NAME=GTHULHU_ARM,BINARY[,SLICE_US]")
-    return m[1], {"arm": m[2], "gthulhu": os.path.abspath(m[3]), **({"slice_us": int(m[4])} if m[4] else {})}
+        raise argparse.ArgumentTypeError(f"{text!r} is not NAME=GTHULHU_ARM,BINARY[,SLICE_US[,PRIORITY]]")
+    return m[1], {"arm": m[2], "gthulhu": os.path.abspath(m[3]), **({"slice_us": int(m[4])} if m[4] else {}),
+                  **({"priority": int(m[5])} if m[5] else {})}
 
 
 def main(case):
     ap = argparse.ArgumentParser(description=case.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--gthulhu", help="path to the built Gthulhu binary (./main)")
     ap.add_argument("--arms", default=",".join(case.arms), help="comma-separated; default: %(default)s")
-    ap.add_argument("--variant", action="append", default=[], type=variant, metavar="NAME=ARM,BINARY[,SLICE_US]",
-                    help="also run gthulhu arm ARM with another build or slice, as arm NAME in the same shuffled "
+    ap.add_argument("--variant", action="append", default=[], type=variant, metavar="NAME=ARM,BINARY[,SLICE_US[,PRIORITY]]",
+                    help="also run gthulhu arm ARM with another build, slice or priority, as arm NAME in the same shuffled "
                          "session; repeatable")
     ap.add_argument("--reps", type=int, default=5)
     ap.add_argument("--duration", type=float, default=60, help="measured seconds per run")
     ap.add_argument("--warmup", type=float, default=10)
-    ap.add_argument("--priority", type=int, default=1, help="strategy priority; kernel mode: 1-9 preempt")
+    ap.add_argument("--priority", type=int, default=1, help="strategy priority, lower is stronger; kernel mode: 1-9 preempt")
     ap.add_argument("--slice-us", type=float, default=5000, help="time slice of boosted threads")
     ap.add_argument("--seed", type=int, default=None, help="arm order; recorded in the results")
     ap.add_argument("--out", help="result directory")

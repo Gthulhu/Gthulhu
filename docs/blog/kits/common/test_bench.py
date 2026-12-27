@@ -32,7 +32,7 @@ while True:
         for s in json.load(urllib.request.urlopen(url + "/api/v1/scheduling/strategies"))["scheduling"]:
             if s["pid"] not in seen:
                 seen.add(s["pid"])
-                print(f'level=INFO msg="Updated priority task" pid={s["pid"]} executionTime=1 priority=1', flush=True)
+                print(f'level=INFO msg="Updated priority task" pid={s["pid"]} executionTime={s["execution_time"]} priority={s["priority"]}', flush=True)
     if fail == "eject" and time.time() - t0 > 1.2: put("state", "disabled"); time.sleep(60)
     if fail == "flap" and time.time() - t0 > 1.2: put("enable_seq", "2")
     time.sleep(0.1)
@@ -94,10 +94,12 @@ class Harness(unittest.TestCase):
         other = self.fake_host() + "/main"
         with open(other, "a") as f:
             f.write("# another build\n")
-        _, out, _ = self.run_kit(extra=["--variant", f"before=gthulhu-kernel-boost,{other},20000"])
+        _, out, _ = self.run_kit(extra=["--variant", f"before=gthulhu-kernel-boost,{other},20000,12"])
         r = {x: json.load(open(f"{out}/rep0-{x}.json")) for x in ("before", "gthulhu-kernel-boost")}
         for x in r.values():
             self.assertTrue(x["valid"], x["invalid_reasons"])
+        with open(f"{out}/rep0-before.gthulhu.log") as f:
+            self.assertIn("executionTime=20000000 priority=12", f.read())
         env = json.load(open(f"{out}/session.json"))["env"]
         self.assertNotEqual(env["variant_sha256"]["before"], env["gthulhu_sha256"])
 

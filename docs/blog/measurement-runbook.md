@@ -116,6 +116,11 @@ two seconds after any exit, ejections included, which would hide them.
 | Priority 10-20 | vruntime credit | same as 1-9 |
 | `execution_time` | time slice | also capped at 110% of the thread's last run |
 
+**A lower number is stronger.** The runtime controller of the Decision Maker assumes the
+opposite, as does a comment in its `domain/pod.go`
+([#206](https://github.com/Gthulhu/Gthulhu/issues/206)). The kits do not use the
+controller. Leave it off, its default, when measuring with a real Decision Maker.
+
 ### Boosting threads without Kubernetes
 
 Gthulhu polls `GET /api/v1/scheduling/strategies`. In a cluster the Decision Maker

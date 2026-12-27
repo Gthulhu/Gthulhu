@@ -57,5 +57,6 @@ thread that outlives its slice wait for a whole slice of a batch job.
 
 Labeled reference data, not for the bare-metal tables:
 [before the fix](emulated-20261227), [with it](emulated-20261227-fix),
-[with a free host CPU](emulated-20261227-fix-3cpu), and the
+[with a free host CPU](emulated-20261227-fix-3cpu),
+[across priority levels](emulated-20261227-levels), and the
 [evidence for the cause](emulated-20261227-diagnosis).

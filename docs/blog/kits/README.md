@@ -30,7 +30,7 @@ flatter Gthulhu.
 
 To compare two builds or two policy slices, run them in one session, where they see
 the same machine: `--variant before=gthulhu-kernel-boost,/path/to/old/main` adds an arm
-named `before`, and a slice in microseconds may follow the path after another comma.
+named `before`. A slice in microseconds and a priority may follow: `,20000,9`.
 
 ## Rules
 
