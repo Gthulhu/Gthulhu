@@ -1,0 +1,71 @@
+{
+ "arm": "before",
+ "valid": true,
+ "invalid_reasons": [],
+ "smoke": false,
+ "scx_before": {
+  "state": "enabled",
+  "ops": "goland",
+  "enable_seq": "3",
+  "nr_rejected": "0"
+ },
+ "loadavg": "5.46 4.38 1.98 4/118 455",
+ "workload": {
+  "service": {
+   "expected": 12000,
+   "completed": 12000,
+   "wake": {
+    "count": 12000,
+    "p50_us": 738.764,
+    "p90_us": 4479.925,
+    "p99_us": 99030.279,
+    "p999_us": 161890.606,
+    "max_us": 187867.969,
+    "mean_us": 3986.071
+   },
+   "resp": {
+    "count": 12000,
+    "p50_us": 4191.927,
+    "p90_us": 9493.202,
+    "p99_us": 109028.924,
+    "p999_us": 171884.967,
+    "max_us": 197862.591,
+    "mean_us": 7721.108
+   }
+  },
+  "batch": {
+   "procs": 8,
+   "units": 137659,
+   "units_per_s": 2294.317,
+   "proc_min_units": 17080,
+   "proc_max_units": 17367
+  }
+ },
+ "scx_after": {
+  "state": "enabled",
+  "ops": "goland",
+  "enable_seq": "3",
+  "nr_rejected": "0"
+ },
+ "gthulhu_cpu_pct": 16.12,
+ "boosted_threads": [
+  [
+   456,
+   35610,
+   "latprobe"
+  ],
+  [
+   469,
+   35650,
+   "latprobe"
+  ],
+  [
+   470,
+   35654,
+   "latprobe"
+  ]
+ ],
+ "notes": [],
+ "detach": "clean",
+ "rep": 0
+}

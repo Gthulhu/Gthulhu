@@ -1,0 +1,8 @@
+QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements
+QEMU 8.2.2, 4 vCPUs. TestPriorityKernelMode of qumun 0b0562b
+
+guest kernel         build      lost the CPU in 20 bursts   rounds sharing a CPU   pinned task ran, of 7 s   result
+7.0.0-56-generic     before     77                          100 of 100             2247 ms                   FAIL
+7.0.0-56-generic     fixed      2                           0 of 100               146 ms                    PASS
+6.17.0-42-generic    before     79                          100 of 100             2188 ms                   FAIL
+6.17.0-42-generic    fixed      2                           0 of 100               142 ms                    PASS

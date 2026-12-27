@@ -318,8 +318,20 @@ mkdir -p /mnt/out ~/emu-results && PATH=~/vng/bin:$PATH vng --run ~/scx-kernel/b
 
 It takes about 45 minutes. Leave the host idle meanwhile: anything else running
 there shows up as noise in the guest. Do not use `--fill` with these results. The
-session behind the numbers in the co-location post is in
-[kits/colocation/emulated-20261227](kits/colocation/emulated-20261227).
+sessions behind the numbers in the co-location post are listed in the
+[kit's README](kits/colocation/README.md#emulated-sessions).
+
+**Give the guest at least one CPU less than the host has.** QEMU's main thread delivers
+the guest's timers. With 4 vCPUs on 4 CPUs it had to wait for one, and 1% of the guest's
+timers fired 6 ms late; with 3 vCPUs, less than 1 ms late. The command above keeps 4 so
+that it repeats the published session.
+
+To test the priority fix, which is not in the `qumun` submodule of this commit, fetch
+it before building (section 2), and keep the old binary for `--variant`:
+
+```bash
+git -C qumun fetch origin claude/happy-thompson-v2y15p && git -C qumun checkout 0b0562be01e49032146fff62901af7c1f117e50c
+```
 
 For planning only: with 4 emulated CPUs on a 4-CPU container, the guest took about
 22 seconds to reach a shell, the whole check 2 to 3 minutes, and a Bash loop ran

@@ -1,0 +1,171 @@
+QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements
+QEMU 8.2.2, 4 vCPUs, guest kernel 7.0.0-56-generic. Tracing adds overhead. Every traced run is listed.
+
+### Traced runs. gthulhu-kernel-boost: priority 1, slice 5 ms. t1: 30 s, t2: 60 s, unmodified build; B-fix: 30 s, fixed build
+===== eevdf-weighted-1 requests 6000 switches 126503
+  resp                   p50   2.80 p90   5.53 p99   8.00 p99.9    9.98 max   15.42 ms
+  wake(due->run)         p50   0.35 p90   2.95 p99   5.41 p99.9    6.11 max    8.29 ms
+  preempted mid-request  p50   0.01 p90   0.01 p99   0.21 p99.9    2.88 max    4.76 ms
+  on-CPU                 p50   2.21 p90   3.10 p99   4.77 p99.9    6.21 max    7.93 ms
+  slowest 1%: mean wake 5.12  off 0.19  on 3.58 ms;  off>1ms in 0% of all requests
+  involuntary switches inside requests: 96 gap p50 0.18 p99 4.79 max 4.79 ms  run before p50 1.58
+     next=latprobe           same_cpu_return=True n=65 mean gap 0.79 ms
+     next=kworker/0:0        same_cpu_return=True n=9 mean gap 0.19 ms
+     next=kworker/3:1        same_cpu_return=True n=6 mean gap 0.18 ms
+     next=python3            same_cpu_return=True n=4 mean gap 1.92 ms
+     next=kcompactd0         same_cpu_return=True n=3 mean gap 0.17 ms
+     next=batchburn          same_cpu_return=True n=2 mean gap 3.10 ms
+     next=kworker/u16:1      same_cpu_return=True n=2 mean gap 0.28 ms
+  waking->running p50 0.13 p90 0.28 p99 0.97 max 15.02 ms  >1.5ms occupied mostly by [('latprobe', 13), ('python3', 2), ('batchburn', 2)]
+eevdf-weighted-1 same-CPU 2% migrations {202: 3, 203: 4} | resp p50/p99/p99.9 when same 3.54/10.46/15.42, different 2.79/7.96/9.49
+===== gthulhu-kernel-1 requests 6000 switches 177542
+  resp                   p50   5.14 p90   8.18 p99  12.56 p99.9   16.64 max   19.03 ms
+  wake(due->run)         p50   1.92 p90   4.84 p99   7.12 p99.9    9.19 max   14.67 ms
+  preempted mid-request  p50   0.01 p90   0.03 p99   3.69 p99.9    6.90 max    8.61 ms
+  on-CPU                 p50   2.83 p90   3.90 p99   6.60 p99.9    8.74 max   10.17 ms
+  slowest 1%: mean wake 4.70  off 3.72  on 5.80 ms;  off>1ms in 3% of all requests
+  involuntary switches inside requests: 405 gap p50 1.00 p99 7.18 max 8.83 ms  run before p50 4.38
+     next=batchburn          same_cpu_return=False n=278 mean gap 1.96 ms
+     next=main               same_cpu_return=True n=48 mean gap 0.53 ms
+     next=latprobe           same_cpu_return=False n=35 mean gap 1.07 ms
+     next=main               same_cpu_return=False n=24 mean gap 0.89 ms
+     next=batchburn          same_cpu_return=True n=8 mean gap 5.45 ms
+     next=latprobe           same_cpu_return=True n=7 mean gap 2.78 ms
+     next=migration/2        same_cpu_return=True n=1 mean gap 0.10 ms
+  waking->running p50 0.93 p90 3.14 p99 6.61 max 11.38 ms  >1.5ms occupied mostly by [('batchburn', 1981), ('latprobe', 357), ('main', 11), ('python3', 5)]
+gthulhu-kernel-1 same-CPU 12% migrations {232: 2026, 241: 2001} | resp p50/p99/p99.9 when same 5.11/12.35/15.36, different 5.15/12.56/16.64
+===== gthulhu-kernel-boost-1 requests 6000 switches 180268
+  resp                   p50   2.74 p90   5.70 p99   8.06 p99.9   12.78 max   18.22 ms
+  wake(due->run)         p50   0.43 p90   3.35 p99   5.63 p99.9    6.28 max    8.29 ms
+  preempted mid-request  p50   0.01 p90   0.01 p99   0.19 p99.9    5.67 max    7.75 ms
+  on-CPU                 p50   2.22 p90   2.77 p99   4.01 p99.9    5.73 max    8.43 ms
+  slowest 1%: mean wake 5.27  off 0.77  on 3.35 ms;  off>1ms in 0% of all requests
+  involuntary switches inside requests: 11 gap p50 5.66 p99 7.73 max 7.73 ms  run before p50 5.43
+     next=batchburn          same_cpu_return=True n=7 mean gap 6.40 ms
+     next=main               same_cpu_return=True n=4 mean gap 0.37 ms
+  waking->running p50 0.19 p90 0.38 p99 1.04 max 7.46 ms  >1.5ms occupied mostly by [('batchburn', 38), ('latprobe', 8), ('main', 1)]
+gthulhu-kernel-boost-1 same-CPU 0% migrations {279: 0, 288: 0} | resp p50/p99/p99.9 when same nan/nan/nan, different 2.74/8.06/12.78
+===== eevdf-weighted-1 requests 12000 switches 152472
+  resp                   p50   3.00 p90   6.03 p99   8.88 p99.9   13.31 max   19.45 ms
+  wake(due->run)         p50   0.35 p90   2.54 p99   5.13 p99.9    7.08 max   12.44 ms
+  preempted mid-request  p50   0.01 p90   0.01 p99   0.14 p99.9    4.21 max    9.14 ms
+  on-CPU                 p50   2.33 p90   4.24 p99   6.46 p99.9    9.13 max   12.70 ms
+  slowest 1%: mean wake 4.01  off 0.88  on 5.66 ms;  off>1ms in 0% of all requests
+  involuntary switches inside requests: 177 gap p50 0.57 p99 8.30 max 9.23 ms  run before p50 1.92
+     next=latprobe           same_cpu_return=True n=92 mean gap 1.31 ms
+     next=kcompactd0         same_cpu_return=True n=27 mean gap 0.14 ms
+     next=python3            same_cpu_return=True n=16 mean gap 3.62 ms
+     next=kworker/0:1        same_cpu_return=True n=11 mean gap 0.17 ms
+     next=batchburn          same_cpu_return=True n=7 mean gap 3.98 ms
+     next=kworker/1:1        same_cpu_return=True n=5 mean gap 0.17 ms
+     next=migration/2        same_cpu_return=True n=4 mean gap 0.12 ms
+  waking->running p50 0.12 p90 0.19 p99 1.63 max 10.28 ms  >1.5ms occupied mostly by [('latprobe', 103), ('batchburn', 30), ('python3', 8)]
+eevdf-weighted-1 same-CPU 1% migrations {841: 4, 849: 8} | resp p50/p99/p99.9 when same 5.05/11.87/12.44, different 2.99/8.80/13.31
+===== eevdf-weighted-2 requests 12000 switches 146738
+  resp                   p50   3.20 p90   6.32 p99   9.84 p99.9   15.80 max   23.23 ms
+  wake(due->run)         p50   0.37 p90   2.65 p99   5.20 p99.9    8.44 max   13.27 ms
+  preempted mid-request  p50   0.01 p90   0.01 p99   0.17 p99.9    5.08 max    8.31 ms
+  on-CPU                 p50   2.43 p90   4.39 p99   7.10 p99.9    9.92 max   13.99 ms
+  slowest 1%: mean wake 4.25  off 1.22  on 6.80 ms;  off>1ms in 0% of all requests
+  involuntary switches inside requests: 220 gap p50 0.97 p99 5.10 max 7.17 ms  run before p50 1.73
+     next=latprobe           same_cpu_return=True n=157 mean gap 1.41 ms
+     next=kworker/0:1        same_cpu_return=True n=17 mean gap 0.49 ms
+     next=kworker/1:1        same_cpu_return=True n=11 mean gap 0.15 ms
+     next=batchburn          same_cpu_return=True n=11 mean gap 4.01 ms
+     next=kworker/u16:0      same_cpu_return=True n=11 mean gap 0.67 ms
+     next=migration/2        same_cpu_return=True n=6 mean gap 0.13 ms
+     next=migration/1        same_cpu_return=True n=3 mean gap 0.11 ms
+  waking->running p50 0.13 p90 0.19 p99 1.12 max 25.96 ms  >1.5ms occupied mostly by [('latprobe', 36), ('batchburn', 32), ('kworker/u16:0', 2), ('swapper/2', 1)]
+eevdf-weighted-2 same-CPU 2% migrations {868: 3, 877: 5} | resp p50/p99/p99.9 when same 5.14/21.37/23.23, different 3.18/9.41/14.17
+===== gthulhu-kernel-boost-1 requests 12000 switches 225101
+  resp                   p50   3.22 p90   6.90 p99  17.22 p99.9   28.11 max   42.80 ms
+  wake(due->run)         p50   0.56 p90   3.85 p99   7.84 p99.9   18.15 max   32.89 ms
+  preempted mid-request  p50   0.01 p90   0.02 p99   6.92 p99.9   10.92 max   20.95 ms
+  on-CPU                 p50   2.34 p90   4.26 p99   6.95 p99.9    9.59 max   14.24 ms
+  slowest 1%: mean wake 8.90  off 6.55  on 6.00 ms;  off>1ms in 3% of all requests
+  involuntary switches inside requests: 631 gap p50 5.23 p99 11.70 max 21.00 ms  run before p50 5.81
+     next=batchburn          same_cpu_return=True n=434 mean gap 6.40 ms
+     next=main               same_cpu_return=True n=149 mean gap 0.50 ms
+     next=kworker/2:1        same_cpu_return=True n=14 mean gap 0.27 ms
+     next=kworker/0:0        same_cpu_return=True n=11 mean gap 0.23 ms
+     next=kcompactd0         same_cpu_return=True n=7 mean gap 0.16 ms
+     next=rcu_preempt        same_cpu_return=True n=7 mean gap 0.12 ms
+     next=python3            same_cpu_return=True n=5 mean gap 1.24 ms
+  waking->running p50 0.20 p90 0.36 p99 1.43 max 11.46 ms  >1.5ms occupied mostly by [('batchburn', 94), ('latprobe', 10), ('main', 4), ('python3', 1)]
+gthulhu-kernel-boost-1 same-CPU 0% migrations {235: 0, 244: 0} | resp p50/p99/p99.9 when same nan/nan/nan, different 3.22/17.22/28.11
+===== gthulhu-kernel-boost-2 requests 12000 switches 212863
+  resp                   p50   3.43 p90   7.31 p99  17.99 p99.9   28.40 max   45.53 ms
+  wake(due->run)         p50   0.60 p90   3.90 p99   8.31 p99.9   18.75 max   35.60 ms
+  preempted mid-request  p50   0.01 p90   0.01 p99   6.98 p99.9   10.98 max   13.62 ms
+  on-CPU                 p50   2.31 p90   4.28 p99   7.22 p99.9    9.83 max   18.11 ms
+  slowest 1%: mean wake 10.81  off 6.04  on 6.02 ms;  off>1ms in 4% of all requests
+  involuntary switches inside requests: 678 gap p50 5.40 p99 11.00 max 13.09 ms  run before p50 5.84
+     next=batchburn          same_cpu_return=True n=473 mean gap 6.30 ms
+     next=main               same_cpu_return=True n=167 mean gap 0.51 ms
+     next=kworker/3:2        same_cpu_return=True n=8 mean gap 0.26 ms
+     next=kcompactd0         same_cpu_return=True n=7 mean gap 0.20 ms
+     next=kworker/0:0        same_cpu_return=True n=7 mean gap 0.23 ms
+     next=python3            same_cpu_return=True n=6 mean gap 4.00 ms
+     next=rcu_preempt        same_cpu_return=True n=5 mean gap 0.15 ms
+  waking->running p50 0.22 p90 0.42 p99 1.85 max 7.81 ms  >1.5ms occupied mostly by [('batchburn', 137), ('latprobe', 10), ('main', 7)]
+gthulhu-kernel-boost-2 same-CPU 0% migrations {364: 0, 365: 0} | resp p50/p99/p99.9 when same nan/nan/nan, different 3.43/17.99/28.40
+===== gthulhu-kernel-boost-3 requests 12000 switches 203823
+  resp                   p50   5.34 p90  15.85 p99  62.75 p99.9  108.27 max  126.91 ms
+  wake(due->run)         p50   2.15 p90   7.80 p99  52.80 p99.9   98.29 max  116.95 ms
+  preempted mid-request  p50   0.00 p90   4.98 p99   8.06 p99.9   13.50 max   18.33 ms
+  on-CPU                 p50   2.83 p90   4.97 p99   8.27 p99.9   11.16 max   13.70 ms
+  slowest 1%: mean wake 73.61  off 5.18  on 5.24 ms;  off>1ms in 15% of all requests
+  involuntary switches inside requests: 1951 gap p50 5.48 p99 9.17 max 10.24 ms  run before p50 5.87
+     next=latprobe           same_cpu_return=True n=1897 mean gap 5.26 ms
+     next=batchburn          same_cpu_return=True n=31 mean gap 6.20 ms
+     next=main               same_cpu_return=True n=15 mean gap 2.00 ms
+     next=watchdogd          same_cpu_return=True n=2 mean gap 0.12 ms
+     next=migration/0        same_cpu_return=True n=2 mean gap 0.13 ms
+     next=kworker/0:2        same_cpu_return=True n=2 mean gap 0.20 ms
+     next=python3            same_cpu_return=True n=1 mean gap 4.16 ms
+  waking->running p50 0.53 p90 3.49 p99 5.76 max 13.79 ms  >1.5ms occupied mostly by [('latprobe', 3827), ('batchburn', 60), ('systemd-udevd', 1), ('python3', 1)]
+gthulhu-kernel-boost-3 same-CPU 100% migrations {476: 0, 485: 0} | resp p50/p99/p99.9 when same 5.34/62.75/108.27, different nan/nan/nan
+===== gthulhu-kernel-boost-4 requests 12000 switches 209948
+  resp                   p50   3.30 p90   7.09 p99  18.66 p99.9   44.44 max   74.97 ms
+  wake(due->run)         p50   0.59 p90   3.50 p99   8.79 p99.9   34.48 max   70.48 ms
+  preempted mid-request  p50   0.01 p90   0.02 p99   6.95 p99.9   11.05 max   22.61 ms
+  on-CPU                 p50   2.33 p90   4.22 p99   7.21 p99.9    9.64 max   16.18 ms
+  slowest 1%: mean wake 15.40  off 6.00  on 6.23 ms;  off>1ms in 3% of all requests
+  involuntary switches inside requests: 632 gap p50 5.27 p99 11.79 max 22.59 ms  run before p50 5.88
+     next=batchburn          same_cpu_return=True n=427 mean gap 6.46 ms
+     next=main               same_cpu_return=True n=166 mean gap 0.51 ms
+     next=kcompactd0         same_cpu_return=True n=11 mean gap 0.19 ms
+     next=kworker/1:0        same_cpu_return=True n=7 mean gap 0.30 ms
+     next=python3            same_cpu_return=True n=6 mean gap 3.15 ms
+     next=kworker/2:2        same_cpu_return=True n=5 mean gap 0.21 ms
+     next=migration/2        same_cpu_return=True n=3 mean gap 0.14 ms
+  waking->running p50 0.20 p90 0.34 p99 1.45 max 7.77 ms  >1.5ms occupied mostly by [('batchburn', 102), ('latprobe', 9), ('main', 1)]
+gthulhu-kernel-boost-4 same-CPU 0% migrations {597: 0, 607: 0} | resp p50/p99/p99.9 when same nan/nan/nan, different 3.30/18.66/44.44
+===== gthulhu-kernel-boost-5 requests 12000 switches 215643
+  resp                   p50   3.21 p90   7.04 p99  17.00 p99.9   25.77 max   36.22 ms
+  wake(due->run)         p50   0.54 p90   3.45 p99   7.39 p99.9   15.90 max   26.28 ms
+  preempted mid-request  p50   0.01 p90   0.02 p99   6.95 p99.9   10.82 max   13.21 ms
+  on-CPU                 p50   2.27 p90   4.21 p99   7.10 p99.9    9.51 max   12.10 ms
+  slowest 1%: mean wake 8.35  off 6.15  on 6.17 ms;  off>1ms in 3% of all requests
+  involuntary switches inside requests: 644 gap p50 5.15 p99 11.02 max 13.09 ms  run before p50 5.82
+     next=batchburn          same_cpu_return=True n=437 mean gap 6.25 ms
+     next=main               same_cpu_return=True n=177 mean gap 0.51 ms
+     next=kcompactd0         same_cpu_return=True n=11 mean gap 0.24 ms
+     next=python3            same_cpu_return=True n=5 mean gap 4.25 ms
+     next=migration/1        same_cpu_return=True n=4 mean gap 0.09 ms
+     next=rcu_preempt        same_cpu_return=True n=3 mean gap 0.18 ms
+     next=kworker/1:0        same_cpu_return=True n=3 mean gap 0.23 ms
+  waking->running p50 0.20 p90 0.34 p99 1.57 max 10.87 ms  >1.5ms occupied mostly by [('batchburn', 117), ('latprobe', 10), ('main', 5), ('python3', 4)]
+gthulhu-kernel-boost-5 same-CPU 0% migrations {720: 0, 723: 0} | resp p50/p99/p99.9 when same nan/nan/nan, different 3.21/17.00/25.77
+===== gthulhu-kernel-boost-1 requests 6000 switches 158697
+  resp                   p50   3.36 p90   6.11 p99   8.74 p99.9   11.74 max   12.28 ms
+  wake(due->run)         p50   0.61 p90   3.37 p99   5.62 p99.9    6.26 max    9.38 ms
+  preempted mid-request  p50   0.01 p90   0.01 p99   0.20 p99.9    0.46 max    0.86 ms
+  on-CPU                 p50   2.32 p90   3.49 p99   6.19 p99.9    7.81 max   10.99 ms
+  slowest 1%: mean wake 4.56  off 0.03  on 5.20 ms;  off>1ms in 0% of all requests
+  involuntary switches inside requests: 5 gap p50 0.19 p99 0.22 max 0.22 ms  run before p50 4.93
+     next=migration/0        same_cpu_return=True n=2 mean gap 0.19 ms
+     next=kworker/0:2        same_cpu_return=False n=2 mean gap 0.20 ms
+     next=kcompactd0         same_cpu_return=False n=1 mean gap 0.19 ms
+  waking->running p50 0.25 p90 0.44 p99 0.88 max 12.64 ms  >1.5ms occupied mostly by [('batchburn', 12), ('latprobe', 5), ('main-fix', 1)]
+gthulhu-kernel-boost-1 same-CPU 0% migrations {233: 1, 242: 1} | resp p50/p99/p99.9 when same 6.42/8.41/8.41, different 3.36/8.74/11.74

@@ -1,0 +1,44 @@
+--- a/latprobe.c
++++ b/latprobe.c
+@@ -12,6 +12,9 @@
+ static double ipu;
+ static uint64_t start, interval, iters, nwarm, nmeas, hard_stop;
+ 
++struct rec{uint64_t due,w,e,cpu; int tid,c0,c1;};
++static struct rec *R; static size_t RN;
++static uint64_t cput(void){struct timespec t;clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t);return t.tv_sec*1000000000ull+t.tv_nsec;}
+ struct thr { pthread_t t; int id; uint64_t *wake, *resp; size_t n; };
+ 
+ static void *run(void *arg)
+@@ -25,12 +28,13 @@
+ 
+ 		if (mono_ns() < due)
+ 			sleep_until(due);
+-		w = mono_ns();
++		w = mono_ns(); uint64_t c=cput(); int c0=sched_getcpu();
+ 		if (w > hard_stop)
+ 			break; // hopelessly behind; "completed" exposes it
+ 		x = work(iters, x);
+-		e = mono_ns();
++		e = mono_ns(); c=cput()-c;
+ 		if (k >= nwarm) {
++			{size_t i=__atomic_fetch_add(&RN,1,__ATOMIC_RELAXED); R[i]=(struct rec){due,w,e,c,gettid(),c0,sched_getcpu()};}
+ 			s->wake[s->n] = w - due;
+ 			s->resp[s->n++] = e - due;
+ 		}
+@@ -62,6 +66,7 @@
+ 		t[i].wake = xcalloc(nmeas, 8);
+ 		t[i].resp = xcalloc(nmeas, 8);
+ 	}
++	R = xcalloc(nmeas*nthr+8, sizeof *R);
+ 	mlockall(MCL_CURRENT | MCL_FUTURE);
+ 	start = start_ns(argc, argv);
+ 	hard_stop = start + (warm + dur) * 1e9 + 5 * NSEC;
+@@ -78,6 +83,7 @@
+ 		memcpy(wake + o, t[i].wake, t[i].n * 8);
+ 		memcpy(resp + o, t[i].resp, t[i].n * 8);
+ 	}
++	{FILE*f=fopen("/tmp/lat.csv","w");for(size_t i=0;i<RN;i++)fprintf(f,"%llu,%llu,%llu,%llu,%d,%d,%d\n",(unsigned long long)R[i].due,(unsigned long long)R[i].w,(unsigned long long)R[i].e,(unsigned long long)R[i].cpu,R[i].tid,R[i].c0,R[i].c1);fclose(f);}
+ 	printf("{\"expected\":%llu,\"completed\":%zu,", (unsigned long long)nmeas * nthr, n);
+ 	json_dist("wake", wake, n);
+ 	printf(",");

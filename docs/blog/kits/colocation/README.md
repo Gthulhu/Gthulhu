@@ -39,6 +39,8 @@ anything beyond p99.9 except the maximum.
 3. Then the headline: `gthulhu-kernel-boost` against `eevdf-weighted` and
    `eevdf-idle`, latency and throughput. If the `[min, max]` ranges overlap, there
    is no demonstrated difference.
+4. If `eevdf-weighted` is already as good as `eevdf-solo`, the batch jobs cost the
+   service nothing under EEVDF, and no scheduler can improve its latency here. Say so.
 
 ## Variations
 
@@ -46,3 +48,14 @@ anything beyond p99.9 except the maximum.
 --service-us 600` for a loaded service; `--batch-ws-kb 4096` to add cache
 pressure, which no CPU scheduler can remove; `--priority 10` for the
 non-preemptive boost.
+
+**Set `--slice-us` above the longest CPU burst of a boosted thread**, backlog included.
+Without qumun [`0b0562b`](https://github.com/Gthulhu/qumun/commit/0b0562be01e49032146fff62901af7c1f117e50c), kernel mode makes a boosted
+thread that outlives its slice wait for a whole slice of a batch job.
+
+## Emulated sessions
+
+Labeled reference data, not for the bare-metal tables:
+[before the fix](emulated-20261227), [with it](emulated-20261227-fix),
+[with a free host CPU](emulated-20261227-fix-3cpu), and the
+[evidence for the cause](emulated-20261227-diagnosis).
