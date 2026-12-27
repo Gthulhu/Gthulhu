@@ -121,6 +121,12 @@ class Harness(unittest.TestCase):
             p = subprocess.run([sys.executable, f"{HERE}/summarize.py", out, *extra], capture_output=True, text=True)
             self.assertNotEqual(p.returncode, 0)
 
+    def test_emulated_runs_cannot_fill_a_post(self):
+        p = subprocess.run([sys.executable, f"{HERE}/summarize.py", f"{HERE}/../colocation/emulated-20261227",
+                            "--fill", __file__, "-o", os.devnull], capture_output=True, text=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("emulated", p.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

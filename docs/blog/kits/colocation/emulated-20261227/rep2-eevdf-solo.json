@@ -1,0 +1,45 @@
+{
+ "arm": "eevdf-solo",
+ "valid": true,
+ "invalid_reasons": [],
+ "smoke": false,
+ "scx_before": {
+  "state": "disabled",
+  "ops": "",
+  "enable_seq": "9",
+  "nr_rejected": "0"
+ },
+ "loadavg": "2.66 5.17 4.40 1/105 1004",
+ "workload": {
+  "service": {
+   "expected": 12000,
+   "completed": 12000,
+   "wake": {
+    "count": 12000,
+    "p50_us": 507.637,
+    "p90_us": 659.392,
+    "p99_us": 846.34,
+    "p999_us": 2826.904,
+    "max_us": 15153.062,
+    "mean_us": 533.134
+   },
+   "resp": {
+    "count": 12000,
+    "p50_us": 3062.59,
+    "p90_us": 3979.138,
+    "p99_us": 4840.171,
+    "p999_us": 8396.822,
+    "max_us": 17629.747,
+    "mean_us": 3231.223
+   }
+  }
+ },
+ "scx_after": {
+  "state": "disabled",
+  "ops": "",
+  "enable_seq": "9",
+  "nr_rejected": "0"
+ },
+ "notes": [],
+ "rep": 2
+}

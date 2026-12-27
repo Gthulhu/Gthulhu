@@ -81,6 +81,8 @@ if __name__ == "__main__":
     ap.add_argument("--allow-smoke", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
     session, order, vals, invalid, overloaded = load(a.results, a.allow_smoke)
+    if a.fill and "TCG" in (session["env"].get("cpu") or ""):
+        sys.exit("refusing to fill a post from an emulated session: the placeholders are for bare-metal results")
     case, env = session["case"], session["env"]
 
     if a.fill:

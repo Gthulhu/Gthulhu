@@ -306,7 +306,7 @@ same CPU share. As `rel.sh` in the checkout:
 ```bash
 cat > rel.sh <<'EOF'
 #!/bin/bash
-cp -r /mnt/gthulhu/docs/blog/kits /root/kits && cd /root/kits
+cp -r /mnt/gthulhu/docs/blog/kits /tmp/kits && cd /tmp/kits
 python3 colocation/run.py --gthulhu /mnt/gthulhu/main --reps 5 --warmup 10 --duration 60 --seed 20261227 --interval-us 10000 --service-us 2000 --arms eevdf-solo,gthulhu-solo,eevdf-weighted,eevdf-idle,gthulhu-kernel,gthulhu-kernel-boost --out /mnt/out/coloc-tcg
 EOF
 chmod +x rel.sh
@@ -317,7 +317,9 @@ mkdir -p /mnt/out ~/emu-results && PATH=~/vng/bin:$PATH vng --run ~/scx-kernel/b
 ```
 
 It takes about 45 minutes. Leave the host idle meanwhile: anything else running
-there shows up as noise in the guest. Do not use `--fill` with these results.
+there shows up as noise in the guest. Do not use `--fill` with these results. The
+session behind the numbers in the co-location post is in
+[kits/colocation/emulated-20261227](kits/colocation/emulated-20261227).
 
 For planning only: with 4 emulated CPUs on a 4-CPU container, the guest took about
 22 seconds to reach a shell, the whole check 2 to 3 minutes, and a Bash loop ran
