@@ -22,6 +22,9 @@ func (svc *Service) resolveNodesForPolicy(ctx context.Context, policy *domain.No
 	if len(policy.NodeSelectors) == 0 && len(policy.NodeNames) == 0 && len(policy.DRASelectors) == 0 {
 		return nil, nil
 	}
+	if err := validateDRASelectors(policy); err != nil {
+		return nil, err
+	}
 
 	var candidates map[string]*domain.Node
 	haveCandidates := false
@@ -54,6 +57,13 @@ func (svc *Service) resolveNodesForPolicy(ctx context.Context, policy *domain.No
 		results = append(results, node)
 	}
 	return results, nil
+}
+
+func validateDRASelectors(policy *domain.NodeSchedulingPolicy) error {
+	if err := domain.ValidateDRASelectors(policy.DRASelectors); err != nil {
+		return errs.NewHTTPStatusError(http.StatusBadRequest, err.Error(), err)
+	}
+	return nil
 }
 
 // intersectNodes intersects the running candidate set with a newly queried
@@ -102,6 +112,9 @@ func (svc *Service) CreateNodeSchedulingPolicy(ctx context.Context, operator *do
 	}
 
 	if err := svc.Repo.InsertNodePolicyAndIntents(ctx, policy, intents); err != nil {
+		if errors.Is(err, domain.ErrNodePolicyCRDRejected) {
+			return errs.NewHTTPStatusError(http.StatusInternalServerError, domain.ErrNodePolicyCRDRejected.Error(), err)
+		}
 		return fmt.Errorf("insert node policy and intents into repository: %w", err)
 	}
 
@@ -217,6 +230,9 @@ func (svc *Service) UpdateNodeSchedulingPolicy(ctx context.Context, operator *do
 	policy.UpdaterID = operatorID
 
 	if err := svc.Repo.UpdateNodePolicy(ctx, policy); err != nil {
+		if errors.Is(err, domain.ErrNodePolicyCRDRejected) {
+			return errs.NewHTTPStatusError(http.StatusInternalServerError, domain.ErrNodePolicyCRDRejected.Error(), err)
+		}
 		return fmt.Errorf("update node policy: %w", err)
 	}
 	if err := svc.Repo.DeleteNodeIntentsByPolicyID(ctx, policyObjID); err != nil {

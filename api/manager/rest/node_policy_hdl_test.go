@@ -37,6 +37,17 @@ func TestManagerNodePolicyPreviewInvalidRegexReturnsWarning(t *testing.T) {
 	}
 }
 
+func TestManagerNodePolicyPreviewRejectsEmptyDRASelector(t *testing.T) {
+	h := &Handler{Svc: &service.Service{}}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/node-scheduling-policies/preview",
+		strings.NewReader(`{"policy":{"draSelectors":[{}]}}`))
+	req = req.WithContext(h.SetClaimsInContext(req.Context(), domain.Claims{}))
+	w := httptest.NewRecorder()
+	h.PreviewNodeSchedulingPolicy(w, req)
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "draSelectors[0]: empty DRA selector")
+}
+
 func TestManagerNodePolicyPreviewRouteRequiresAuthentication(t *testing.T) {
 	h := &Handler{}
 	e := echo.New()

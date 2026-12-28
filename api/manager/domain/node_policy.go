@@ -1,9 +1,11 @@
 package domain
 
 import (
+	"fmt"
 	dmdomain "github.com/Gthulhu/api/decisionmaker/domain"
 	"github.com/Gthulhu/api/pkg/util"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"slices"
 )
 
 // DRASelector matches nodes whose DRA (resource.k8s.io) inventory, as
@@ -25,6 +27,19 @@ type DRASelector struct {
 	Driver      string          `bson:"driver,omitempty"`
 	DeviceClass string          `bson:"deviceClass,omitempty"`
 	Attributes  []LabelSelector `bson:"attributes,omitempty"`
+}
+
+// ValidateDRASelectors rejects a selector that names no driver, class or attribute. It would match
+// every node with a DRA device, and it is also what remains of a driver-only selector when an
+// outdated CRD drops the driver field.
+func ValidateDRASelectors(selectors []DRASelector) error {
+	for i, s := range selectors {
+		if s.Driver == "" && s.DeviceClass == "" &&
+			!slices.ContainsFunc(s.Attributes, func(a LabelSelector) bool { return a.Key != "" }) {
+			return fmt.Errorf("draSelectors[%d]: %w", i, ErrEmptyDRASelector)
+		}
+	}
+	return nil
 }
 
 // NodeSchedulingPolicy describes how to find processes that are not

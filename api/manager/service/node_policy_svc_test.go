@@ -272,3 +272,33 @@ func TestDeleteNodeSchedulingPolicyNotFound(t *testing.T) {
 	err := svc.DeleteNodeSchedulingPolicy(context.Background(), claims, bson.NewObjectID().Hex())
 	require.Error(t, err)
 }
+
+// The mock adapter has no expectations: an empty DRA selector must be rejected before any node query,
+// even next to selectors that would narrow the match.
+func TestNodePolicyRejectsEmptyDRASelector(t *testing.T) {
+	svc := &Service{K8SAdapter: domain.NewMockK8SAdapter(t)}
+	claims := newTestClaims(t)
+	policy := func() *domain.NodeSchedulingPolicy {
+		return &domain.NodeSchedulingPolicy{
+			NodeNames:    []string{"node-a"},
+			DRASelectors: []domain.DRASelector{{Driver: "gpu.example.com"}, {}},
+			CommandRegex: "^worker$",
+		}
+	}
+
+	check := func(err error) {
+		t.Helper()
+		httpErr, ok := errs.IsHTTPStatusError(err)
+		require.True(t, ok, "%v", err)
+		assert.Equal(t, http.StatusBadRequest, httpErr.StatusCode)
+		assert.Contains(t, httpErr.Message, "draSelectors[1]: empty DRA selector")
+	}
+	check(svc.CreateNodeSchedulingPolicy(context.Background(), claims, policy()))
+	// Preview reports a missing or invalid regex as a warning, but that must not hide this error.
+	for _, regex := range []string{"^worker$", "", "("} {
+		p := policy()
+		p.CommandRegex = regex
+		_, err := svc.PreviewNodeSchedulingPolicy(context.Background(), claims, "", p)
+		check(err)
+	}
+}

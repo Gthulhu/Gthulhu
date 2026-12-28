@@ -59,6 +59,9 @@ func (a *Adapter) QueryNodesByDRA(ctx context.Context, opt *domain.QueryNodesByD
 	if len(opt.DRASelectors) == 0 {
 		return nil, nil
 	}
+	if err := domain.ValidateDRASelectors(opt.DRASelectors); err != nil {
+		return nil, err
+	}
 
 	slices, version, err := a.listResourceSlices(ctx)
 	if err != nil {
