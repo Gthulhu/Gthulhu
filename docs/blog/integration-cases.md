@@ -25,7 +25,8 @@ Four things rule a case out or weaken it:
 - **Linux has per-thread tools as well.** `nice` needs a change in the application but no
   privilege. `SCHED_FIFO` needs `CAP_SYS_NICE`. A case must be compared with these, not only with
   Pod weights. What Gthulhu can add to them is operation from outside: no change to the
-  application, no privilege in the Pod, one policy per node.
+  application, no privilege in the Pod, one policy per node. That advantage is not unique either: a
+  privileged agent on the node could run `renice` or `chrt` on the same threads.
 - **CPU requests lose their weight on a node with Gthulhu.** Every thread without a policy
   competes as an equal.
 - **Policies arrive by polling, every 5 seconds by default,** and match thread IDs in kernel
