@@ -1,0 +1,39 @@
+{
+ "case": "stream",
+ "args": {
+  "gthulhu": "/mnt/lab/bin/main-ab",
+  "arms": "eevdf-solo,eevdf-weighted,eevdf-nice,eevdf-fifo,gthulhu-kernel,gthulhu-kernel-boost",
+  "reps": 5,
+  "duration": 60.0,
+  "warmup": 10.0,
+  "priority": 1,
+  "slice_us": 5000,
+  "seed": 20261229,
+  "out": "/mnt/out/n2-game-streaming",
+  "smoke": false,
+  "fps": 30.0,
+  "width": 480,
+  "height": 270,
+  "enc_threads": 2,
+  "bg_threads": 4,
+  "bg_burst_us": 20000,
+  "bg_pause_us": 20000,
+  "batch_procs": 8,
+  "variants": {}
+ },
+ "env": {
+  "kernel": "7.0.0-56-generic",
+  "machine": "x86_64",
+  "cpu": "QEMU TCG CPU version 2.5+",
+  "nproc": 4,
+  "smt": "0",
+  "governor": "n/a",
+  "virt": "qemu",
+  "preempt": "full (lazy)",
+  "cmdline_flags": [],
+  "ipu": 576.923,
+  "sched_ext_present": true,
+  "gthulhu_sha256": "ef36c173e41817440d7a1ef75f3f77769366b5140218294ea1c19a09aefe7556",
+  "gthulhu_commit": ""
+ }
+}

@@ -33,3 +33,8 @@ the critical ones.
 | `frame_p50/p99/p999_us` | frame due → last byte encoded |
 | `late_pct` | frames not done when the next one is due |
 | `helper_units_per_s`, `batch_units_per_s`, `batch_rel_pct` | as in the game server kit |
+
+## Emulated sessions
+
+[28 December 2026](emulated-20261228), labeled reference data. Parameters:
+`--width 480 --height 270 --fps 30 --enc-threads 2 --reps 5 --warmup 10 --duration 60`.
