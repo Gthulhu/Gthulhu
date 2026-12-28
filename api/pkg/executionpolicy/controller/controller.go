@@ -164,35 +164,44 @@ func (rules Rules) Step(plan *policy.ExecutionPlan, roleName string, prev Decisi
 
 	pStep, sStep := rules.priorityStep(), rules.timeSliceStep()
 	next := d.Before
+	var clamped bool
 	switch {
 	case signal.BackgroundWaitPerRun > rules.BackgroundBudget:
 		// Safety back-off bypasses cooldown so background starvation is relieved promptly.
+		// Weakening moves positive priorities up toward MaxPriority (and then 0 if AllowDeboost).
 		d.Rule = RuleBackgroundStarved
-		next.Priority -= pStep
-		next.TimeSlice -= sStep
+		var pClamped, sClamped bool
+		next.Priority, pClamped = stepPriority(d.Before.Priority, -pStep, *bounds)
+		next.TimeSlice, sClamped = clampTimeSlice(d.Before.TimeSlice-sStep, *bounds)
+		clamped = pClamped || sClamped
 	case !signal.SafeToPreempt:
-		// Preemption guard bypasses cooldown and caps any dynamic boost to static baseline.
+		// Preemption guard bypasses cooldown and caps any dynamic boost to static baseline
+		// without strengthening a role that already backed off.
 		d.Rule = RuleUnsafeToPreempt
-		next.Priority = min(next.Priority, base.Priority)
-		next.TimeSlice = min(next.TimeSlice, base.TimeSlice)
+		next.Priority = weakerPriority(d.Before.Priority, base.Priority)
+		next.TimeSlice = min(d.Before.TimeSlice, base.TimeSlice)
 	case !d.ChangedAt.IsZero() && tick.At.Sub(d.ChangedAt) < rules.Cooldown:
 		d.Rule = RuleCooldown
 	case signal.DeviceFeederStarved:
 		d.Rule = RuleDeviceFeederStarved
-		next.Priority += pStep
-		next.TimeSlice += sStep
+		var pClamped, sClamped bool
+		next.Priority, pClamped = stepPriority(d.Before.Priority, pStep, *bounds)
+		next.TimeSlice, sClamped = clampTimeSlice(d.Before.TimeSlice+sStep, *bounds)
+		clamped = pClamped || sClamped
 	case signal.WaitPerRun > rules.WaitBudget:
 		d.Rule = RuleRuntimeSLOPressure
-		next.Priority += pStep
-		next.TimeSlice += sStep
+		var pClamped, sClamped bool
+		next.Priority, pClamped = stepPriority(d.Before.Priority, pStep, *bounds)
+		next.TimeSlice, sClamped = clampTimeSlice(d.Before.TimeSlice+sStep, *bounds)
+		clamped = pClamped || sClamped
 	case d.Before != base:
 		d.Rule, next = RuleRecover, base
 	default:
 		d.Rule, next = RuleSteady, base
 	}
 
-	d.After = clampParams(next, *bounds)
-	d.Clamped = d.After != next
+	d.After = next
+	d.Clamped = clamped
 	if d.After != d.Before {
 		d.ChangedAt = tick.At
 	}
@@ -230,15 +239,58 @@ func validSignal(s *Signals, compiledAt, tickAt time.Time, maxAge time.Duration)
 	return !s.ObservedAt.Before(compiledAt) && !s.ObservedAt.After(tickAt) && tickAt.Sub(s.ObservedAt) <= maxAge
 }
 
-func clampParams(p Params, b policy.ControllerBounds) Params {
-	minP := max(0, b.MinPriority)
-	maxP := min(b.MaxPriority, policy.MaxClassPriority)
+// stepPriority moves cur by delta strength steps within b's ordered ladder:
+// [0 (if AllowDeboost), MaxPriority, MaxPriority-1, ..., MinPriority].
+// Positive delta strengthens (toward MinPriority); negative delta weakens
+// (toward MaxPriority, and then 0 when AllowDeboost is set).
+func stepPriority(cur, delta int, b policy.ControllerBounds) (int, bool) {
+	maxRank := b.MaxPriority - b.MinPriority
+	if b.AllowDeboost {
+		maxRank++
+	}
+	target := priorityRank(cur, b) + delta
+	clamped := target < 0 || target > maxRank
+	if target < 0 {
+		target = 0
+	} else if target > maxRank {
+		target = maxRank
+	}
+	return priorityFromRank(target, b), clamped
+}
+
+func priorityRank(p int, b policy.ControllerBounds) int {
+	if p == 0 {
+		return 0
+	}
+	r := b.MaxPriority - p
+	if b.AllowDeboost {
+		r++
+	}
+	return r
+}
+
+func priorityFromRank(r int, b policy.ControllerBounds) int {
+	if b.AllowDeboost {
+		if r == 0 {
+			return 0
+		}
+		return b.MaxPriority - (r - 1)
+	}
+	return b.MaxPriority - r
+}
+
+func weakerPriority(a, b int) int {
+	if policy.PriorityWeaker(a, b) {
+		return a
+	}
+	return b
+}
+
+func clampTimeSlice(slice time.Duration, b policy.ControllerBounds) (time.Duration, bool) {
 	minS := max(time.Nanosecond, b.MinTimeSlice)
 	maxS := min(b.MaxTimeSlice, policy.MaxClassTimeSlice)
-	return Params{
-		Priority:  max(minP, min(p.Priority, maxP)),
-		TimeSlice: max(minS, min(p.TimeSlice, maxS)),
-	}
+	clamped := max(minS, min(slice, maxS))
+	return clamped, clamped != slice
 }
 
 func cloneTick(t Tick) Tick {

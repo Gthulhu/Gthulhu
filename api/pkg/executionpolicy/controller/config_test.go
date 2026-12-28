@@ -15,11 +15,11 @@ func ptr[T any](v T) *T { return &v }
 
 func TestConfigDecodesEveryClassField(t *testing.T) {
 	const body = `{"classes":{"latency-critical":{
-		"priority":10,"minPriority":8,"maxPriority":12,
+		"priority":12,"minPriority":10,"maxPriority":14,"allowDeboost":true,
 		"timeSliceNs":2000000,"minTimeSliceNs":1000000,"maxTimeSliceNs":4000000,
 		"deviceLocal":true}}}`
 	want := policy.ClassTable{policy.ClassLatencyCritical: {
-		Priority: 10, MinPriority: ptr(8), MaxPriority: ptr(12),
+		Priority: 12, MinPriority: ptr(10), MaxPriority: ptr(14), AllowDeboost: true,
 		TimeSlice: 2 * time.Millisecond, MinTimeSlice: ptr(time.Millisecond), MaxTimeSlice: ptr(4 * time.Millisecond),
 		DeviceLocal: true,
 	}}

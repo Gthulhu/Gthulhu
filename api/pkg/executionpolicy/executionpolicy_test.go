@@ -82,6 +82,39 @@ func TestValidateAcceptsIssueExample(t *testing.T) {
 	require.NoError(t, ValidateClassTable(DefaultClasses()))
 }
 
+func TestPriorityOrderingAndBands(t *testing.T) {
+	// Positive levels 1..20 are stronger than 0; lower positive numbers are stronger.
+	assert.True(t, PriorityStronger(1, 2))
+	assert.True(t, PriorityStronger(5, 10))
+	assert.True(t, PriorityStronger(9, 10))
+	assert.True(t, PriorityStronger(10, 11))
+	assert.True(t, PriorityStronger(20, 0))
+	assert.False(t, PriorityStronger(0, 20))
+	assert.False(t, PriorityStronger(0, 0))
+	assert.False(t, PriorityStronger(10, 10))
+	assert.False(t, PriorityStronger(10, 5))
+
+	assert.True(t, PriorityWeaker(0, 20))
+	assert.True(t, PriorityWeaker(0, 5))
+	assert.True(t, PriorityWeaker(10, 5))
+	assert.True(t, PriorityWeaker(11, 10))
+	assert.False(t, PriorityWeaker(5, 10))
+	assert.False(t, PriorityWeaker(10, 10))
+
+	assert.True(t, IsPreemptivePriority(1))
+	assert.True(t, IsPreemptivePriority(9))
+	assert.False(t, IsPreemptivePriority(0))
+	assert.False(t, IsPreemptivePriority(10))
+	assert.False(t, IsPreemptivePriority(20))
+
+	assert.True(t, SamePriorityBand(1, 9))
+	assert.True(t, SamePriorityBand(4, 6))
+	assert.True(t, SamePriorityBand(10, 20))
+	assert.False(t, SamePriorityBand(9, 10))
+	assert.False(t, SamePriorityBand(8, 12))
+	assert.False(t, SamePriorityBand(0, 10))
+}
+
 func TestControllerBoundsArePartOfPreview(t *testing.T) {
 	in := readyInput()
 	in.Classes = DefaultClasses()
@@ -102,16 +135,44 @@ func TestControllerBoundsArePartOfPreview(t *testing.T) {
 	require.Equal(t, original.Fingerprint(), fixedPlan.Fingerprint())
 
 	class := in.Classes[ClassLatencyCritical]
-	class.MinPriority = ptr(0)
+	class.MaxPriority = ptr(14)
+	class.AllowDeboost = true
 	class.MaxTimeSlice = ptr(4 * time.Millisecond)
 	in.Classes[ClassLatencyCritical] = class
 	bounded, err := Compile(in)
 	require.NoError(t, err)
-	require.Equal(t, &ControllerBounds{MinPriority: 0, MaxPriority: 10, MinTimeSlice: 2 * time.Millisecond, MaxTimeSlice: 4 * time.Millisecond}, bounded.Roles[0].Bounds)
+	require.Equal(t, &ControllerBounds{
+		MinPriority:  10,
+		MaxPriority:  14,
+		AllowDeboost: true,
+		MinTimeSlice: 2 * time.Millisecond,
+		MaxTimeSlice: 4 * time.Millisecond,
+	}, bounded.Roles[0].Bounds)
 	require.NotEqual(t, original.Fingerprint(), bounded.Fingerprint())
 
 	require.True(t, bounded.Roles[0].Bounds.Contains(0, 2*time.Millisecond))
-	require.False(t, bounded.Roles[0].Bounds.Contains(11, 2*time.Millisecond))
+	require.True(t, bounded.Roles[0].Bounds.Contains(10, 2*time.Millisecond))
+	require.True(t, bounded.Roles[0].Bounds.Contains(14, 2*time.Millisecond))
+	require.False(t, bounded.Roles[0].Bounds.Contains(9, 2*time.Millisecond))
+	require.False(t, bounded.Roles[0].Bounds.Contains(15, 2*time.Millisecond))
+
+	// Without AllowDeboost, priority 0 is outside the bounds.
+	noDeboost := *bounded.Roles[0].Bounds
+	noDeboost.AllowDeboost = false
+	require.False(t, noDeboost.Contains(0, 2*time.Millisecond))
+
+	// AllowDeboost alone is a modulation bound and changes the preview fingerprint.
+	deboostOnly := DefaultClasses()
+	lc := deboostOnly[ClassLatencyCritical]
+	lc.AllowDeboost = true
+	deboostOnly[ClassLatencyCritical] = lc
+	inDeboost := readyInput()
+	inDeboost.Classes = deboostOnly
+	deboostPlan, err := Compile(inDeboost)
+	require.NoError(t, err)
+	require.NotNil(t, deboostPlan.Roles[0].Bounds)
+	require.True(t, deboostPlan.Roles[0].Bounds.AllowDeboost)
+	require.NotEqual(t, original.Fingerprint(), deboostPlan.Fingerprint())
 
 	raw, err := json.Marshal(bounded)
 	require.NoError(t, err)
@@ -121,27 +182,45 @@ func TestControllerBoundsArePartOfPreview(t *testing.T) {
 	require.Equal(t, bounded.Roles[0].Bounds, decoded.Roles[0].Bounds)
 
 	*class.MinPriority = 11
-	require.Zero(t, bounded.Roles[0].Bounds.MinPriority)
+	require.Equal(t, 10, bounded.Roles[0].Bounds.MinPriority)
 	require.Error(t, ValidateClassTable(in.Classes))
 
+	// Valid preemptive-band bounds (1..9) are accepted.
+	require.NoError(t, ValidateClassTable(ClassTable{
+		ClassCommunicationProgress: {Priority: 5, MinPriority: ptr(3), MaxPriority: ptr(9), AllowDeboost: true, TimeSlice: time.Millisecond},
+	}))
+
 	// Non-boosting classes without modulation bounds remain valid, while any
-	// modulation range (priority or time slice) on a Priority 0 class is rejected.
+	// modulation range (priority, allowDeboost, or time slice) on a Priority 0
+	// class, minPriority 0, or bounds crossing the 9/10 boundary are rejected.
 	require.NoError(t, ValidateClassTable(ClassTable{
 		ClassBackground: {Priority: 0, TimeSlice: 5 * time.Millisecond},
 	}))
 	for _, bad := range []ClassParams{
 		{Priority: 1, TimeSlice: time.Millisecond, MinPriority: ptr(-1)},
+		{Priority: 1, TimeSlice: time.Millisecond, MinPriority: ptr(0)},
+		{Priority: 10, TimeSlice: time.Millisecond, MinPriority: ptr(0)},
 		{Priority: 1, TimeSlice: time.Millisecond, MinPriority: ptr(2)},
 		{Priority: 1, TimeSlice: time.Millisecond, MaxPriority: ptr(0)},
-		{Priority: 1, TimeSlice: time.Millisecond, MaxPriority: ptr(MaxClassPriority + 1)},
+		{Priority: 10, TimeSlice: time.Millisecond, MinPriority: ptr(9), MaxPriority: ptr(12)},
+		{Priority: 10, TimeSlice: time.Millisecond, MinPriority: ptr(8), MaxPriority: ptr(12)},
+		{Priority: 5, TimeSlice: time.Millisecond, MinPriority: ptr(4), MaxPriority: ptr(10)},
+		{Priority: 9, TimeSlice: time.Millisecond, MaxPriority: ptr(10)},
+		{Priority: 10, TimeSlice: time.Millisecond, MaxPriority: ptr(MaxClassPriority + 1)},
 		{Priority: 1, TimeSlice: time.Millisecond, MaxTimeSlice: ptr(MaxClassTimeSlice + 1)},
 		{Priority: 1, TimeSlice: time.Millisecond, MinTimeSlice: ptr(time.Duration(0))},
 		{Priority: 1, TimeSlice: 2 * time.Millisecond, MinTimeSlice: ptr(3 * time.Millisecond)},
 		{Priority: 0, TimeSlice: time.Millisecond, MaxPriority: ptr(1)},
+		{Priority: 0, TimeSlice: time.Millisecond, AllowDeboost: true},
 		{Priority: 0, TimeSlice: 5 * time.Millisecond, MinTimeSlice: ptr(2 * time.Millisecond), MaxTimeSlice: ptr(10 * time.Millisecond)},
 	} {
-		require.Error(t, ValidateClassTable(ClassTable{ClassLatencyCritical: bad}))
+		require.Error(t, ValidateClassTable(ClassTable{ClassLatencyCritical: bad}), "params: %+v", bad)
 	}
+
+	err = ValidateClassTable(ClassTable{ClassLatencyCritical: {Priority: 10, MinPriority: ptr(9), MaxPriority: ptr(12), TimeSlice: time.Millisecond}})
+	require.ErrorContains(t, err, "preemption boundary")
+	err = ValidateClassTable(ClassTable{ClassLatencyCritical: {Priority: 10, MinPriority: ptr(0), MaxPriority: ptr(12), TimeSlice: time.Millisecond}})
+	require.ErrorContains(t, err, "allowDeboost")
 }
 
 func TestValidateRejects(t *testing.T) {

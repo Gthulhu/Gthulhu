@@ -146,8 +146,13 @@ execution-class table is:
 | `throughput-oriented` | 0 | 20 ms | no | — |
 | `background` | 0 | 5 ms | no | — |
 
-Priority follows strategy semantics (> 0 boosts, 0 does not). Admins may
-supply their own table, bounded to priority ≤ 20 and time slice ≤ 100 ms.
+Priority follows qumun strategy semantics: levels `1..9` are preemptive,
+`10..20` apply decreasing virtual-time reduction (lower positive value is
+stronger), and `0` is non-boosting. Admins may supply their own table, bounded
+to priority `<= 20` and time slice `<= 100 ms`. Per-class Phase 6 controller
+bounds must stay within one priority band (`1..9` or `10..20`) so closed-loop
+adjustment cannot toggle preemption; `allowDeboost` explicitly permits
+sustained background-starvation backoff to step past `maxPriority` to `0`.
 
 Explicit non-goals for Phase 4: adaptive ML/RL, unconstrained priority
 tuning, GPU-kernel scheduling, moving tasks outside the DRA/cgroup CPU

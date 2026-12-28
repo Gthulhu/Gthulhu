@@ -159,13 +159,13 @@ func TestReplay(t *testing.T) {
 		})
 	}
 	trace[1].Signals = trace[0].Signals                          // duplicate sample
-	trace[3].Signals.BackgroundWaitPerRun = 5 * time.Millisecond // step down 6 -> 5
-	trace[4].Signals.BackgroundWaitPerRun = 5 * time.Millisecond // step down 5 -> 4
-	trace[6].Signals.DeviceFeederStarved = true                  // cooldown elapsed, step up 4 -> 5
+	trace[3].Signals.BackgroundWaitPerRun = 5 * time.Millisecond // back off 4 -> 5
+	trace[4].Signals.BackgroundWaitPerRun = 5 * time.Millisecond // back off 5 -> 6
+	trace[6].Signals.DeviceFeederStarved = true                  // cooldown elapsed, strengthen 6 -> 5
 	trace[7].Signals = nil                                       // missing telemetry -> static (5)
 	trace[8].Signals.SafeToPreempt = false                       // unsafe -> capped at static (5)
 	trace[9].Signals.WaitPerRun = 500 * time.Microsecond         // at base, calm -> steady
-	trace[10].Signals.WaitPerRun = 2 * time.Millisecond          // pressure -> 5 -> 6
+	trace[10].Signals.WaitPerRun = 2 * time.Millisecond          // pressure -> 5 -> 4
 	// tick 11 (t+12s == BoostExpiresAt) -> boost expired -> inactive
 
 	decisions, err := rules.Replay(plan, "decode", trace)
@@ -185,7 +185,7 @@ func TestReplay(t *testing.T) {
 		RuleRuntimeSLOPressure,
 		RuleInactive,
 	}
-	wantPriorities := []int{6, 6, 6, 5, 4, 4, 5, 5, 5, 5, 6, 0}
+	wantPriorities := []int{4, 4, 4, 5, 6, 6, 5, 5, 5, 5, 4, 0}
 	for i, wantRule := range wantRules {
 		got := decisions[i]
 		require.Equal(t, wantRule, got.Rule, "tick %d", i)
@@ -232,62 +232,212 @@ func TestReplay(t *testing.T) {
 	require.Equal(t, before, after)
 }
 
-// Regression test: stepping a boosting role down to MinPriority == 0 must hold
-// at 0 instead of resetting back to the static baseline on the next tick.
-func TestMinPriorityZeroDoesNotOscillate(t *testing.T) {
-	plan, rules := testPlan()
-	plan.Roles[0].Priority = 2
-	plan.Roles[0].Bounds = &policy.ControllerBounds{
-		MinPriority:  0,
-		MaxPriority:  4,
-		MinTimeSlice: time.Millisecond,
-		MaxTimeSlice: 4 * time.Millisecond,
-	}
+// Regression test: stepping a boosting role past MaxPriority to 0 via
+// AllowDeboost must weaken monotonically (never counting down through 1) and
+// hold at 0 instead of oscillating back to the static baseline on the next tick.
+func TestAllowDeboostToZeroDoesNotOscillate(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		base     int
+		bounds   policy.ControllerBounds
+		wantPrio []int
+		wantHeld []int
+	}{
+		{
+			name: "vtime band 10..11 -> 0",
+			base: 10,
+			bounds: policy.ControllerBounds{
+				MinPriority:  10,
+				MaxPriority:  11,
+				AllowDeboost: true,
+				MinTimeSlice: time.Millisecond,
+				MaxTimeSlice: 4 * time.Millisecond,
+			},
+			// 10 -> 11 -> 0 -> clamped at 0 -> recover to 10 -> cooldown -> steady.
+			wantPrio: []int{11, 0, 0, 10, 10, 10},
+			wantHeld: []int{11, 0, 0, 10},
+		},
+		{
+			name: "preemptive band 8..9 -> 0",
+			base: 8,
+			bounds: policy.ControllerBounds{
+				MinPriority:  7,
+				MaxPriority:  9,
+				AllowDeboost: true,
+				MinTimeSlice: time.Millisecond,
+				MaxTimeSlice: 4 * time.Millisecond,
+			},
+			// 8 -> 9 -> 0 -> clamped at 0 -> recover to 8 -> cooldown -> steady.
+			wantPrio: []int{9, 0, 0, 8, 8, 8},
+			wantHeld: []int{9, 0, 0, 8},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, rules := testPlan()
+			plan.Roles[0].Priority = tc.base
+			b := tc.bounds
+			plan.Roles[0].Bounds = &b
 
-	at := func(sec int) time.Time { return plan.CompiledAt.Add(time.Duration(sec) * time.Second) }
-	trace := []Tick{
-		{At: at(1), Signals: &Signals{ObservedAt: at(1), Window: time.Second, BackgroundWaitPerRun: 6 * time.Millisecond, SafeToPreempt: false}},
-		{At: at(2), Signals: &Signals{ObservedAt: at(2), Window: time.Second, BackgroundWaitPerRun: 6 * time.Millisecond, SafeToPreempt: false}},
-		{At: at(3), Signals: &Signals{ObservedAt: at(3), Window: time.Second, BackgroundWaitPerRun: 6 * time.Millisecond, SafeToPreempt: false}},
-		{At: at(4), Signals: &Signals{ObservedAt: at(4), Window: time.Second, WaitPerRun: 500 * time.Microsecond, SafeToPreempt: true}},
-		{At: at(5), Signals: &Signals{ObservedAt: at(5), Window: time.Second, WaitPerRun: 500 * time.Microsecond, SafeToPreempt: true}},
-		{At: at(6), Signals: &Signals{ObservedAt: at(6), Window: time.Second, WaitPerRun: 500 * time.Microsecond, SafeToPreempt: true}},
-	}
-	decisions, err := rules.Replay(plan, "decode", trace)
-	require.NoError(t, err)
+			at := func(sec int) time.Time { return plan.CompiledAt.Add(time.Duration(sec) * time.Second) }
+			trace := []Tick{
+				{At: at(1), Signals: &Signals{ObservedAt: at(1), Window: time.Second, BackgroundWaitPerRun: 6 * time.Millisecond, SafeToPreempt: false}},
+				{At: at(2), Signals: &Signals{ObservedAt: at(2), Window: time.Second, BackgroundWaitPerRun: 6 * time.Millisecond, SafeToPreempt: false}},
+				{At: at(3), Signals: &Signals{ObservedAt: at(3), Window: time.Second, BackgroundWaitPerRun: 6 * time.Millisecond, SafeToPreempt: false}},
+				{At: at(4), Signals: &Signals{ObservedAt: at(4), Window: time.Second, WaitPerRun: 500 * time.Microsecond, SafeToPreempt: true}},
+				{At: at(5), Signals: &Signals{ObservedAt: at(5), Window: time.Second, WaitPerRun: 500 * time.Microsecond, SafeToPreempt: true}},
+				{At: at(6), Signals: &Signals{ObservedAt: at(6), Window: time.Second, WaitPerRun: 500 * time.Microsecond, SafeToPreempt: true}},
+			}
+			decisions, err := rules.Replay(plan, "decode", trace)
+			require.NoError(t, err)
 
-	// 2 -> 1 -> 0 -> stays clamped at 0 -> recovers to 2 -> cooldown at 2 -> steady at 2.
-	require.Equal(t, []int{1, 0, 0, 2, 2, 2}, []int{
-		decisions[0].After.Priority,
-		decisions[1].After.Priority,
-		decisions[2].After.Priority,
-		decisions[3].After.Priority,
-		decisions[4].After.Priority,
-		decisions[5].After.Priority,
-	})
-	require.Equal(t, RuleBackgroundStarved, decisions[2].Rule)
-	require.True(t, decisions[2].Clamped)
-	require.Equal(t, RuleRecover, decisions[3].Rule)
-	require.Equal(t, RuleCooldown, decisions[4].Rule)
-	require.Equal(t, RuleSteady, decisions[5].Rule)
+			gotPrio := make([]int, len(decisions))
+			for i, d := range decisions {
+				gotPrio[i] = d.After.Priority
+			}
+			require.Equal(t, tc.wantPrio, gotPrio)
+			require.Equal(t, RuleBackgroundStarved, decisions[2].Rule)
+			require.True(t, decisions[2].Clamped)
+			require.Equal(t, RuleRecover, decisions[3].Rule)
+			require.Equal(t, RuleCooldown, decisions[4].Rule)
+			require.Equal(t, RuleSteady, decisions[5].Rule)
 
-	// Cooldown also holds at Priority 0 immediately after stepping down to 0.
-	shortTrace := []Tick{
-		trace[0],
-		trace[1],
-		{At: at(3), Signals: &Signals{ObservedAt: at(3), Window: time.Second, WaitPerRun: 500 * time.Microsecond, SafeToPreempt: true}},
-		trace[3],
+			// Cooldown also holds at Priority 0 immediately after stepping off to 0.
+			shortTrace := []Tick{
+				trace[0],
+				trace[1],
+				{At: at(3), Signals: &Signals{ObservedAt: at(3), Window: time.Second, WaitPerRun: 500 * time.Microsecond, SafeToPreempt: true}},
+				trace[3],
+			}
+			held, err := rules.Replay(plan, "decode", shortTrace)
+			require.NoError(t, err)
+			gotHeld := make([]int, len(held))
+			for i, d := range held {
+				gotHeld[i] = d.After.Priority
+			}
+			require.Equal(t, tc.wantHeld, gotHeld)
+			require.Equal(t, RuleCooldown, held[2].Rule)
+			require.Equal(t, RuleRecover, held[3].Rule)
+		})
 	}
-	held, err := rules.Replay(plan, "decode", shortTrace)
-	require.NoError(t, err)
-	require.Equal(t, []int{1, 0, 0, 2}, []int{
-		held[0].After.Priority,
-		held[1].After.Priority,
-		held[2].After.Priority,
-		held[3].After.Priority,
-	})
-	require.Equal(t, RuleCooldown, held[2].Rule)
-	require.Equal(t, RuleRecover, held[3].Rule)
+}
+
+func TestPriorityDirectionSemantics(t *testing.T) {
+	// Pin every rule's direction on both sides of the 9/10 boundary and including 0:
+	// pressure never weakens, backoff and unsafe_to_preempt never strengthen.
+	for _, tc := range []struct {
+		name   string
+		base   int
+		bounds policy.ControllerBounds
+	}{
+		{
+			name: "vtime band 10..14 with deboost",
+			base: 12,
+			bounds: policy.ControllerBounds{
+				MinPriority:  10,
+				MaxPriority:  14,
+				AllowDeboost: true,
+				MinTimeSlice: time.Millisecond,
+				MaxTimeSlice: 4 * time.Millisecond,
+			},
+		},
+		{
+			name: "vtime band at boundary 10..12 without deboost",
+			base: 10,
+			bounds: policy.ControllerBounds{
+				MinPriority:  10,
+				MaxPriority:  12,
+				AllowDeboost: false,
+				MinTimeSlice: time.Millisecond,
+				MaxTimeSlice: 4 * time.Millisecond,
+			},
+		},
+		{
+			name: "preemptive band 3..8 with deboost",
+			base: 5,
+			bounds: policy.ControllerBounds{
+				MinPriority:  3,
+				MaxPriority:  8,
+				AllowDeboost: true,
+				MinTimeSlice: time.Millisecond,
+				MaxTimeSlice: 4 * time.Millisecond,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, rules := testPlan()
+			rules.Cooldown = 0
+			plan.Roles[0].Priority = tc.base
+			b := tc.bounds
+			plan.Roles[0].Bounds = &b
+
+			at := func(sec int) time.Time { return plan.CompiledAt.Add(time.Duration(sec) * time.Second) }
+
+			// 1. Pressure strengthens (or holds at MinPriority) and never weakens.
+			var prev Decision
+			for s := 1; s <= 4; s++ {
+				sig := &Signals{ObservedAt: at(s), Window: time.Second, WaitPerRun: 2 * time.Millisecond, SafeToPreempt: true}
+				if s%2 == 0 {
+					sig.DeviceFeederStarved = true
+				}
+				d := rules.Step(plan, "decode", prev, Tick{At: at(s), Signals: sig})
+				require.False(t, policy.PriorityWeaker(d.After.Priority, d.Before.Priority), "pressure weakened priority: %+v", d)
+				require.GreaterOrEqual(t, d.After.TimeSlice, d.Before.TimeSlice)
+				require.True(t, policy.SamePriorityBand(d.After.Priority, tc.base), "pressure crossed 9/10 boundary: %+v", d)
+				prev = d
+			}
+			require.Equal(t, tc.bounds.MinPriority, prev.After.Priority)
+
+			// 2. unsafe_to_preempt caps boosted priority back to baseline (never strengthens).
+			dCap := rules.Step(plan, "decode", prev, Tick{
+				At:      at(5),
+				Signals: &Signals{ObservedAt: at(5), Window: time.Second, WaitPerRun: 2 * time.Millisecond, SafeToPreempt: false},
+			})
+			require.Equal(t, RuleUnsafeToPreempt, dCap.Rule)
+			require.Equal(t, tc.base, dCap.After.Priority)
+			require.Equal(t, 2*time.Millisecond, dCap.After.TimeSlice)
+
+			// 3. Sustained background_starved weakens monotonically toward MaxPriority and then 0 (if AllowDeboost).
+			prev = dCap
+			for s := 6; s <= 11; s++ {
+				d := rules.Step(plan, "decode", prev, Tick{
+					At:      at(s),
+					Signals: &Signals{ObservedAt: at(s), Window: time.Second, BackgroundWaitPerRun: 6 * time.Millisecond, SafeToPreempt: false},
+				})
+				require.Equal(t, RuleBackgroundStarved, d.Rule)
+				require.False(t, policy.PriorityStronger(d.After.Priority, d.Before.Priority), "backoff strengthened priority: %+v", d)
+				require.LessOrEqual(t, d.After.TimeSlice, d.Before.TimeSlice)
+				if d.After.Priority != 0 {
+					require.True(t, policy.SamePriorityBand(d.After.Priority, tc.base), "backoff crossed 9/10 boundary: %+v", d)
+				}
+				prev = d
+			}
+			if tc.bounds.AllowDeboost {
+				require.Equal(t, 0, prev.After.Priority)
+			} else {
+				require.Equal(t, tc.bounds.MaxPriority, prev.After.Priority)
+			}
+
+			// 4. unsafe_to_preempt while backed off (or at 0) must NOT strengthen back toward baseline.
+			tHold := plan.CompiledAt.Add(11500 * time.Millisecond)
+			dHold := rules.Step(plan, "decode", prev, Tick{
+				At:      tHold,
+				Signals: &Signals{ObservedAt: tHold, Window: time.Second, WaitPerRun: 2 * time.Millisecond, SafeToPreempt: false},
+			})
+			require.Equal(t, RuleUnsafeToPreempt, dHold.Rule)
+			require.Equal(t, prev.After.Priority, dHold.After.Priority, "unsafe_to_preempt must not strengthen backed-off task")
+
+			// 5. From 0, pressure gently re-enters at MaxPriority (never jumping straight to MinPriority or 1).
+			if tc.bounds.AllowDeboost {
+				tReenter := plan.CompiledAt.Add(11800 * time.Millisecond)
+				dReenter := rules.Step(plan, "decode", dHold, Tick{
+					At:      tReenter,
+					Signals: &Signals{ObservedAt: tReenter, Window: time.Second, WaitPerRun: 2 * time.Millisecond, SafeToPreempt: true},
+				})
+				require.Equal(t, RuleRuntimeSLOPressure, dReenter.Rule)
+				require.Equal(t, tc.bounds.MaxPriority, dReenter.After.Priority)
+			}
+		})
+	}
 }
 
 func TestOutOfOrderSignalFailsClosed(t *testing.T) {
@@ -301,7 +451,7 @@ func TestOutOfOrderSignalFailsClosed(t *testing.T) {
 		Signals: &Signals{ObservedAt: t1, Window: time.Second, WaitPerRun: 2 * time.Millisecond, SafeToPreempt: true},
 	})
 	require.Equal(t, RuleRuntimeSLOPressure, d1.Rule)
-	require.Equal(t, 6, d1.After.Priority)
+	require.Equal(t, 4, d1.After.Priority)
 
 	d2 := rules.Step(plan, "decode", d1, Tick{
 		At:      t2,
@@ -356,16 +506,16 @@ func TestCompareWhatIfScenarios(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, results, 3)
 
-	assert.Equal(t, 5, results["relaxed_budget"].Summary.MaxPriority)
+	assert.Equal(t, 5, results["relaxed_budget"].Summary.MinPriority)
 	assert.Equal(t, 0, results["relaxed_budget"].Summary.Adjustments)
 	assert.Equal(t, 5, results["relaxed_budget"].Summary.RuleCounts[RuleSteady])
 
-	assert.Equal(t, 8, results["conservative"].Summary.MaxPriority)
+	assert.Equal(t, 2, results["conservative"].Summary.MinPriority)
 	assert.Equal(t, 3500*time.Microsecond, results["conservative"].Summary.MaxTimeSlice)
 	assert.Equal(t, 3, results["conservative"].Summary.Adjustments)
 	assert.Equal(t, 2, results["conservative"].Summary.RuleCounts[RuleCooldown])
 
-	assert.Equal(t, 8, results["aggressive"].Summary.MaxPriority)
+	assert.Equal(t, 2, results["aggressive"].Summary.MinPriority)
 	assert.Equal(t, 5*time.Millisecond, results["aggressive"].Summary.MaxTimeSlice)
 	assert.Equal(t, 4, results["aggressive"].Summary.Clamped)
 }
@@ -428,6 +578,23 @@ func TestInvalidInputsAndInvariantChecker(t *testing.T) {
 	staleOverride := good
 	staleOverride.Tick.Signals = nil
 	require.Error(t, VerifyInvariants(freshPlan, "decode", []Decision{staleOverride}))
+
+	// VerifyInvariants catches inverted rule directions.
+	invertedPressure := good
+	invertedPressure.After.Priority = 6 // weakened from 5 -> 6 under pressure
+	require.Error(t, VerifyInvariants(freshPlan, "decode", []Decision{invertedPressure}))
+
+	invertedBackoff := good
+	invertedBackoff.Rule = RuleBackgroundStarved
+	invertedBackoff.Before = Params{Priority: 5, TimeSlice: 2 * time.Millisecond}
+	invertedBackoff.After = Params{Priority: 4, TimeSlice: time.Millisecond} // strengthened 5 -> 4
+	require.Error(t, VerifyInvariants(freshPlan, "decode", []Decision{invertedBackoff}))
+
+	invertedUnsafe := good
+	invertedUnsafe.Rule = RuleUnsafeToPreempt
+	invertedUnsafe.Before = Params{Priority: 4, TimeSlice: 2 * time.Millisecond}
+	invertedUnsafe.After = Params{Priority: 4, TimeSlice: 2 * time.Millisecond} // still stronger than base 5
+	require.Error(t, VerifyInvariants(freshPlan, "decode", []Decision{invertedUnsafe}))
 }
 
 func TestConcurrentReplayRace(t *testing.T) {

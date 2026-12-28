@@ -25,7 +25,7 @@ const (
 	decisionsPath         = "/api/v1/execution-plans/decisions"
 
 	runtimeControllerBody = `{
-		"classes":{"latency-critical":{"priority":10,"minPriority":8,"maxPriority":12,
+		"classes":{"latency-critical":{"priority":12,"minPriority":10,"maxPriority":14,
 			"timeSliceNs":2000000,"minTimeSliceNs":1000000,"maxTimeSliceNs":4000000,"deviceLocal":true}},
 		"rules":{"waitBudgetNs":2000000,"backgroundBudgetNs":4000000,"maxAgeNs":5000000000,"cooldownNs":1000000000},
 		"measure":{"backgroundBudgetNs":4000000,"feederWaitRatioBudget":0.4}}`
@@ -128,13 +128,15 @@ func TestSetRuntimeControllerRejectsBadInput(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 
 	for name, body := range map[string]string{
-		"malformed JSON":       `{`,
-		"duration as a string": `{"rules":{"waitBudgetNs":"2ms"}}`,
-		"empty class table":    `{"classes":{}}`,
-		"priority too high":    `{"classes":{"latency-critical":{"priority":21,"timeSliceNs":2000000}}}`,
-		"incomplete rules":     `{"rules":{"cooldownNs":1000000000}}`,
-		"incomplete measure":   `{"measure":{"backgroundBudgetNs":4000000}}`,
-		"rules, no measure":    `{"rules":{"waitBudgetNs":2000000,"backgroundBudgetNs":4000000,"maxAgeNs":5000000000}}`,
+		"malformed JSON":               `{`,
+		"duration as a string":         `{"rules":{"waitBudgetNs":"2ms"}}`,
+		"empty class table":            `{"classes":{}}`,
+		"priority too high":            `{"classes":{"latency-critical":{"priority":21,"timeSliceNs":2000000}}}`,
+		"bounds cross preemption band": `{"classes":{"latency-critical":{"priority":10,"minPriority":9,"maxPriority":12,"timeSliceNs":2000000}}}`,
+		"minPriority zero":             `{"classes":{"latency-critical":{"priority":10,"minPriority":0,"maxPriority":12,"timeSliceNs":2000000}}}`,
+		"incomplete rules":             `{"rules":{"cooldownNs":1000000000}}`,
+		"incomplete measure":           `{"measure":{"backgroundBudgetNs":4000000}}`,
+		"rules, no measure":            `{"rules":{"waitBudgetNs":2000000,"backgroundBudgetNs":4000000,"maxAgeNs":5000000000}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			code, _ := send(t, engine, http.MethodPut, runtimeControllerPath, token, body)

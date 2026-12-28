@@ -135,7 +135,7 @@ func AssignTasks(plan *ExecutionPlan, in AssignInput) {
 		sort.SliceStable(cands, func(a, b int) bool {
 			pa, pb := plan.Roles[cands[a].role].Priority, plan.Roles[cands[b].role].Priority
 			if pa != pb {
-				return pa < pb
+				return PriorityWeaker(pa, pb)
 			}
 			return cands[a].role < cands[b].role
 		})
@@ -242,7 +242,7 @@ func ResolveCrossPlanConflicts(plans []*ExecutionPlan) {
 		sort.SliceStable(refs, func(a, b int) bool {
 			pa, pb := refs[a].plan.Assignments[refs[a].idx].Priority, refs[b].plan.Assignments[refs[b].idx].Priority
 			if pa != pb {
-				return pa < pb
+				return PriorityWeaker(pa, pb)
 			}
 			return label(refs[a]) < label(refs[b])
 		})

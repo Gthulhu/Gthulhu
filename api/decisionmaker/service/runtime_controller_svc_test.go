@@ -16,7 +16,7 @@ import (
 // are equal in content but share no pointers.
 func testRuntimeControllerConfig() RuntimeControllerConfig {
 	return RuntimeControllerConfig{
-		Classes: boundedClasses(8, 10, 12),
+		Classes: boundedClasses(10, 12, 14),
 		Rules:   defaultControllerRules(),
 		Measure: controller.MeasureConfig{BackgroundBudget: 4 * time.Millisecond, FeederWaitRatioBudget: 0.4},
 	}
@@ -43,7 +43,7 @@ func TestApplyRuntimeControllerSkipsSameConfig(t *testing.T) {
 // A boost needs counters from two cycles, so it only happens if re-sending the
 // config between them keeps the controller's history.
 func TestApplyRuntimeControllerSameConfigKeepsHistory(t *testing.T) {
-	svc, _, stats := controllerSetup(t, boundedClasses(8, 10, 12), defaultControllerRules(), false)
+	svc, _, stats := controllerSetup(t, boundedClasses(10, 12, 14), defaultControllerRules(), false)
 	apply := func() {
 		require.NoError(t, svc.ApplyRuntimeController(testRuntimeControllerConfig()))
 	}
@@ -71,7 +71,7 @@ func TestApplyRuntimeControllerAppliesChange(t *testing.T) {
 	svc := appliedControllerSetup(t)
 
 	changed := testRuntimeControllerConfig()
-	changed.Classes = boundedClasses(8, 10, 14)
+	changed.Classes = boundedClasses(10, 12, 16)
 	require.NoError(t, svc.ApplyRuntimeController(changed))
 	assert.Equal(t, changed, svc.RuntimeController())
 	assert.Empty(t, svc.ExecutionPlans(), "a changed config drops plans so they recompile")
@@ -80,7 +80,7 @@ func TestApplyRuntimeControllerAppliesChange(t *testing.T) {
 	plans := svc.ExecutionPlans()
 	require.NotEmpty(t, plans)
 	require.NotNil(t, plans[0].Roles[0].Bounds)
-	assert.Equal(t, 14, plans[0].Roles[0].Bounds.MaxPriority, "recompiled with the new bounds")
+	assert.Equal(t, 16, plans[0].Roles[0].Bounds.MaxPriority, "recompiled with the new bounds")
 }
 
 func TestApplyRuntimeControllerRejectsInvalid(t *testing.T) {
