@@ -40,6 +40,11 @@ ARMS = {
     "eevdf-equal":          (None, False, True, EQUAL, 0),
     "eevdf-weighted":       (None, False, True, K8S, 0),
     "eevdf-idle":           (None, False, True, K8S, 1),
+    # What Linux offers per thread: helpers at nice 19 (needs no privilege), or the
+    # critical threads in the real-time class (needs CAP_SYS_NICE). Only for cases
+    # that name their helper threads.
+    "eevdf-nice":           (None, False, True, K8S, 0),
+    "eevdf-fifo":           (None, False, True, K8S, 0),
     "gthulhu-solo":         ("kernel", True, False, K8S, 0),
     "gthulhu-kernel":       ("kernel", False, True, K8S, 0),
     "gthulhu-kernel-boost": ("kernel", True, True, K8S, 0),
@@ -192,6 +197,24 @@ def start(proc, use_cg):
                             start_new_session=True)  # own group, so its forks can be killed too
 
 
+def hint(arm, case, pids):
+    """Apply the per-thread hint of an eevdf-nice or eevdf-fifo arm."""
+    if arm == "eevdf-nice":
+        for tid, _, _ in threads(pids, case.helper_comm):
+            os.setpriority(os.PRIO_PROCESS, tid, 19)
+    else:
+        for tid, _, _ in threads(pids, case.boost_comm):
+            os.sched_setscheduler(tid, os.SCHED_FIFO, os.sched_param(1))
+
+
+def hint_lost(arm, case, pids):
+    comm = case.helper_comm if arm == "eevdf-nice" else case.boost_comm
+    ts = threads(pids, comm)
+    ok = (lambda t: os.getpriority(os.PRIO_PROCESS, t) == 19) if arm == "eevdf-nice" else (
+        lambda t: os.sched_getscheduler(t) == os.SCHED_FIFO)
+    return [t for t in ts if not ok(t[0])] or (not ts and "no thread matched")
+
+
 def run_arm(arm, case, a, ipu, prefix):
     v = a.variants.get(arm, {})
     binary, slice_us = v.get("gthulhu", a.gthulhu), v.get("slice_us", a.slice_us)
@@ -217,6 +240,8 @@ def run_arm(arm, case, a, ipu, prefix):
             gth.attach()
         res["scx_before"] = before = scx_state()
         res["loadavg"] = read("/proc/loadavg")
+        if hasattr(case, "prepare"):
+            case.prepare(a, BIN)
         begin = time.monotonic_ns() + 1_000_000_000
         common = ["--start-ns", begin, "--ipu", ipu, "--warmup", a.warmup, "--duration", a.duration]
         for p in case.procs(a):
@@ -228,16 +253,25 @@ def run_arm(arm, case, a, ipu, prefix):
         if server:
             server.pids = lat
 
+        hinted = arm in ("eevdf-nice", "eevdf-fifo")
+        if hinted:
+            time.sleep(max(0, begin / 1e9 + a.warmup / 2 - time.monotonic()))
+            hint(arm, case, lat)
+
         # Sample the scheduler and its CPU time only inside the measured window.
         t0 = begin / 1e9
         time.sleep(max(0, t0 + a.warmup - time.monotonic()))
         boosted = threads(lat, case.boost_comm)
         cpu0 = gth.cpu_s() if gth else None
-        seen = set()
+        seen, lost = set(), "never checked"
         while time.monotonic() - t0 < a.warmup + a.duration:
             seen.add(tuple(sorted(scx_state().items())))
+            if hinted and time.monotonic() - t0 < a.warmup + a.duration - 0.5:  # later, threads start to exit
+                lost = hint_lost(arm, case, lat)
             time.sleep(min(1, max(0.01, t0 + a.warmup + a.duration - time.monotonic())))
         cpu1 = gth.cpu_s() if gth else None
+        if hinted and lost:
+            bad(f"per-thread hint missing near the end: {lost}")
 
         res["workload"] = {}
         for name, k in kids.items():
@@ -354,6 +388,8 @@ def main(case):
         ap.error(f"unknown arms {unknown}; known: {list(ARMS)}")
     a.variants = dict(a.variant)
     del a.variant
+    if not hasattr(case, "helper_comm") and {"eevdf-nice", "eevdf-fifo"} & set(arms):
+        ap.error("this case has no helper threads, so no eevdf-nice or eevdf-fifo arm")
     arms += a.variants
     a.arms = ",".join(arms)
     if a.priority < 1:
@@ -376,7 +412,7 @@ def main(case):
         signal.signal(sig, lambda *_: sys.exit("interrupted"))
     if not a.smoke:
         cgroup_setup()  # before anything slow, so a wrong host fails at once
-    subprocess.run(["make", "-s", "-C", HERE], check=True)
+    subprocess.run(["make", "-s", "-C", HERE, "all", *(f"bin/{p}" for p in getattr(case, "programs", []))], check=True)
     ipu = float(subprocess.run([f"{BIN}/calib"], capture_output=True, text=True, check=True).stdout)
     out = a.out or os.path.join(case.dir, "results", datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
     os.makedirs(out)

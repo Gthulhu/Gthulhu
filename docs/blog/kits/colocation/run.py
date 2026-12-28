@@ -12,7 +12,7 @@ import bench  # noqa: E402
 class Colocation:
     __doc__ = __doc__
     name, dir, boost_comm = "coloc", DIR, r"^latprobe$"
-    arms = list(bench.ARMS)
+    arms = [x for x in bench.ARMS if x not in ("eevdf-nice", "eevdf-fifo")]
 
     @staticmethod
     def args(ap):

@@ -70,6 +70,12 @@ def cell(vals, arm, metric):
 COLS = {
     "coloc": ["resp_p50_us", "resp_p99_us", "resp_p999_us", "wake_p99_us", "batch_units_per_s", "batch_rel_pct"],
     "llm": ["step_p50_us", "step_p99_us", "gpu_idle_p99_us", "gpu_busy_pct", "ttft_p99_us", "batch_units_per_s", "batch_rel_pct"],
+    "game": ["tick_p50_us", "tick_p99_us", "tick_p999_us", "overrun_pct", "start_p99_us", "helper_units_per_s",
+             "batch_units_per_s", "batch_rel_pct"],
+    "stream": ["frame_p50_us", "frame_p99_us", "frame_p999_us", "late_pct", "helper_units_per_s", "batch_units_per_s",
+               "batch_rel_pct"],
+    "kv": ["get_p50_us", "get_p99_us", "get_p999_us", "put_p99_us", "l0_files", "pending_compaction_bytes",
+           "batch_units_per_s", "batch_rel_pct"],
     "upf": ["fwd_p50_us", "fwd_p99_us", "fwd_p999_us", "loss_pct", "gen_late_p99_us", "batch_units_per_s", "batch_rel_pct"],
 }
 

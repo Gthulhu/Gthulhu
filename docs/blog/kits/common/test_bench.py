@@ -79,6 +79,26 @@ class Harness(unittest.TestCase):
         self.assertTrue(r["valid"], r["invalid_reasons"])
         self.assertEqual({t[2] for t in r["boosted_threads"]}, {"upf-worker"})
 
+    def test_cases_with_helper_threads(self):
+        for case, header, comm in (("game-server", "stdio.h", "game-tick"), ("game-streaming", "x264.h", "frame-enc"),
+                                   ("rocksdb", "rocksdb/c.h", "kv-read")):
+            with self.subTest(case):
+                if not os.path.exists(f"/usr/include/{header}"):
+                    self.skipTest(f"{header} is not installed")
+                r, _, _ = self.run_kit(case=case)
+                self.assertTrue(r["valid"], r["invalid_reasons"])
+                names = {t[2] for t in r["boosted_threads"]}
+                self.assertIn(comm, names)
+                self.assertFalse({n for n in names if n.startswith(("helper", "rocksdb"))})
+
+    def test_per_thread_hints(self):
+        for arm in ("eevdf-nice", "eevdf-fifo"):
+            with self.subTest(arm):
+                if arm == "eevdf-fifo" and os.geteuid():
+                    self.skipTest("needs root")
+                r, _, _ = self.run_kit(arm=arm, case="game-server")
+                self.assertTrue(r["valid"], r["invalid_reasons"])
+
     def test_failures_invalidate(self):
         pool = ThreadPoolExecutor()
         runs = {f: pool.submit(self.run_kit, f) for f in ("eject", "flap", "nofetch", "noattach")}
