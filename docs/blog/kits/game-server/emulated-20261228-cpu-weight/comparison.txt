@@ -1,0 +1,49 @@
+# Without a policy
+
+## gthulhu-kernel against eevdf-weighted
+3cpu: p50 -17.8% (5/5 lower); p99 -59.5% (5/5 lower); p99.9 -76.3% (5/5 lower); helpers +13.8% (0/5 lower); batch -15.0% (3/5 lower)
+4cpu: p50 -25.5% (5/5 lower); p99 -58.9% (5/5 lower); p99.9 -59.9% (5/5 lower); helpers +19.7% (0/5 lower); batch -21.8% (5/5 lower)
+=> BEATS
+
+## gthulhu-kernel against eevdf-nice
+3cpu: p50 +15.1% (0/5 lower); p99 +4.2% (1/5 lower); p99.9 +12.9% (3/5 lower); helpers +64.0% (0/5 lower); batch -40.0% (5/5 lower)
+4cpu: p50 +5.6% (2/5 lower); p99 -18.5% (4/5 lower); p99.9 -28.0% (5/5 lower); helpers +53.2% (0/5 lower); batch -40.0% (5/5 lower)
+=> INCONCLUSIVE: tie, beats
+
+## gthulhu-kernel against eevdf-fifo
+3cpu: p50 +19.9% (0/5 lower); p99 +5.0% (1/5 lower); p99.9 +24.6% (1/5 lower); helpers +8.5% (0/5 lower); batch -21.1% (5/5 lower)
+4cpu: p50 +7.5% (1/5 lower); p99 +8.0% (1/5 lower); p99.9 +17.0% (1/5 lower); helpers +21.5% (0/5 lower); batch -27.6% (5/5 lower)
+=> TIE
+
+## gthulhu-kernel against old
+3cpu: p50 -99.9% (5/5 lower); p99 -99.9% (5/5 lower); p99.9 -99.9% (5/5 lower); helpers +34.4% (0/5 lower); batch -33.2% (5/5 lower)
+4cpu: p50 -100.0% (5/5 lower); p99 -99.9% (5/5 lower); p99.9 -99.9% (5/5 lower); helpers +36.0% (0/5 lower); batch -54.2% (5/5 lower)
+=> BEATS
+
+# With a policy
+
+## gthulhu-kernel-boost against eevdf-weighted
+3cpu: p50 -24.0% (5/5 lower); p99 -63.3% (5/5 lower); p99.9 -80.8% (5/5 lower); helpers +7.9% (1/5 lower); batch -25.9% (5/5 lower)
+4cpu: p50 -30.9% (5/5 lower); p99 -64.2% (5/5 lower); p99.9 -63.9% (5/5 lower); helpers +16.1% (0/5 lower); batch -30.4% (5/5 lower)
+=> BEATS
+
+## gthulhu-kernel-boost against eevdf-nice
+3cpu: p50 +6.4% (2/5 lower); p99 -5.6% (3/5 lower); p99.9 -8.8% (4/5 lower); helpers +55.5% (0/5 lower); batch -47.7% (5/5 lower)
+4cpu: p50 -2.1% (5/5 lower); p99 -29.1% (5/5 lower); p99.9 -35.1% (5/5 lower); helpers +48.7% (0/5 lower); batch -46.6% (5/5 lower)
+=> INCONCLUSIVE: tie, beats
+
+## gthulhu-kernel-boost against eevdf-fifo
+3cpu: p50 +10.8% (0/5 lower); p99 -5.0% (1/5 lower); p99.9 +0.7% (2/5 lower); helpers +2.8% (0/5 lower); batch -31.2% (5/5 lower)
+4cpu: p50 -0.3% (3/5 lower); p99 -5.9% (1/5 lower); p99.9 +5.5% (2/5 lower); helpers +17.9% (0/5 lower); batch -35.5% (5/5 lower)
+=> TIE
+
+## gthulhu-kernel-boost against gthulhu-kernel
+3cpu: p50 -7.6% (3/5 lower); p99 -9.5% (3/5 lower); p99.9 -19.2% (4/5 lower); helpers -5.2% (4/5 lower); batch -12.8% (3/5 lower)
+4cpu: p50 -7.2% (4/5 lower); p99 -12.9% (4/5 lower); p99.9 -9.8% (4/5 lower); helpers -3.0% (5/5 lower); batch -11.0% (5/5 lower)
+=> INCONCLUSIVE: tie, beats
+
+## gthulhu-kernel-boost against old-boost
+3cpu: p50 +6.1% (1/5 lower); p99 -2.6% (2/5 lower); p99.9 +4.6% (1/5 lower); helpers +47.0% (0/5 lower); batch -45.6% (5/5 lower)
+4cpu: p50 +5.0% (2/5 lower); p99 +1.3% (2/5 lower); p99.9 +32.0% (1/5 lower); helpers +107.3% (0/5 lower); batch -62.7% (5/5 lower)
+=> TIE
+
