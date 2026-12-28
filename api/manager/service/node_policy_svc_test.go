@@ -294,6 +294,11 @@ func TestNodePolicyRejectsEmptyDRASelector(t *testing.T) {
 		assert.Contains(t, httpErr.Message, "draSelectors[1]: empty DRA selector")
 	}
 	check(svc.CreateNodeSchedulingPolicy(context.Background(), claims, policy()))
-	_, err := svc.PreviewNodeSchedulingPolicy(context.Background(), claims, "", policy())
-	check(err)
+	// Preview reports a missing or invalid regex as a warning, but that must not hide this error.
+	for _, regex := range []string{"^worker$", "", "("} {
+		p := policy()
+		p.CommandRegex = regex
+		_, err := svc.PreviewNodeSchedulingPolicy(context.Background(), claims, "", p)
+		check(err)
+	}
 }

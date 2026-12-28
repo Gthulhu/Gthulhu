@@ -22,8 +22,8 @@ func (svc *Service) resolveNodesForPolicy(ctx context.Context, policy *domain.No
 	if len(policy.NodeSelectors) == 0 && len(policy.NodeNames) == 0 && len(policy.DRASelectors) == 0 {
 		return nil, nil
 	}
-	if err := domain.ValidateDRASelectors(policy.DRASelectors); err != nil {
-		return nil, errs.NewHTTPStatusError(http.StatusBadRequest, err.Error(), err)
+	if err := validateDRASelectors(policy); err != nil {
+		return nil, err
 	}
 
 	var candidates map[string]*domain.Node
@@ -57,6 +57,13 @@ func (svc *Service) resolveNodesForPolicy(ctx context.Context, policy *domain.No
 		results = append(results, node)
 	}
 	return results, nil
+}
+
+func validateDRASelectors(policy *domain.NodeSchedulingPolicy) error {
+	if err := domain.ValidateDRASelectors(policy.DRASelectors); err != nil {
+		return errs.NewHTTPStatusError(http.StatusBadRequest, err.Error(), err)
+	}
+	return nil
 }
 
 // intersectNodes intersects the running candidate set with a newly queried

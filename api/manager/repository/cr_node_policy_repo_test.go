@@ -2,6 +2,10 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/Gthulhu/api/manager/domain"
@@ -13,7 +17,9 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	"k8s.io/client-go/rest"
 	ktesting "k8s.io/client-go/testing"
 )
 
@@ -79,43 +85,50 @@ func TestCRNodePolicyGenerationRoundTrip(t *testing.T) {
 	assert.Zero(t, legacyIntent.Generation)
 }
 
-// Imitates an API server whose CRD predates draSelectors[].driver. Strict writes fail; a policy stored
-// without its driver earlier reads back as an empty selector, which validation rejects.
-func TestCRNodePolicyWithOldCRD(t *testing.T) {
-	fake := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
-		map[schema.GroupVersionResource]string{
-			nodePolicyGVR: "NodeSchedulingPolicyList", nodeIntentGVR: "NodeSchedulingIntentList",
-		})
-	dropsDriver := func(obj *unstructured.Unstructured) bool {
-		selectors, _, _ := unstructured.NestedSlice(obj.Object, "spec", "draSelectors")
-		found := false
-		for _, s := range selectors {
-			if _, ok := s.(map[string]interface{})["driver"]; ok {
-				found = true
-				delete(s.(map[string]interface{}), "driver")
+// oldCRDServer imitates an API server whose NodeSchedulingPolicy CRD has no draSelectors[].driver. Like
+// the real one, it refuses the unknown field under strict validation and otherwise drops it silently.
+// The dynamic fake client can't be used for this: it ignores fieldValidation.
+func oldCRDServer(t *testing.T) *httptest.Server {
+	var stored map[string]interface{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			assert.NoError(t, json.NewEncoder(w).Encode(stored))
+			return
+		}
+		var obj map[string]interface{}
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&obj))
+		selectors, _, _ := unstructured.NestedSlice(obj, "spec", "draSelectors")
+		for i, s := range selectors {
+			selector := s.(map[string]interface{})
+			if _, ok := selector["driver"]; !ok {
+				continue
 			}
+			if r.URL.Query().Get("fieldValidation") == metav1.FieldValidationStrict {
+				status := k8serrors.NewBadRequest(fmt.Sprintf("strict decoding error: unknown field \"spec.draSelectors[%d].driver\"", i)).Status()
+				status.TypeMeta = metav1.TypeMeta{APIVersion: "v1", Kind: "Status"}
+				w.WriteHeader(http.StatusBadRequest)
+				assert.NoError(t, json.NewEncoder(w).Encode(status))
+				return
+			}
+			delete(selector, "driver")
 		}
-		_ = unstructured.SetNestedSlice(obj.Object, selectors, "spec", "draSelectors")
-		return found
-	}
-	react := func(obj runtime.Object) (bool, runtime.Object, error) {
-		if dropsDriver(obj.(*unstructured.Unstructured)) {
-			return true, nil, k8serrors.NewBadRequest(`strict decoding error: unknown field "spec.draSelectors[0].driver"`)
-		}
-		return false, nil, nil
-	}
-	fake.PrependReactor("create", nodePolicyGVR.Resource, func(a ktesting.Action) (bool, runtime.Object, error) {
-		return react(a.(ktesting.CreateAction).GetObject())
-	})
-	fake.PrependReactor("update", nodePolicyGVR.Resource, func(a ktesting.Action) (bool, runtime.Object, error) {
-		return react(a.(ktesting.UpdateAction).GetObject())
-	})
+		assert.NoError(t, unstructured.SetNestedSlice(obj, selectors, "spec", "draSelectors"))
+		stored = obj
+		assert.NoError(t, json.NewEncoder(w).Encode(stored))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
 
+func TestCRNodePolicyWithOldCRD(t *testing.T) {
+	client, err := dynamic.NewForConfig(&rest.Config{Host: oldCRDServer(t).URL})
+	require.NoError(t, err)
 	ctx := context.Background()
-	r := &repo{k8sDynamic: fake, crNamespace: "test"}
+	r := &repo{k8sDynamic: client, crNamespace: "test"}
 	withDriver := []domain.DRASelector{{Driver: "gpu.example.com"}}
 
-	err := r.InsertNodePolicyAndIntents(ctx, &domain.NodeSchedulingPolicy{DRASelectors: withDriver}, []*domain.NodeSchedulingIntent{})
+	err = r.InsertNodePolicyAndIntents(ctx, &domain.NodeSchedulingPolicy{DRASelectors: withDriver}, []*domain.NodeSchedulingIntent{})
 	require.ErrorIs(t, err, domain.ErrNodePolicyCRDRejected)
 	assert.Contains(t, err.Error(), "draSelectors[0].driver")
 
@@ -125,9 +138,11 @@ func TestCRNodePolicyWithOldCRD(t *testing.T) {
 	policy.DRASelectors = withDriver
 	require.ErrorIs(t, r.UpdateNodePolicy(ctx, policy), domain.ErrNodePolicyCRDRejected)
 
-	stored := domainNodePolicyToUnstructured(policy, "test")
-	require.True(t, dropsDriver(stored))
-	read, err := unstructuredToDomainNodePolicy(stored)
+	// Another client, or an older Manager, can still store a policy that loses its driver this way.
+	// It reads back as an empty selector, which validation rejects.
+	written, err := client.Resource(nodePolicyGVR).Namespace("test").Update(ctx, domainNodePolicyToUnstructured(policy, "test"), metav1.UpdateOptions{})
+	require.NoError(t, err)
+	read, err := unstructuredToDomainNodePolicy(written)
 	require.NoError(t, err)
 	require.ErrorIs(t, domain.ValidateDRASelectors(read.DRASelectors), domain.ErrEmptyDRASelector)
 }

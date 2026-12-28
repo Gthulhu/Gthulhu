@@ -48,6 +48,10 @@ func (svc *Service) PreviewNodeSchedulingPolicy(ctx context.Context, operator *d
 		policyID = id.Hex()
 		policy = query.Result[0]
 	}
+	// Before the regex check, which returns early: an empty selector is an error, not a warning.
+	if err := validateDRASelectors(policy); err != nil {
+		return nil, err
+	}
 	result := &domain.NodeSchedulingPolicyPreview{
 		Policy:       policy,
 		MatchedNodes: []string{},
