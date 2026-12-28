@@ -14,17 +14,24 @@ each Gthulhu release pins one qumun commit as a submodule.
 | Patch | Everything else: fixes, dependencies, docs, CI, refactoring | `fix: ...`, `chore: ...`, `docs: ...` |
 
 **Stable interfaces:** the Manager and Decision Maker REST APIs (`/api/v1`), configuration file keys
-and command-line flags, Helm values, and the meaning of scheduling priorities.
+and command-line flags, Helm values, the meaning of scheduling priorities, and node scheduling policies
+with their DRA selectors (`driver`, `deviceClass`, `attributes`), both in the REST API and in the
+`NodeSchedulingPolicy` CRD.
 
-**Experimental interfaces:** `v1alpha1` CRDs, DRA selectors in node policies, and Claim2Core
-(`DRAExecutionPolicy`, execution plans and the runtime controller), including their REST fields and
-endpoints. These may break in a minor release. Don't use
+**Experimental interfaces:** the other `v1alpha1` CRDs, and Claim2Core (`DRAExecutionPolicy`, execution
+plans and the runtime controller), including their REST endpoints. These may break in a minor release. Don't use
 `!` for them; write `feat: ...`, describe the upgrade step in the pull request, and add it to the
 release notes. The Go packages in this repository are not a public API.
 
 Pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/), because the
 next version and the release notes are built from them. **Squash and merge** keeps the title as the
 commit subject. A title without a type counts as a patch, and the dry run lists it for a manual check.
+
+**Breaking changes** also need a `## vX.0.0` section in [UPGRADING.md](UPGRADING.md) that says who is affected
+and what to do. It goes at the top of the release notes, and the dry run warns if it is missing.
+
+If a merged title shows the wrong type, add the pull request to `.github/release-overrides`. For example,
+#166 was merged as `refactor(...)` but breaks node policies, so it is listed there as `breaking`.
 
 ## Cut a release
 
@@ -36,7 +43,7 @@ commit subject. A title without a type counts as a patch, and the dry run lists 
 3. **Create the draft.** Run the workflow again with **Dry run** unticked. It requires passing Go and CI
    runs on that commit, then creates a draft release with the Helm chart attached. There is still no tag.
 4. **Publish.** Open the draft under [Releases](https://github.com/Gthulhu/Gthulhu/releases), edit the notes
-   (add upgrade steps for breaking or experimental changes), and select **Publish release**. This creates
+   (add upgrade steps for experimental changes), and select **Publish release**. This creates
    the tag, which starts the Go and CI workflows that build and push the images.
 5. **Verify.** Wait for both workflows to pass on the tag, then check the images and the chart:
 

@@ -16,10 +16,22 @@ last_tag() {
     die "no vX.Y.Z tag is reachable from HEAD (shallow clone? run: git fetch --tags --unshallow)"
 }
 
+# Prints the change type that .github/release-overrides gives pull request $1, if any.
+override() {
+  [[ -f .github/release-overrides ]] || return 0
+  awk -v pr="#$1" '$1 == pr { print $2 }' .github/release-overrides
+}
+
+# Prints the UPGRADING.md section for version $1, without its heading.
+upgrade_steps() {
+  [[ -f UPGRADING.md ]] || return 0
+  awk -v h="## v$1" '/^## / { on = ($0 == h); next } on' UPGRADING.md
+}
+
 # Prints "<kind>\t<title>" for each change merged to this branch since tag $1. A squash-merged pull
 # request is one commit. For a merge commit, GitHub puts the pull request's title in the body.
 changes() {
-  local subject body kind breaking='(^|'$'\n'')BREAKING[ -]CHANGE: '
+  local subject body kind forced breaking='(^|'$'\n'')BREAKING[ -]CHANGE: '
   while IFS=$'\x1f' read -r -d '' subject body; do
     if [[ $subject =~ ^Merge\ pull\ request\ (#[0-9]+) && -n $body ]]; then
       subject="${body%%$'\n'*} (${BASH_REMATCH[1]})"
@@ -30,6 +42,14 @@ changes() {
     elif [[ $subject =~ ^[a-z]+\(deps(-dev)?\):\  ]]; then kind=deps
     elif [[ $subject =~ ^[a-z]+(\([^\)]*\))?:\  ]]; then kind=other
     else kind=untyped; fi
+    if [[ $subject =~ \(#([0-9]+)\)$ ]]; then
+      forced=$(override "${BASH_REMATCH[1]}")
+      case $forced in
+        '') ;;
+        breaking | feat | fix | deps | other) kind=$forced ;;
+        *) die "unknown type '$forced' for #${BASH_REMATCH[1]} in .github/release-overrides" ;;
+      esac
+    fi
     printf '%s\t%s\n' "$kind" "$subject"
   done < <(git log --first-parent -z --format='%s%x1f%b' "$1..HEAD")
 }
@@ -53,20 +73,27 @@ next_version() {
     *) die "unknown bump '$bump' (use auto, patch, minor or major)" ;;
   esac
   ! git rev-parse -q --verify "refs/tags/v$next" >/dev/null || die "tag v$next already exists"
-  echo "$last -> v$next ($bump; commit titles suggest $auto)" >&2
+  echo "$last -> v$next ($bump; merged changes suggest $auto)" >&2
+  grep -P '^breaking\t' <<<"$list" | sed $'s/^breaking\t/  breaking: /' >&2 || true
+  if [[ $auto == major && -z $(upgrade_steps "$next") ]]; then
+    echo "  warning: breaking changes, but UPGRADING.md has no \"## v$next\" section" >&2
+  fi
   grep -P '^untyped\t' <<<"$list" | sed $'s/^untyped\t/  no type in title, check it by hand: /' >&2 || true
   echo "$next"
 }
 
 notes() {
-  local last list
+  local last list version steps
   last=$(last_tag)
   list=$(changes "$last")
+  version=${VERSION:-$(next_version auto 2>/dev/null)}
   section() { # title, kinds as a regular expression
     local items
     items=$(grep -P "^($2)\t" <<<"$list" | cut -f2- | sed 's/^/- /') || return 0
     printf '## %s\n\n%s\n\n' "$1" "$items"
   }
+  steps=$(upgrade_steps "$version")
+  [[ -z $steps ]] || printf '## Before you upgrade\n\n%s\n\n' "$(sed '/./,$!d' <<<"$steps")"
   section 'Breaking changes' breaking
   section 'Features' feat
   section 'Fixes' fix
@@ -74,7 +101,7 @@ notes() {
   section 'Dependencies' deps
   printf '**Contributors:** %s\n\n' "$(git log --no-merges --format=%an "$last..HEAD" |
     grep -vE '\[bot\]$|^(Claude|Copilot)$' | sort -u | paste -sd, | sed 's/,/, /g')"
-  printf '**Full changelog:** https://github.com/Gthulhu/Gthulhu/compare/%s...v%s\n' "$last" "${VERSION:-$(next_version auto 2>/dev/null)}"
+  printf '**Full changelog:** https://github.com/Gthulhu/Gthulhu/compare/%s...v%s\n' "$last" "$version"
 }
 
 chart() {

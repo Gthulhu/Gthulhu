@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: Version bump (auto follows the commit titles)
+        description: Version bump (auto follows the merged changes)
         type: choice
         options: [auto, patch, minor, major]
         default: auto
@@ -20,6 +20,8 @@ on:
     paths:
       - '.github/workflows/release.yaml'
       - 'scripts/release*.sh'
+      - '.github/release-overrides'
+      - 'UPGRADING.md'
       - 'chart/gthulhu/**'
 
 permissions:

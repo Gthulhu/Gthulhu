@@ -1,0 +1,6 @@
+# Merged pull requests whose title does not show the right change type, one per line:
+#   #<number> <breaking|feat|fix|deps|other>
+# scripts/release.sh reads this file. An entry has no effect once its change is released.
+
+# Node policy deviceClass now names a DeviceClass, not a driver. See UPGRADING.md, v2.0.0.
+#166 breaking

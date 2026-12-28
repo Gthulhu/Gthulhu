@@ -16,6 +16,10 @@ expect() {
   cd "$tmp/$n"
   git config user.name t
   git config user.email t@example.com
+  if [[ -n ${OVERRIDES:-} ]]; then
+    mkdir .github
+    echo "$OVERRIDES" >.github/release-overrides
+  fi
   git commit -q --allow-empty -m init
   git tag v1.4.9
   git commit -q --allow-empty -m 'later'
@@ -40,6 +44,12 @@ expect 1.4.11 auto 'featuring: not a feature' 'fix: mention feat: here'
 expect 1.4.11 patch 'feat: a'
 expect 1.5.0 minor 'fix: a'
 expect 2.0.0 major 'fix: a'
+# Overrides come from a file in the tested repository; see OVERRIDES in expect.
+OVERRIDES='#7 breaking' expect 2.0.0 auto 'refactor: a (#6) (#7)' 'feat: b (#8)'
+OVERRIDES='#7 breaking' expect 1.5.0 auto 'feat: a (#7) (#9)' 'fix: b (#77)'
+OVERRIDES='#7 breaking' expect 2.0.0 auto $'Merge pull request #7 from o/b\n\nfix: a'
+OVERRIDES='#7 other' expect 1.4.11 auto 'feat!: a (#7)'
+OVERRIDES='#7 braking' expect error auto 'fix: a (#7)'
 expect error auto
 expect error huge 'fix: a'
 exit $fail
