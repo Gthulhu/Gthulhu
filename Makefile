@@ -87,7 +87,8 @@ CGOFLAG = $(GOARCH_ENV) CC=$(CGO_CC) CGO_CFLAGS="-I$(BASEDIR) -I$(BASEDIR)/qumun
 STATIC=
 
 # Version stamped into the binaries. Image builds pass it in; see RELEASING.md.
-GTHULHU_VERSION ?= $(shell git describe --tags --always 2>/dev/null | sed 's/^v//')
+# Without Git history, such as in a source tarball, it is "dev".
+override GTHULHU_VERSION := $(or $(GTHULHU_VERSION),$(shell git describe --tags --always 2>/dev/null | sed 's/^v//'),dev)
 
 .PHONY: build
 build: clean $(BPF_OBJ) libbpf libbpf-uapi wrapper monitor-bpf

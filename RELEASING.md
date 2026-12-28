@@ -82,7 +82,7 @@ scripts/release.sh chart 1.5.0 /tmp/chart
 |---|---|
 | Images `gthulhu`, `gthulhu-scx`, `gthulhu-api` | Tags `X.Y.Z`, `X.Y` and `X` from the Git tag |
 | `main version`, `/version` on both API servers | Build argument `GTHULHU_VERSION`: `X.Y.Z` for a release, the branch name for a branch image |
-| Local `make build` and `make cli` | `git describe` |
+| Local `make build` and `make cli` | `git describe`, or `dev` without Git history |
 | Helm chart | `version`, `appVersion` and the Gthulhu image tags are stamped when the chart is packaged; the values in the repository are placeholders |
 
 The `latest` image tag also moves with every push to `main`, so pin `X.Y.Z` in production.

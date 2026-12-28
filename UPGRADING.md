@@ -33,3 +33,18 @@ DRA selectors now read `resource.k8s.io/v1`, `v1beta2` or `v1beta1`. A cluster t
    ```
 
 4. Check the matched nodes with `POST /api/v1/node-scheduling-policies/preview`.
+
+### Going back to v1.4.0
+
+v1.4.0 doesn't know `driver` and ignores it, so a policy that uses it would match more nodes than you want. Before you go back:
+
+1. Back up the policies:
+
+   ```bash
+   kubectl get nodeschedulingpolicies -A -o yaml > node-policies.yaml
+   ```
+
+2. In each policy that uses `driver`, move the value back to `deviceClass` with `kubectl edit`.
+3. Run `helm upgrade` with the v1.4.0 chart. **Don't use `helm rollback`:** it can put the old CRD back, even if the command itself fails. Kubernetes then removes `driver` from each policy the next time it is written, and upgrading again doesn't restore it.
+
+If you already ran `helm rollback`, apply the CRD from step 1 of the upgrade before anything changes a policy. Policies that weren't written in between get their `driver` back; restore the others from the backup.

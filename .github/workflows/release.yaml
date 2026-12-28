@@ -17,6 +17,8 @@ on:
         type: boolean
         default: true
   pull_request:
+    # "edited" because the title decides the version.
+    types: [opened, synchronize, reopened, edited]
     paths:
       - '.github/workflows/release.yaml'
       - 'scripts/release*.sh'
@@ -43,6 +45,19 @@ jobs:
           fetch-depth: 0
       - name: Test the version rules
         run: scripts/release_test.sh
+      # A pull request is checked out as GitHub's own merge commit, which doesn't have the title. Replace
+      # it with the commit that a squash merge would create, so that the preview uses the title.
+      - name: Preview this pull request as merged
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          git config user.name preview
+          git config user.email preview@localhost
+          messages=$(git log --format='* %s%n%n%b' HEAD^1..HEAD^2)
+          git reset -q --soft HEAD^1
+          git commit -q --allow-empty -m "$TITLE (#$NUMBER)" -m "$messages"
       - name: Compute version and notes
         id: plan
         env:
@@ -60,6 +75,23 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Package the Helm chart
         run: scripts/release.sh chart "${{ steps.plan.outputs.version }}" dist
+
+  macos:
+    name: Release script on macOS
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: v3.13.0
+      # /bin/bash is Bash 3.2, and the other tools are the BSD versions.
+      - name: Test the version rules and notes
+        run: /bin/bash scripts/release_test.sh
+      - name: Package the Helm chart
+        run: /bin/bash scripts/release.sh chart 9.8.7 dist
 
   draft:
     name: Create draft release
