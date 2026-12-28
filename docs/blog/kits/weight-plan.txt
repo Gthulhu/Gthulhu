@@ -1,0 +1,37 @@
+Plan for the cpu.weight sessions, committed before their first run.
+
+New build: Gthulhu 2dfd190 with qumun bb5c623 (main sha256 5398d7898c770118...).
+Old build: Gthulhu 2dfd190 with qumun be1b396 (main sha256 ef36c173e4181744...), as arms "old"
+(no policy) and "old-boost", shuffled into the same sessions.
+
+Guests: QEMU 8.2.2 TCG, kernel 7.0.0-56-generic, 3 vCPUs (seed 20261230), then 4 vCPUs
+(seed 20261231). 5 repetitions of 60 s after 10 s of warmup, 2 batch processes per vCPU.
+Workload parameters are those of the sessions of 28 December, unchanged:
+
+game-server     --hz 64 --tick-us 4000 --matches 2                  primary: tick p99
+game-streaming  --width 480 --height 270 --fps 30 --enc-threads 2   primary: frame p99
+rocksdb         --interval-us 10000 --gets 4 --writes-per-s 1500    primary: get p99
+colocation      --interval-us 10000 --service-us 2000               primary: request p99
+
+Arms: eevdf-weighted, eevdf-nice, eevdf-fifo (not in colocation, which has no helpers),
+gthulhu-kernel, gthulhu-kernel-boost, old, old-boost.
+
+Rule, as before: A "beats" B if the median of the metric is at least 10% better and at
+least 4 of 5 repetitions are better, in both guests. "Loses" is the mirror image.
+Anything else is a tie or inconclusive.
+
+Questions:
+1. Without a policy, is Gthulhu no worse than EEVDF with weights? Yes, if it does not
+   lose on the primary metric in any case, and no game-server run has 50% overruns.
+2. Do helper threads keep their share? Yes, if the median helper units per second of
+   gthulhu-kernel and of gthulhu-kernel-boost are at least 90% of eevdf-weighted's, in
+   both guests. In rocksdb: L0 files at the end, reported without a verdict.
+3. Is RocksDB's p99.9 with a policy lower than before? Yes, if gthulhu-kernel-boost
+   beats old-boost on it.
+4. With a policy, against weights, nice 19 and SCHED_FIFO: the rule on the primary metric.
+Batch throughput and p99.9 are always reported, also where they got worse.
+
+Known before this plan: two pilots on 4 vCPUs of one 20 or 30 s run per arm, with other
+seeds (game-server 777, rocksdb 778), and functional tests. The code did not change after
+them except for the removal of an unused function. No parameter changes after this point,
+and every run is reported.
