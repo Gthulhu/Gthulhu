@@ -10,6 +10,7 @@ import (
 	"github.com/Gthulhu/api/manager/domain"
 	"github.com/Gthulhu/api/manager/errs"
 	"github.com/Gthulhu/api/pkg/logger"
+	"github.com/Gthulhu/api/pkg/version"
 	"go.uber.org/fx"
 )
 
@@ -121,7 +122,7 @@ func (h *Handler) ErrorResponse(ctx context.Context, w http.ResponseWriter, stat
 func (h *Handler) Version(w http.ResponseWriter, r *http.Request) {
 	response := VersionResponse{
 		Message:   "BSS Metrics API Server",
-		Version:   "1.0.0",
+		Version:   version.Version,
 		Endpoints: "/api/v1/auth/token (POST), /api/v1/metrics (POST), /api/v1/pods/pids (GET), /api/v1/scheduling/strategies (GET, POST), /health (GET), /static/ (Frontend)",
 	}
 	h.JSONResponse(r.Context(), w, http.StatusOK, response)

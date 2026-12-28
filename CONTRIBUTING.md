@@ -52,6 +52,8 @@ For feature requests, describe the workload or operational problem first. Concre
 
 Small, reviewable PRs are preferred. If your change introduces a new scheduling policy, API, architecture dependency, or significant behavior change, link the design discussion or issue that motivated it.
 
+Use a [Conventional Commits](https://www.conventionalcommits.org/) title, such as `feat(scheduler): ...` or `fix: ...`, and add `!` (`feat!: ...`) if users must change something to upgrade. The next version and the release notes come from these titles. See [RELEASING.md](RELEASING.md).
+
 Please avoid drive-by changes that only reformat unrelated code or documentation.
 
 ## Community expectations

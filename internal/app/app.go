@@ -8,6 +8,7 @@ import (
 	"github.com/Gthulhu/Gthulhu/internal/daemon"
 	"github.com/Gthulhu/Gthulhu/internal/schedext"
 	"github.com/Gthulhu/Gthulhu/internal/scheduler"
+	"github.com/Gthulhu/api/pkg/version"
 )
 
 const (
@@ -18,6 +19,11 @@ const (
 func Run(args []string) error {
 	if isGlobalHelpRequest(args) {
 		printRootUsage(os.Stdout, os.Args[0])
+		return nil
+	}
+
+	if len(args) > 0 && (args[0] == "version" || args[0] == "--version") {
+		fmt.Println(version.Version)
 		return nil
 	}
 
@@ -62,7 +68,8 @@ func printRootUsage(w *os.File, binary string) {
 	fmt.Fprintf(w, "Usage:\n")
 	fmt.Fprintf(w, "  %s [scheduler flags]            # default mode (backward compatible)\n", binary)
 	fmt.Fprintf(w, "  %s scheduler [scheduler flags]  # explicit scheduler mode\n", binary)
-	fmt.Fprintf(w, "  %s daemon [daemon flags]        # supervisor mode\n\n", binary)
+	fmt.Fprintf(w, "  %s daemon [daemon flags]        # supervisor mode\n", binary)
+	fmt.Fprintf(w, "  %s version                      # print the version\n\n", binary)
 	fmt.Fprintf(w, "Scheduler flags:\n")
 	fmt.Fprintf(w, "  -config string\tPath to YAML configuration file\n")
 	fmt.Fprintf(w, "  -help\t\tShow scheduler help message\n")
