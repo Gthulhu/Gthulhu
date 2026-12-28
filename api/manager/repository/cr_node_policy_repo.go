@@ -37,6 +37,16 @@ const (
 // NodeSchedulingPolicy CRUD
 // ---------------------------------------------------------------------------
 
+// nodePolicyWriteError explains a write that strict field validation refused. Without strict
+// validation the API server silently drops fields that the installed CRD does not have, such as a DRA
+// selector's driver, and the stored policy matches more nodes than the user asked for.
+func nodePolicyWriteError(op string, err error) error {
+	if k8serrors.IsBadRequest(err) {
+		return fmt.Errorf("%s node policy CR: %w: %w", op, domain.ErrNodePolicyCRDRejected, err)
+	}
+	return fmt.Errorf("%s node policy CR: %w", op, err)
+}
+
 func (r *repo) InsertNodePolicyAndIntents(ctx context.Context, policy *domain.NodeSchedulingPolicy, intents []*domain.NodeSchedulingIntent) error {
 	if policy == nil {
 		return errors.New("nil node policy")
@@ -54,9 +64,9 @@ func (r *repo) InsertNodePolicyAndIntents(ctx context.Context, policy *domain.No
 	policy.UpdatedTime = now
 
 	obj := domainNodePolicyToUnstructured(policy, r.crNamespace)
-	created, err := r.k8sDynamic.Resource(nodePolicyGVR).Namespace(r.crNamespace).Create(ctx, obj, metav1.CreateOptions{})
+	created, err := r.k8sDynamic.Resource(nodePolicyGVR).Namespace(r.crNamespace).Create(ctx, obj, metav1.CreateOptions{FieldValidation: metav1.FieldValidationStrict})
 	if err != nil {
-		return fmt.Errorf("create node policy CR: %w", err)
+		return nodePolicyWriteError("create", err)
 	}
 	if id, e := bson.ObjectIDFromHex(created.GetName()); e == nil {
 		policy.ID = id
@@ -264,9 +274,9 @@ func (r *repo) UpdateNodePolicy(ctx context.Context, policy *domain.NodeScheduli
 	}
 	obj.SetResourceVersion(existing.GetResourceVersion())
 
-	updated, err := r.k8sDynamic.Resource(nodePolicyGVR).Namespace(r.crNamespace).Update(ctx, obj, metav1.UpdateOptions{})
+	updated, err := r.k8sDynamic.Resource(nodePolicyGVR).Namespace(r.crNamespace).Update(ctx, obj, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
 	if err != nil {
-		return err
+		return nodePolicyWriteError("update", err)
 	}
 	policy.Generation = updated.GetGeneration()
 	return nil
@@ -332,11 +342,15 @@ func domainNodePolicyToUnstructured(p *domain.NodeSchedulingPolicy, namespace st
 				"value": attr.Value,
 			}
 		}
-		draSelectors[i] = map[string]interface{}{
-			"driver":      dra.Driver,
+		selector := map[string]interface{}{
 			"deviceClass": dra.DeviceClass,
 			"attributes":  attrs,
 		}
+		// Older CRDs have no driver field, and writes use strict validation: only send it when used.
+		if dra.Driver != "" {
+			selector["driver"] = dra.Driver
+		}
+		draSelectors[i] = selector
 	}
 	return &unstructured.Unstructured{
 		Object: map[string]interface{}{

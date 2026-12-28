@@ -375,7 +375,7 @@ func TestQueryNodesByDRARejectsIncompletePoolGeneration(t *testing.T) {
 	require.ErrorIs(t, err, ErrIncompleteResourcePool)
 
 	_, err = a.QueryNodesByDRA(context.Background(), &domain.QueryNodesByDRAOptions{
-		DRASelectors: []domain.DRASelector{{}},
+		DRASelectors: []domain.DRASelector{{Attributes: []domain.LabelSelector{{Key: "family"}}}},
 	})
 	require.ErrorIs(t, err, ErrIncompleteResourcePool, "a selector without driver could match the pool")
 
@@ -393,4 +393,26 @@ func TestQueryNodesByDRACompleteMultiSlicePool(t *testing.T) {
 	}
 	a, _ := draAdapter(t, threeNodes(), slices...)
 	assert.ElementsMatch(t, []string{"node-a", "node-b"}, queryDRA(t, a, domain.DRASelector{Driver: testDriver}))
+}
+
+func TestQueryNodesByDRARejectsEmptySelector(t *testing.T) {
+	a, _ := draAdapter(t, threeNodes(),
+		draSlice("a", testDriver, map[string]interface{}{"nodeName": "node-a"}, draDevice("dev0", map[string]interface{}{"family": strAttr("h100")})),
+		draSlice("b", "nic.example.com", map[string]interface{}{"nodeName": "node-b"}, draDevice("dev0", nil)))
+
+	valid := domain.DRASelector{Driver: testDriver}
+	for name, selectors := range map[string][]domain.DRASelector{
+		"empty":                 {{}},
+		"blank attribute key":   {{Attributes: []domain.LabelSelector{{Value: "h100"}}}},
+		"empty next to a valid": {valid, {}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			nodes, err := a.QueryNodesByDRA(context.Background(), &domain.QueryNodesByDRAOptions{DRASelectors: selectors})
+			require.ErrorIs(t, err, domain.ErrEmptyDRASelector)
+			assert.Empty(t, nodes)
+		})
+	}
+
+	assert.Equal(t, []string{"node-a"}, queryDRA(t, a, valid))
+	assert.Equal(t, []string{"node-a"}, queryDRA(t, a, domain.DRASelector{Attributes: []domain.LabelSelector{{Key: "family", Value: "h100"}}}))
 }

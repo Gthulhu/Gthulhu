@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -76,4 +77,57 @@ func TestCRNodePolicyGenerationRoundTrip(t *testing.T) {
 	legacyIntent, err := unstructuredToDomainNodeIntent(obj)
 	require.NoError(t, err)
 	assert.Zero(t, legacyIntent.Generation)
+}
+
+// Imitates an API server whose CRD predates draSelectors[].driver. Strict writes fail; a policy stored
+// without its driver earlier reads back as an empty selector, which validation rejects.
+func TestCRNodePolicyWithOldCRD(t *testing.T) {
+	fake := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{
+			nodePolicyGVR: "NodeSchedulingPolicyList", nodeIntentGVR: "NodeSchedulingIntentList",
+		})
+	dropsDriver := func(obj *unstructured.Unstructured) bool {
+		selectors, _, _ := unstructured.NestedSlice(obj.Object, "spec", "draSelectors")
+		found := false
+		for _, s := range selectors {
+			if _, ok := s.(map[string]interface{})["driver"]; ok {
+				found = true
+				delete(s.(map[string]interface{}), "driver")
+			}
+		}
+		_ = unstructured.SetNestedSlice(obj.Object, selectors, "spec", "draSelectors")
+		return found
+	}
+	react := func(obj runtime.Object) (bool, runtime.Object, error) {
+		if dropsDriver(obj.(*unstructured.Unstructured)) {
+			return true, nil, k8serrors.NewBadRequest(`strict decoding error: unknown field "spec.draSelectors[0].driver"`)
+		}
+		return false, nil, nil
+	}
+	fake.PrependReactor("create", nodePolicyGVR.Resource, func(a ktesting.Action) (bool, runtime.Object, error) {
+		return react(a.(ktesting.CreateAction).GetObject())
+	})
+	fake.PrependReactor("update", nodePolicyGVR.Resource, func(a ktesting.Action) (bool, runtime.Object, error) {
+		return react(a.(ktesting.UpdateAction).GetObject())
+	})
+
+	ctx := context.Background()
+	r := &repo{k8sDynamic: fake, crNamespace: "test"}
+	withDriver := []domain.DRASelector{{Driver: "gpu.example.com"}}
+
+	err := r.InsertNodePolicyAndIntents(ctx, &domain.NodeSchedulingPolicy{DRASelectors: withDriver}, []*domain.NodeSchedulingIntent{})
+	require.ErrorIs(t, err, domain.ErrNodePolicyCRDRejected)
+	assert.Contains(t, err.Error(), "draSelectors[0].driver")
+
+	// A policy that doesn't use the new field still works with the old CRD.
+	policy := &domain.NodeSchedulingPolicy{DRASelectors: []domain.DRASelector{{DeviceClass: "gpu"}}}
+	require.NoError(t, r.InsertNodePolicyAndIntents(ctx, policy, []*domain.NodeSchedulingIntent{}))
+	policy.DRASelectors = withDriver
+	require.ErrorIs(t, r.UpdateNodePolicy(ctx, policy), domain.ErrNodePolicyCRDRejected)
+
+	stored := domainNodePolicyToUnstructured(policy, "test")
+	require.True(t, dropsDriver(stored))
+	read, err := unstructuredToDomainNodePolicy(stored)
+	require.NoError(t, err)
+	require.ErrorIs(t, domain.ValidateDRASelectors(read.DRASelectors), domain.ErrEmptyDRASelector)
 }

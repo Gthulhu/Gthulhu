@@ -40,3 +40,33 @@ jobs:
       - name: Test Helm template rendering with production values
         run: |
           helm template gthulhu chart/gthulhu -f chart/gthulhu/values-production.yaml --debug
+
+  crd-upgrade:
+    name: Upgrade CRD from v1.4.0
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create kind cluster
+        run: kind create cluster
+
+      # v1.4.0 has no draSelectors[].driver. If the upgrade keeps that CRD, Kubernetes silently drops
+      # the field. Hooks are skipped: only the CRD matters here, so no pod needs to run.
+      - name: Install v1.4.0, upgrade, and check the CRD
+        run: |
+          git worktree add --detach ../v1.4.0 v1.4.0
+          field='{.spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.draSelectors.items.properties.driver.type}'
+          crd=nodeschedulingpolicies.gthulhu.io
+          # The chart always renders ServiceMonitors, so their CRD must exist.
+          kubectl apply --server-side -f chart/kube-prometheus-stack/charts/crds/crds/crd-servicemonitors.yaml
+          kubectl wait --for=condition=established crd/servicemonitors.monitoring.coreos.com --timeout=60s
+          helm install gthulhu ../v1.4.0/chart/gthulhu --no-hooks
+          [ -z "$(kubectl get crd "$crd" -o jsonpath="$field")" ]
+          helm upgrade gthulhu chart/gthulhu --no-hooks
+          [ "$(kubectl get crd "$crd" -o jsonpath="$field")" = string ]
+          # A second upgrade must keep it too.
+          helm upgrade gthulhu chart/gthulhu --no-hooks
+          [ "$(kubectl get crd "$crd" -o jsonpath="$field")" = string ]
