@@ -251,7 +251,26 @@ sudo python3 llm-serving/run.py --gthulhu ../../../main
 sudo python3 upf/run.py --gthulhu ../../../main
 ```
 
-About 60, 46 and 46 minutes. Results go to `<case>/results/<timestamp>/`.
+About 60, 46 and 46 minutes. The game server, game streaming and RocksDB kits take about 45
+minutes each. The last two need a library first:
+
+```bash
+sudo apt-get install -y libx264-dev librocksdb-dev && make -C common bin/frameenc bin/kvstore
+```
+
+```bash
+sudo python3 game-server/run.py --gthulhu ../../../main
+```
+
+```bash
+sudo python3 game-streaming/run.py --gthulhu ../../../main
+```
+
+```bash
+sudo python3 rocksdb/run.py --gthulhu ../../../main
+```
+
+Results go to `<case>/results/<timestamp>/`.
 
 ## 8. Functional verification via virtme-ng
 
@@ -325,6 +344,12 @@ It takes about 45 minutes. Leave the host idle meanwhile: anything else running
 there shows up as noise in the guest. Do not use `--fill` with these results. The
 sessions behind the numbers in the co-location post are listed in the
 [kit's README](kits/colocation/README.md#emulated-sessions).
+
+The game server, streaming and RocksDB kits run the same way. Build their programs on the host
+first (section 7), give the guest `--memory 4G`, and use the smaller loads given in the READMEs
+of the [game server](kits/game-server/README.md#emulated-sessions),
+[streaming](kits/game-streaming/README.md#emulated-sessions) and
+[RocksDB](kits/rocksdb/README.md#emulated-sessions) kits.
 
 **Give the guest at least one CPU less than the host has.** QEMU's main thread delivers
 the guest's timers. With 4 vCPUs on 4 CPUs it had to wait for one, and 1% of the guest's

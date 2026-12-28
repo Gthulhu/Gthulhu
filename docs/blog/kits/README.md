@@ -16,6 +16,8 @@ sudo python3 colocation/run.py --gthulhu /path/to/Gthulhu/main
 | `eevdf-equal` | EEVDF | yes | both groups `cpu.weight` 100 |
 | **`eevdf-weighted`** | EEVDF | yes | 79 and 1: a 2-CPU request next to a BestEffort Pod |
 | **`eevdf-idle`** | EEVDF | yes | as above, and `cpu.idle` 1 for batch |
+| **`eevdf-nice`** | EEVDF, helper threads at nice 19 | yes | 79 and 1 (kits with helper threads) |
+| **`eevdf-fifo`** | EEVDF, critical threads `SCHED_FIFO` | yes | 79 and 1 (kits with helper threads) |
 | `gthulhu-solo` | kernel mode, boosted | no | |
 | `gthulhu-kernel` | kernel mode, no strategy | yes | 79 and 1, ignored by Gthulhu |
 | **`gthulhu-kernel-boost`** | kernel mode, boosted | yes | same |
@@ -24,7 +26,9 @@ sudo python3 colocation/run.py --gthulhu /path/to/Gthulhu/main
 
 The comparison that decides a post is fixed before measuring:
 **`gthulhu-kernel-boost` against `eevdf-weighted` and `eevdf-idle`.** Those two
-are what Linux offers with cgroup settings alone, and they are strong.
+are what Linux offers with cgroup settings alone, and they are strong. In the `game-server`,
+`game-streaming` and `rocksdb` kits, `eevdf-nice` and `eevdf-fifo` take the place of
+`eevdf-idle`: they are what Linux offers per thread, and count as much as `eevdf-weighted`.
 `eevdf-equal` shows how bad contention gets untuned; quoting only that one would
 flatter Gthulhu.
 
@@ -56,13 +60,16 @@ part of the result; say so.
 ## Files
 
 `common/bench.py` is the harness, `common/strategy_server.py` stands in for the
-Decision Maker, `common/summarize.py` makes the tables and fills the posts, and
+Decision Maker, `common/summarize.py` makes the tables and fills the posts,
+`common/compare.py` applies the rule of the emulated sessions, and
 `common/src/` has the workloads. `common/vng-check.sh` is the
 functional check for a virtme-ng guest ([runbook, section 8](../measurement-runbook.md)).
 `--smoke` runs a kit without root or cgroups to
 test it; those results are refused by the post filler.
 
 ## On Kubernetes
+
+Only the `colocation`, `llm-serving` and `upf` kits have manifests.
 
 `common/k8s-run.sh CASE ARM NODE` runs a case's Jobs on one node. **Not yet run on
 a cluster:** the manifests pass strict schema validation and the script was run

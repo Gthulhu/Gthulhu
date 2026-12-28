@@ -9,6 +9,12 @@ blog posts live in [Gthulhu/docs](https://github.com/Gthulhu/docs)**, in
 | Co-location: a latency-sensitive service next to batch jobs | `docs/colocation-tail-latency.md` | [kits/colocation](kits/colocation) |
 | LLM serving: the CPU side of a GPU server | `docs/llm-serving-host-cpu.md` | [kits/llm-serving](kits/llm-serving) |
 | Telecom: a user-plane function on shared cores | `docs/upf-shared-cores.md` | [kits/upf](kits/upf) |
+| Game server: tick threads next to helper threads | `docs/deadline-threads.md` | [kits/game-server](kits/game-server) |
+| Software encoding for game streaming | `docs/deadline-threads.md` | [kits/game-streaming](kits/game-streaming) |
+| RocksDB: requests next to compaction | `docs/deadline-threads.md` | [kits/rocksdb](kits/rocksdb) |
+
+[integration-cases.md](integration-cases.md) ranks these and further candidates, with the evidence
+for each, the emulated results, and the cases that were rejected.
 
 > **No bare-metal measurement exists yet.** The posts have placeholders for those
 > numbers. Do not publish one that still contains `{{...}}` or `[TO WRITE`.
@@ -17,7 +23,7 @@ blog posts live in [Gthulhu/docs](https://github.com/Gthulhu/docs)**, in
 attaching and detaching it without Kubernetes, and what an ejection looks like.
 [kits/README.md](kits/README.md) explains the arms and the validity rules.
 
-## Why these three
+## Why the first three
 
 **Co-location.** Running batch work on the spare CPU of latency-sensitive
 services is the main way to raise cluster utilization, and tail latency is what
@@ -38,9 +44,9 @@ prioritized slices degrade next to a noisy neighbour. It fits Gthulhu's existing
 free5GC work. The scope is narrow: *userspace, interrupt-driven* packet
 processing on *shared* cores.
 
-Considered and left out: database tail latency (real, but the same mechanism as
-co-location, so it is better as a follow-up with a real database) and HPC/batch
-(the pain is mostly placement and gang scheduling, which Gthulhu does not do).
+The other three share one question: threads with and without a deadline *in the same process*, which
+Pod weights cannot tell apart. HPC and batch were left out, because the pain is mostly placement and
+gang scheduling, which Gthulhu does not do.
 
 ## Placeholders
 

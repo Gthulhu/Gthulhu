@@ -43,3 +43,8 @@ writer as the critical threads and compaction as the helpers.
 
 A lower latency with a growing compaction debt is borrowed, not won: RocksDB slows
 writes down later.
+
+## Emulated sessions
+
+[28 December 2026](emulated-20261228), labeled reference data. Parameters:
+`--interval-us 10000 --gets 4 --writes-per-s 1500 --reps 5 --warmup 10 --duration 60`.
