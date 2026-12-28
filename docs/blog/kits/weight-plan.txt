@@ -35,3 +35,25 @@ Known before this plan: two pilots on 4 vCPUs of one 20 or 30 s run per arm, wit
 seeds (game-server 777, rocksdb 778), and functional tests. The code did not change after
 them except for the removal of an unused function. No parameter changes after this point,
 and every run is reported.
+
+------------------------------------------------------------------------------
+Second round, committed before its first run and after all results of the first.
+
+Why: traces of the RocksDB case, taken after the first round, showed a defect in the new
+build. A heavy thread could take the CPU from a priority thread for a whole slice, 1 to 6
+times per run. qumun db1ba78 fixes it, with a test that failed before. The first round was
+measured with the defect.
+
+Build: Gthulhu 2dfd190 with qumun db1ba78 (main sha256 da735eadb6063d41...). The build of the first
+round takes part as the arm "before-fix" (with a policy).
+Arms: eevdf-weighted, eevdf-nice, eevdf-fifo (not in colocation), gthulhu-kernel,
+gthulhu-kernel-boost, before-fix. The old build does not take part again: comparisons
+with it are those of the first round, and say so.
+Seeds: 20261232 (3 vCPUs), 20261233 (4 vCPUs). Everything else, the rule and questions 1, 2
+and 4 included, is as in the first round. Added question 5: does the fix lower RocksDB's
+p99.9 with a policy? Yes, if gthulhu-kernel-boost beats before-fix on it.
+The kit now waits 120 s instead of 30 s for Gthulhu to attach, because two runs of the first
+round started too slowly in the emulator.
+
+The results of the second round are the ones to quote for the final code. Both rounds are
+published in full, whichever looks better.

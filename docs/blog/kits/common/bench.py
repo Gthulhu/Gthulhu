@@ -128,7 +128,7 @@ builtin_idle: false
         self.proc = subprocess.Popen([self.binary, "scheduler", "-config", self.cfg], stdout=self.out,
                                      stderr=subprocess.STDOUT, start_new_session=True)
         up = lambda: scx_state()["state"] == "enabled" and scx_state()["ops"].startswith("goland")
-        wait_for(lambda: up() or self.proc.poll() is not None, 30)
+        wait_for(lambda: up() or self.proc.poll() is not None, 120)  # an emulated guest needs up to 30
         if not up() or self.proc.poll() is not None:
             rc = self.proc.poll()
             self.detach()
