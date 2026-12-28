@@ -1,0 +1,95 @@
+name: Release
+
+# Run by hand from main. By default it only shows the next version and its notes. With dry_run off
+# it creates a DRAFT release. Nothing is tagged until a maintainer publishes that draft, and the tag
+# then starts the Go and CI workflows, which push the images. See RELEASING.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump (auto follows the commit titles)
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+      dry_run:
+        description: Dry run (untick to create a draft release)
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - '.github/workflows/release.yaml'
+      - 'scripts/release*.sh'
+      - 'chart/gthulhu/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+
+jobs:
+  plan:
+    name: Plan (no changes)
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Test the version rules
+        run: scripts/release_test.sh
+      - name: Compute version and notes
+        id: plan
+        env:
+          BUMP: ${{ inputs.bump || 'auto' }}
+        run: |
+          VERSION=$(scripts/release.sh version "$BUMP" 2>reason.txt) || { cat reason.txt; exit 1; }
+          export VERSION
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "# Next release: v$VERSION"
+            echo '```'
+            cat reason.txt
+            echo '```'
+            scripts/release.sh notes
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Package the Helm chart
+        run: scripts/release.sh chart "${{ steps.plan.outputs.version }}" dist
+
+  draft:
+    name: Create draft release
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - name: Require main with passing Go and CI runs
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Run this workflow from main."; exit 1; }
+          for workflow in go.yaml ci.yml; do
+            result=$(gh run list -R "$GITHUB_REPOSITORY" --workflow "$workflow" --commit "$GITHUB_SHA" --event push \
+              --json conclusion --jq '.[0].conclusion // ""')
+            [ "$result" = success ] || { echo "::error::$workflow has not passed on $GITHUB_SHA (${result:-not finished})."; exit 1; }
+          done
+          if gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::A release or draft v$VERSION exists. Delete the draft to create it again."; exit 1
+          fi
+      - name: Checkout Code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Create the draft
+        run: |
+          scripts/release.sh notes > notes.md
+          scripts/release.sh chart "$VERSION" dist
+          url=$(gh release create "v$VERSION" "dist/gthulhu-$VERSION.tgz" --draft --target "$GITHUB_SHA" \
+            --title "v$VERSION" --notes-file notes.md)
+          echo "Draft created, nothing is tagged yet. Review and publish it: $url" | tee -a "$GITHUB_STEP_SUMMARY"

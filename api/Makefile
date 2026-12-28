@@ -2,6 +2,9 @@
 
 .PHONY: help build run test test-strategies test-label-strategies clean docker-build docker-run client deps k8s-deploy
 
+# Version stamped into the binary; see RELEASING.md.
+GTHULHU_VERSION ?= $(shell git describe --tags --always 2>/dev/null | sed 's/^v//')
+
 # Default target
 help:
 	@echo "Available commands:"
@@ -32,7 +35,7 @@ build-web:
 # Build the application
 build: deps build-web
 	@echo "Building application..."
-	go build -o bin/api-server
+	go build -ldflags "-X github.com/Gthulhu/api/pkg/version.Version=$(GTHULHU_VERSION)" -o bin/api-server
 
 # Run the application
 run:

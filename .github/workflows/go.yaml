@@ -178,6 +178,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           build-args: |
             UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu
+            GTHULHU_VERSION=${{ steps.meta.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 

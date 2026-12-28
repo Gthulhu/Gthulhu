@@ -90,6 +90,9 @@ WORKDIR /build
 # Copy source files
 COPY . .
 
+# Version stamped into the binary; CI passes the release version.
+ARG GTHULHU_VERSION=dev
+
 # Build: scx_rustland runs natively on the build host (fast), then
 # cross-compile the Go binary for the target architecture via make build.
 RUN set -e; \
@@ -109,7 +112,7 @@ RUN set -e; \
     cd libbpfgo && \
     unset ARCH && make && \
     cd .. && \
-    make build ARCH=${BUILD_ARCH}
+    make build ARCH=${BUILD_ARCH} GTHULHU_VERSION="${GTHULHU_VERSION}"
 
 # Runtime stage: uses the actual target platform
 FROM ubuntu:25.04

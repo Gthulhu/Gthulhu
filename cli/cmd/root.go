@@ -19,12 +19,16 @@ var (
 	// K8s flags
 	kubeconfig string
 	namespace  string
+
+	// version is set at build time by "make cli".
+	version = "dev"
 )
 
 // rootCmd is the top-level CLI command.
 var rootCmd = &cobra.Command{
-	Use:   "gthulhu-cli",
-	Short: "Gthulhu CLI – manage the Gthulhu sched_ext scheduler",
+	Use:     "gthulhu-cli",
+	Version: version,
+	Short:   "Gthulhu CLI – manage the Gthulhu sched_ext scheduler",
 	Long: `gthulhu-cli is a command-line tool for interacting with the Gthulhu
 scheduler (Manager Mode). It can manage scheduling strategies, list nodes,
 query pod-PID mappings, and inspect the BPF priority map.`,

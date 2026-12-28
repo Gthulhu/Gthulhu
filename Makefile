@@ -86,10 +86,13 @@ LIBBPF_INCLUDE_UAPI = $(abspath ./libbpf/include/uapi)
 CGOFLAG = $(GOARCH_ENV) CC=$(CGO_CC) CGO_CFLAGS="-I$(BASEDIR) -I$(BASEDIR)/qumun -I$(BASEDIR)/$(OUTPUT)" CGO_LDFLAGS="-lelf -lz $(LIBBPF_OBJ) -lzstd $(BASEDIR)/libwrapper.a"
 STATIC=
 
+# Version stamped into the binaries. Image builds pass it in; see RELEASING.md.
+GTHULHU_VERSION ?= $(shell git describe --tags --always 2>/dev/null | sed 's/^v//')
+
 .PHONY: build
 build: clean $(BPF_OBJ) libbpf libbpf-uapi wrapper monitor-bpf
 	# Cgo does not track changes to the external wrapper archive and skeleton.
-	$(CGOFLAG) go build -a -ldflags "-w -s -checklinkname=0" main.go
+	$(CGOFLAG) go build -a -ldflags "-w -s -checklinkname=0 -X github.com/Gthulhu/api/pkg/version.Version=$(GTHULHU_VERSION)" main.go
 
 # Build monitor eBPF object (sched_monitor.bpf.o)
 .PHONY: monitor-bpf
@@ -128,7 +131,7 @@ test-monitor:
 # Build the gthulhu-cli tool (pure Go, no BPF dependencies)
 .PHONY: cli
 cli:
-	cd cli && go build -ldflags "-w -s" -o ../gthulhu-cli .
+	cd cli && go build -ldflags "-w -s -X github.com/Gthulhu/Gthulhu/cli/cmd.version=$(GTHULHU_VERSION)" -o ../gthulhu-cli .
 
 .PHONY: cli-test
 cli-test:

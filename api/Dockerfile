@@ -25,7 +25,8 @@ COPY . .
 COPY --from=frontend /web/dist ./web/dist
 
 # Build the application
-RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o main .
+ARG GTHULHU_VERSION=dev
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags "-X github.com/Gthulhu/api/pkg/version.Version=${GTHULHU_VERSION}" -a -installsuffix cgo -o main .
 
 # Final stage
 FROM alpine:3.22
