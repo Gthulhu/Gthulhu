@@ -1,0 +1,45 @@
+# Kit: RocksDB requests next to compaction
+
+```bash
+sudo apt-get install -y librocksdb-dev && make -C ../common bin/kvstore
+sudo python3 run.py --gthulhu ../../../../main
+```
+
+Six arms, 5 repetitions of 60 s: about 45 minutes. See [the shared rules](../README.md).
+
+## Question
+
+RocksDB compacts in threads of the process that serves requests, so Pod-level settings
+cannot separate the two. RocksDB has its own answer, a lower CPU priority for the
+compaction threads (`LowerThreadPoolCPUPriority`, which is nice 19). Does boosting the
+request threads with Gthulhu do as well, without changing the application?
+
+## Design
+
+```text
+gthulhu-bench/latency   kvstore     2 "kv-read" threads: a request of --gets lookups every --interval-us
+                                    1 "kv-write" thread: --writes-per-s updates
+                                    nproc "rocksdb:low" threads: compaction, owned by RocksDB
+gthulhu-bench/batch     batchburn   2 x nproc processes that never sleep
+```
+
+- **Real:** the RocksDB library, its compaction and its threads.
+- **Simulated:** the clients, which call the library directly at a fixed rate, without a network.
+- **Forced:** buffers and levels are very small, so that compaction runs all the time
+  with a 60,000-key database. A default configuration compacts in bursts.
+- The files are in `/dev/shm`: threads compete for CPU, never for a disk. On real
+  storage a CPU scheduler can only affect the CPU part.
+- Every run starts from a copy of the same filled database.
+
+The arms are those of the [game server kit](../game-server), with the readers and the
+writer as the critical threads and compaction as the helpers.
+
+| Metric | Meaning |
+|---|---|
+| `get_p50/p99/p999_us` | request due → all its lookups done |
+| `put_p99_us` | write due → written |
+| `l0_files`, `pending_compaction_bytes` | compaction debt at the end of the run |
+| `batch_units_per_s`, `batch_rel_pct` | as in the other kits |
+
+A lower latency with a growing compaction debt is borrowed, not won: RocksDB slows
+writes down later.
