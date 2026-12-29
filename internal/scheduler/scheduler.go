@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -59,7 +60,7 @@ func Run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("failed to load configuration: %w", err)
 	}
-	if *preemptLoop && (cfg.Scheduler.KernelMode || !cfg.IsSchedulerEnabled() || cfg.Scheduler.Mode == "scx") {
+	if *preemptLoop && (cfg.Scheduler.KernelMode || !cfg.IsSchedulerEnabled() || strings.TrimSpace(cfg.Scheduler.Mode) == "scx") {
 		return fmt.Errorf("-usersched-preempt requires the user-space scheduler")
 	}
 
@@ -95,6 +96,10 @@ func Run(args []string) error {
 			slog.Warn("sched_ext unavailable; continuing in monitor-only mode", "error", schedExtErr)
 		}
 		return waitForShutdown(ctx)
+	}
+
+	if strings.TrimSpace(cfg.Scheduler.Mode) == "scx" {
+		return runSCXScheduler(ctx, cfg)
 	}
 
 	var p plugin.CustomScheduler

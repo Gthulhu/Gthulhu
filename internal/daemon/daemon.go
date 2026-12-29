@@ -15,6 +15,7 @@ import (
 
 	"github.com/Gthulhu/Gthulhu/internal/config"
 	"github.com/Gthulhu/Gthulhu/internal/schedext"
+	"github.com/Gthulhu/Gthulhu/internal/scx"
 	"gopkg.in/yaml.v3"
 )
 
@@ -249,7 +250,11 @@ func applyRuntimeConfigToFile(runtimeConfigPath string, schedulerBinPath string,
 		return false, err
 	}
 	if cfg.Scheduler.Mode == "scx" {
-		if _, err := ensureExecutableInDir(filepath.Dir(schedulerBinPath), cfg.Scheduler.SchedulerName); err != nil {
+		binDir := cfg.Scheduler.SCX.BinDir
+		if binDir == "" {
+			binDir = filepath.Dir(schedulerBinPath)
+		}
+		if _, err := scx.ResolveBinary(binDir, cfg.Scheduler.SchedulerName); err != nil {
 			return false, err
 		}
 	}
@@ -314,11 +319,16 @@ func schedulerCommandFromConfig(configPath string, gthulhuBin string) (string, [
 	case "gthulhu", "simple":
 		return gthulhuBin, []string{modeScheduler, "-config", configPath}, true, nil
 	case "scx":
-		path, err := ensureExecutableInDir(filepath.Dir(gthulhuBin), cfg.Scheduler.SchedulerName)
-		if err != nil {
+		binDir := cfg.Scheduler.SCX.BinDir
+		if binDir == "" {
+			binDir = filepath.Dir(gthulhuBin)
+		}
+		if _, err := scx.ResolveBinary(binDir, cfg.Scheduler.SchedulerName); err != nil {
 			return "", nil, false, err
 		}
-		return path, nil, true, nil
+		// Run through gthulhu scheduler so sched_monitor, scx_stats, typed
+		// scx startup args, and scx_layered policy reconciliation stay active.
+		return gthulhuBin, []string{modeScheduler, "-config", configPath}, true, nil
 	default:
 		return "", nil, false, fmt.Errorf("unsupported scheduler mode %q", mode)
 	}
@@ -333,51 +343,8 @@ func validateScheduler(mode string, schedulerName string) error {
 	case "none", "gthulhu", "simple":
 		return nil
 	case "scx":
-		name := strings.TrimSpace(schedulerName)
-		if name == "" {
-			return fmt.Errorf("schedulerName is required when mode is scx")
-		}
-		if filepath.Base(name) != name || strings.Contains(name, string(filepath.Separator)) {
-			return fmt.Errorf("schedulerName must be a binary name, got %q", schedulerName)
-		}
-		if _, ok := allowedSCXSchedulers[name]; !ok {
-			return fmt.Errorf("schedulerName %q is not in the allowed scx scheduler list", name)
-		}
-		return nil
+		return scx.ValidateSchedulerName(schedulerName)
 	default:
 		return fmt.Errorf("unsupported scheduler mode %q", mode)
 	}
-}
-
-// ensureExecutableInDir verifies that name resolves to an executable file
-// strictly inside dir.  It constructs the path, cleans it, checks that the
-// result is actually confined to dir, and returns the validated path.
-func ensureExecutableInDir(dir, name string) (string, error) {
-	cleanDir := filepath.Clean(dir)
-	cleanPath := filepath.Clean(filepath.Join(cleanDir, name))
-	// Prevent path traversal: the joined path must be a direct child of cleanDir.
-	if !strings.HasPrefix(cleanPath, cleanDir+string(filepath.Separator)) {
-		return "", fmt.Errorf("scheduler binary path %q is outside the allowed directory", name)
-	}
-	if err := ensureExecutable(cleanPath); err != nil {
-		return "", err
-	}
-	return cleanPath, nil
-}
-
-func ensureExecutable(path string) error {
-	info, err := os.Stat(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return fmt.Errorf("scheduler binary not found: %s", path)
-		}
-		return fmt.Errorf("stat scheduler binary %s: %w", path, err)
-	}
-	if info.IsDir() {
-		return fmt.Errorf("scheduler binary path is a directory: %s", path)
-	}
-	if info.Mode()&0o111 == 0 {
-		return fmt.Errorf("scheduler binary is not executable: %s", path)
-	}
-	return nil
 }

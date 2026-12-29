@@ -35,6 +35,7 @@ type kernelRemoval struct {
 type kernelSnapshot struct {
 	strategies []kernelStrategy
 	removals   []kernelRemoval
+	receivedAt time.Time
 }
 
 func fetchKernelStrategies(client strategyHTTPClient, baseURL string) ([]kernelStrategy, error) {
@@ -62,7 +63,7 @@ func fetchKernelSnapshot(client strategyHTTPClient, baseURL string) (kernelSnaps
 	if !result.Success || result.Scheduling == nil {
 		return kernelSnapshot{}, fmt.Errorf("decision maker did not return a successful strategies snapshot")
 	}
-	return kernelSnapshot{strategies: result.Scheduling, removals: result.Removed}, nil
+	return kernelSnapshot{strategies: result.Scheduling, removals: result.Removed, receivedAt: time.Now()}, nil
 }
 
 // The scheduler consumes only the latest successful complete snapshot. A
