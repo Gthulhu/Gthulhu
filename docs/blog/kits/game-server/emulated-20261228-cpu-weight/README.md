@@ -2,6 +2,9 @@
 
 > **QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements**
 
+> **Measured with a defect that was fixed afterwards.** A heavy thread could take the CPU from a priority thread for a whole slice. The results for the final code are in the [second round](../emulated-20261228-cpu-weight-2).
+
+
 QEMU 8.2.2 (TCG), guest kernel `7.0.0-56-generic`, one guest with 3 and one with 4 vCPUs on a
 4-CPU container. Gthulhu `2dfd190` with qumun `bb5c623` ([Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34),
 not merged), kernel mode, policy priority 1 with a 5 ms slice. Arms `old` (no policy) and `old-boost` are

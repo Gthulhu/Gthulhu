@@ -1,0 +1,46 @@
+{
+ "case": "game",
+ "args": {
+  "gthulhu": "/mnt/lab/bin/main-cw2",
+  "arms": "eevdf-weighted,eevdf-nice,eevdf-fifo,gthulhu-kernel,gthulhu-kernel-boost,before-fix",
+  "reps": 5,
+  "duration": 60.0,
+  "warmup": 10.0,
+  "priority": 1,
+  "slice_us": 5000,
+  "seed": 20261233,
+  "out": "/mnt/out/r4/s-game-server",
+  "smoke": false,
+  "matches": 2,
+  "hz": 64.0,
+  "tick_us": 4000.0,
+  "bg_threads": 4,
+  "bg_burst_us": 20000,
+  "bg_pause_us": 20000,
+  "batch_procs": 8,
+  "variants": {
+   "before-fix": {
+    "arm": "gthulhu-kernel-boost",
+    "gthulhu": "/mnt/lab/bin/main-cwf"
+   }
+  }
+ },
+ "env": {
+  "kernel": "7.0.0-56-generic",
+  "machine": "x86_64",
+  "cpu": "QEMU TCG CPU version 2.5+",
+  "nproc": 4,
+  "smt": "0",
+  "governor": "n/a",
+  "virt": "qemu",
+  "preempt": "full (lazy)",
+  "cmdline_flags": [],
+  "ipu": 609.689,
+  "sched_ext_present": true,
+  "variant_sha256": {
+   "before-fix": "5398d7898c7701186b323076facc45a07f1571b1272edde2f49fc1c11e1f4a3b"
+  },
+  "gthulhu_sha256": "da735eadb6063d416dfb11ebc7b5f55225e88e8911a24c9dbdecff8343a27093",
+  "gthulhu_commit": ""
+ }
+}
