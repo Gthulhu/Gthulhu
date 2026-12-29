@@ -55,6 +55,11 @@ spec:
             - name: sys-kernel-debug
               mountPath: /sys/kernel/debug
               readOnly: true
+            - name: sys-fs-bpf
+              mountPath: /sys/fs/bpf
+            - name: host-boot
+              mountPath: /boot
+              readOnly: true
             - name: proc
               mountPath: /proc
               readOnly: true
@@ -175,6 +180,12 @@ spec:
         - name: sys-kernel-debug
           hostPath:
             path: /sys/kernel/debug
+        - name: sys-fs-bpf
+          hostPath:
+            path: /sys/fs/bpf
+        - name: host-boot
+          hostPath:
+            path: /boot
         - name: proc
           hostPath:
             path: /proc

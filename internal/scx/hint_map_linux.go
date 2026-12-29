@@ -117,8 +117,10 @@ func validateExistingAncestors(absPath string) (string, error) {
 		if st.Uid != 0 {
 			return "", fmt.Errorf("hint map ancestor %s must be owned by root (uid 0), got uid %d", cur, st.Uid)
 		}
-		if info.Mode().Perm()&0o022 != 0 {
-			return "", fmt.Errorf("hint map ancestor %s must not be group/world writable (mode %04o)", cur, info.Mode().Perm())
+		// Root-owned directories with the sticky bit (such as default 1777
+		// bpffs mounts) prevent non-root users from renaming our subdirectory.
+		if info.Mode().Perm()&0o022 != 0 && info.Mode()&os.ModeSticky == 0 {
+			return "", fmt.Errorf("hint map ancestor %s must not be group/world writable without sticky bit (mode %04o)", cur, info.Mode().Perm())
 		}
 		if nearest == "" {
 			nearest = cur

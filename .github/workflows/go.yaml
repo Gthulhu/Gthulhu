@@ -46,6 +46,9 @@ jobs:
           cd ..
           make lint
         shell: bash
+      - name: Unit Tests
+        run: go test -race -count=1 ./internal/scx/... ./internal/config/... ./internal/daemon/... ./internal/scheduler/policy/... ./internal/schedext/...
+        shell: bash
   self-tests:
     name: Selftests
     runs-on: ubuntu-24.04

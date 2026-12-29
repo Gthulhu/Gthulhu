@@ -112,6 +112,9 @@ func runSCXScheduler(ctx context.Context, cfg *config.Config) error {
 	defer func() { _ = store.Close() }()
 
 	var fallbackTriggered atomic.Bool
+	// LayerObserver is intentionally unset in this prototype, so verified
+	// neutral hints are retained until task exit/re-boost and
+	// runnable_layer_transition_timeout is inactive in production for now.
 	reconciler := scx.NewLayeredReconciler(scx.ReconcilerOptions{
 		Store:        store,
 		LayerSliceUs: scx.LayerSliceUs(cfg.Scheduler.SliceNsDefault),

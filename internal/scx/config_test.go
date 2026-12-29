@@ -110,6 +110,16 @@ func TestMapPriorityDegradation(t *testing.T) {
 		t.Fatalf("expected slice degradation reason, got %q", m.DegradeReason)
 	}
 
+	m9 := MapPriority(9, 20_000_000, 20_000)
+	if !m9.Active || m9.Hint != HintLatency || !m9.Preempt || m9.Layer != "latency" {
+		t.Fatalf("priority 9 must map to preemptive latency layer: %+v", m9)
+	}
+
+	m10 := MapPriority(10, 20_000_000, 20_000)
+	if !m10.Active || m10.Hint != HintBaseline || m10.Preempt || m10.Layer != "baseline" {
+		t.Fatalf("priority 10 must map to non-preemptive baseline layer: %+v", m10)
+	}
+
 	m15 := MapPriority(15, 20_000_000, 20_000)
 	if !m15.Active || m15.Hint != HintBaseline || m15.Preempt || m15.Layer != "baseline" {
 		t.Fatalf("unexpected priority 15 mapping: %+v", m15)
