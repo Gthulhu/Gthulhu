@@ -19,7 +19,7 @@ sudo python3 colocation/run.py --gthulhu /path/to/Gthulhu/main
 | **`eevdf-nice`** | EEVDF, helper threads at nice 19 | yes | 79 and 1 (kits with helper threads) |
 | **`eevdf-fifo`** | EEVDF, critical threads `SCHED_FIFO` | yes | 79 and 1 (kits with helper threads) |
 | `gthulhu-solo` | kernel mode, boosted | no | |
-| `gthulhu-kernel` | kernel mode, no strategy | yes | 79 and 1, ignored by Gthulhu |
+| `gthulhu-kernel` | kernel mode, no strategy | yes | 79 and 1; Gthulhu ignores them without [Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34) (not merged) |
 | **`gthulhu-kernel-boost`** | kernel mode, boosted | yes | same |
 | `gthulhu-user` | user mode, no strategy | yes | same (co-location kit only by default) |
 | `gthulhu-user-boost` | user mode, boosted | yes | same (co-location kit only by default) |

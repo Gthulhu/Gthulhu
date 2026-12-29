@@ -34,8 +34,9 @@ anything beyond p99.9 except the maximum.
 
 1. Compare `eevdf-solo` and `gthulhu-solo` first. A difference there is the cost
    of the scheduler itself, or of the platform.
-2. `gthulhu-kernel` shows Gthulhu without a policy. As it ignores cgroup weights,
-   it may well be *worse* than `eevdf-weighted`.
+2. `gthulhu-kernel` shows Gthulhu without a policy. A build without
+   [Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34) ignores cgroup weights, so it
+   may well be *worse* than `eevdf-weighted`.
 3. Then the headline: `gthulhu-kernel-boost` against `eevdf-weighted` and
    `eevdf-idle`, latency and throughput. If the `[min, max]` ranges overlap, there
    is no demonstrated difference.
@@ -59,5 +60,7 @@ Labeled reference data, not for the bare-metal tables:
 [before the fix](emulated-20261227), [with it](emulated-20261227-fix),
 [with a free host CPU](emulated-20261227-fix-3cpu),
 [across priority levels](emulated-20261227-levels),
-[the ported fix and further improvements](emulated-20261227-improvements), and the
+[the ported fix and further improvements](emulated-20261227-improvements),
+`cpu.weight` support in a [first](emulated-20261228-cpu-weight) and a
+[second round](emulated-20261228-cpu-weight-2) (the final code), and the
 [evidence for the cause](emulated-20261227-diagnosis).

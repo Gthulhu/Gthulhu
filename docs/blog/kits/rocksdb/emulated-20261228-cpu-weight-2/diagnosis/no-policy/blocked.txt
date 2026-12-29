@@ -1,0 +1,101 @@
+== gthulhu-kernel-1.trace.gz
+timer wakeup delay                     n= 14015 total=    6396 ms max=   9.9 ms, >=10 ms: 0
+preempted                              n=   163 total=     122 ms max=   6.3 ms, >=10 ms: 0
+blocked, woken by kv-read              n=    39 total=      80 ms max=   7.9 ms, >=10 ms: 0
+blocked, woken by rocksdb:high         n=    30 total=      54 ms max=   8.9 ms, >=10 ms: 0
+blocked, woken by rocksdb:low          n=    33 total=      30 ms max=   3.6 ms, >=10 ms: 0
+blocked, woken by batchburn            n=     8 total=      30 ms max=   7.6 ms, >=10 ms: 0
+blocked, woken by kv-write             n=    13 total=      24 ms max=   2.8 ms, >=10 ms: 0
+blocked, woken by kworker/u12:         n=     1 total=       7 ms max=   6.6 ms, >=10 ms: 0
+== gthulhu-kernel-2.trace.gz
+timer wakeup delay                     n= 13925 total=    6763 ms max=   5.6 ms, >=10 ms: 0
+preempted                              n=   267 total=     289 ms max=  10.6 ms, >=10 ms: 2
+blocked, woken by kv-read              n=    41 total=     181 ms max=   9.2 ms, >=10 ms: 0
+blocked, woken by rocksdb:high         n=    30 total=      44 ms max=   7.4 ms, >=10 ms: 0
+blocked, woken by kv-write             n=    18 total=      42 ms max=   8.1 ms, >=10 ms: 0
+blocked, woken by rocksdb:low          n=    23 total=      35 ms max=  10.0 ms, >=10 ms: 0
+blocked, woken by batchburn            n=     4 total=      26 ms max=   7.7 ms, >=10 ms: 0
+== gthulhu-kernel-3.trace.gz
+timer wakeup delay                     n= 13988 total=    6894 ms max=  10.5 ms, >=10 ms: 1
+preempted                              n=   208 total=     243 ms max=  11.4 ms, >=10 ms: 1
+blocked, woken by rocksdb:high         n=    40 total=      72 ms max=   8.3 ms, >=10 ms: 0
+blocked, woken by kv-read              n=    25 total=      65 ms max=   8.1 ms, >=10 ms: 0
+blocked, woken by kv-write             n=    23 total=      56 ms max=   7.0 ms, >=10 ms: 0
+blocked, woken by rocksdb:low          n=    20 total=      33 ms max=   7.3 ms, >=10 ms: 0
+blocked, woken by batchburn            n=     2 total=       9 ms max=   5.8 ms, >=10 ms: 0
+blocked, woken by kworker/u12:         n=     1 total=       8 ms max=   8.1 ms, >=10 ms: 0
+== gthulhu-kernel-4.trace.gz
+timer wakeup delay                     n= 13938 total=    6670 ms max=  17.2 ms, >=10 ms: 4
+preempted                              n=   376 total=     450 ms max=  28.6 ms, >=10 ms: 3
+blocked, woken by kv-read              n=    62 total=     199 ms max=  10.8 ms, >=10 ms: 1 (mean 10.8 ms; waker ran 0.1, waited for a CPU 0.4, slept 8.8; reader then waited 1.6)
+blocked, woken by rocksdb:high         n=    29 total=      63 ms max=   7.0 ms, >=10 ms: 0
+blocked, woken by batchburn            n=     8 total=      59 ms max=   9.1 ms, >=10 ms: 0
+blocked, woken by rocksdb:low          n=    27 total=      37 ms max=   9.6 ms, >=10 ms: 0
+blocked, woken by kv-write             n=    10 total=      30 ms max=   8.3 ms, >=10 ms: 0
+blocked, woken by kworker/u12:         n=     1 total=       8 ms max=   8.2 ms, >=10 ms: 0
+== gthulhu-kernel-5.trace.gz
+timer wakeup delay                     n= 13938 total=    7124 ms max=  47.1 ms, >=10 ms: 3
+preempted                              n=   335 total=     453 ms max=  21.4 ms, >=10 ms: 4
+blocked, woken by kv-read              n=    40 total=     135 ms max=   9.7 ms, >=10 ms: 0
+blocked, woken by batchburn            n=    12 total=      78 ms max=   7.9 ms, >=10 ms: 0
+blocked, woken by rocksdb:high         n=    36 total=      56 ms max=   8.5 ms, >=10 ms: 0
+blocked, woken by rocksdb:low          n=    34 total=      36 ms max=   5.8 ms, >=10 ms: 0
+blocked, woken by kv-write             n=    12 total=      21 ms max=   3.3 ms, >=10 ms: 0
+== gthulhu-kernel-6.trace.gz
+timer wakeup delay                     n= 13992 total=    6342 ms max=   6.7 ms, >=10 ms: 0
+preempted                              n=   118 total=      89 ms max=   8.7 ms, >=10 ms: 0
+blocked, woken by rocksdb:high         n=    39 total=      67 ms max=   8.9 ms, >=10 ms: 0
+blocked, woken by kv-read              n=    29 total=      65 ms max=   6.6 ms, >=10 ms: 0
+blocked, woken by kv-write             n=    18 total=      54 ms max=   7.4 ms, >=10 ms: 0
+blocked, woken by rocksdb:low          n=    40 total=      48 ms max=   9.1 ms, >=10 ms: 0
+blocked, woken by batchburn            n=     1 total=       7 ms max=   7.5 ms, >=10 ms: 0
+== gthulhu-kernel-7.trace.gz
+timer wakeup delay                     n= 13916 total=    5927 ms max=  12.9 ms, >=10 ms: 4
+blocked, woken by kv-read              n=   116 total=     663 ms max=  10.5 ms, >=10 ms: 1 (mean 10.5 ms; waker ran 1.1, waited for a CPU 0.3, slept 5.4; reader then waited 3.7)
+preempted                              n=   361 total=     201 ms max=   4.8 ms, >=10 ms: 0
+blocked, woken by rocksdb:high         n=    42 total=      80 ms max=   9.7 ms, >=10 ms: 0
+blocked, woken by batchburn            n=     7 total=      46 ms max=   8.5 ms, >=10 ms: 0
+blocked, woken by rocksdb:low          n=    32 total=      35 ms max=   6.3 ms, >=10 ms: 0
+blocked, woken by kv-write             n=    10 total=      28 ms max=   7.3 ms, >=10 ms: 0
+blocked, woken by kworker/u12:         n=     1 total=       8 ms max=   8.0 ms, >=10 ms: 0
+blocked, woken by python               n=     1 total=       8 ms max=   7.6 ms, >=10 ms: 0
+== gthulhu-kernel-8.trace.gz
+timer wakeup delay                     n= 13926 total=    5055 ms max=  52.2 ms, >=10 ms: 2
+blocked, woken by rocksdb:high         n=    35 total=     255 ms max= 175.7 ms, >=10 ms: 2 (mean 94.0 ms; waker ran 81.1, waited for a CPU 0.1, slept 4.9; reader then waited 7.8)
+preempted                              n=   165 total=     128 ms max=  30.6 ms, >=10 ms: 1
+blocked, woken by kv-write             n=    18 total=      63 ms max=   7.4 ms, >=10 ms: 0
+blocked, woken by kv-read              n=    16 total=      36 ms max=   5.5 ms, >=10 ms: 0
+blocked, woken by rocksdb:low          n=    21 total=      33 ms max=  11.5 ms, >=10 ms: 1 (mean 11.5 ms; waker ran 10.9, waited for a CPU 0.4, slept 0.0; reader then waited 0.3)
+blocked, woken by batchburn            n=     4 total=      31 ms max=   8.0 ms, >=10 ms: 0
+blocked, woken by python               n=     1 total=       7 ms max=   7.4 ms, >=10 ms: 0
+== gthulhu-kernel-9.trace.gz
+timer wakeup delay                     n= 14015 total=    5555 ms max=   7.1 ms, >=10 ms: 0
+preempted                              n=   133 total=      75 ms max=   3.2 ms, >=10 ms: 0
+blocked, woken by kv-write             n=    13 total=      49 ms max=   8.7 ms, >=10 ms: 0
+blocked, woken by rocksdb:high         n=    30 total=      44 ms max=   7.3 ms, >=10 ms: 0
+blocked, woken by kv-read              n=    22 total=      41 ms max=   5.3 ms, >=10 ms: 0
+blocked, woken by rocksdb:low          n=    27 total=      36 ms max=  11.3 ms, >=10 ms: 1 (mean 11.3 ms; waker ran 10.0, waited for a CPU 0.3, slept 0.7; reader then waited 0.3)
+blocked, woken by batchburn            n=     2 total=       8 ms max=   6.7 ms, >=10 ms: 0
+== gthulhu-kernel-10.trace.gz
+timer wakeup delay                     n= 13988 total=    5587 ms max=  14.2 ms, >=10 ms: 1
+blocked, woken by batchburn            n=    15 total=     109 ms max=   7.8 ms, >=10 ms: 0
+preempted                              n=   112 total=      92 ms max=  19.1 ms, >=10 ms: 1
+blocked, woken by rocksdb:high         n=    31 total=      54 ms max=   8.7 ms, >=10 ms: 0
+blocked, woken by kv-read              n=    19 total=      49 ms max=   7.5 ms, >=10 ms: 0
+blocked, woken by rocksdb:low          n=    27 total=      35 ms max=   8.9 ms, >=10 ms: 0
+blocked, woken by kv-write             n=    12 total=      22 ms max=   3.1 ms, >=10 ms: 0
+== gthulhu-kernel-11.trace.gz
+timer wakeup delay                     n= 14012 total=    5649 ms max=   5.8 ms, >=10 ms: 0
+preempted                              n=   119 total=      69 ms max=   4.0 ms, >=10 ms: 0
+blocked, woken by kv-read              n=    23 total=      63 ms max=   9.9 ms, >=10 ms: 0
+blocked, woken by rocksdb:high         n=    24 total=      38 ms max=   7.9 ms, >=10 ms: 0
+blocked, woken by rocksdb:low          n=    24 total=      36 ms max=  10.5 ms, >=10 ms: 1 (mean 10.5 ms; waker ran 9.9, waited for a CPU 0.3, slept 0.0; reader then waited 0.3)
+blocked, woken by kv-write             n=    14 total=      26 ms max=   3.1 ms, >=10 ms: 0
+== gthulhu-kernel-12.trace.gz
+timer wakeup delay                     n= 14009 total=    5929 ms max=  10.4 ms, >=10 ms: 1
+preempted                              n=   192 total=     127 ms max=   6.5 ms, >=10 ms: 0
+blocked, woken by kv-write             n=    17 total=      57 ms max=   9.7 ms, >=10 ms: 0
+blocked, woken by batchburn            n=     6 total=      45 ms max=   7.9 ms, >=10 ms: 0
+blocked, woken by rocksdb:high         n=    21 total=      39 ms max=   8.9 ms, >=10 ms: 0
+blocked, woken by kv-read              n=    18 total=      34 ms max=   3.9 ms, >=10 ms: 0
+blocked, woken by rocksdb:low          n=    24 total=      30 ms max=   9.3 ms, >=10 ms: 0

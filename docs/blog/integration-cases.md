@@ -27,8 +27,9 @@ Four things rule a case out or weaken it:
   Pod weights. What Gthulhu can add to them is operation from outside: no change to the
   application, no privilege in the Pod, one policy per node. That advantage is not unique either: a
   privileged agent on the node could run `renice` or `chrt` on the same threads.
-- **CPU requests lose their weight on a node with Gthulhu.** Every thread without a policy
-  competes as an equal.
+- **CPU requests lose their weight on a node with Gthulhu,** as released: every thread without a policy
+  competes as an equal. [Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34), not merged, makes them count in kernel mode. CPU limits
+  are not enforced either way.
 - **Policies arrive by polling, every 5 seconds by default,** and match thread IDs in kernel
   mode. A process that lives for a second never gets one.
 - **Only the CPU is scheduled.** Disk, network, GPU, cache and memory bandwidth are not.
@@ -37,9 +38,9 @@ Four things rule a case out or weaken it:
 
 | # | Case | Evidence that the pain is real | Fit | Status |
 |---:|---|---|---|---|
-| 1 | [Game servers](#1-game-servers) | Good for noisy neighbours; none for helper threads | Good | Measured: beats weights, ties with `nice` and `SCHED_FIFO` |
-| 2 | [Software encoding: live and game streaming](#2-software-encoding-live-and-game-streaming) | Fair: user guidance, vendor material | Good for software encoding, none for GPU encoding | Measured: beats weights and `nice`, not `SCHED_FIFO` |
-| 3 | [Databases: requests against compaction](#3-databases-requests-against-compaction) | Strongest | Mixed: threads share locks | Measured: beats weights at p99, **bad p99.9** |
+| 1 | [Game servers](#1-game-servers) | Good for noisy neighbours; none for helper threads | Good | Measured: beats weights, ties with `nice` and `SCHED_FIFO`. No collapse without a policy any more |
+| 2 | [Software encoding: live and game streaming](#2-software-encoding-live-and-game-streaming) | Fair: user guidance, vendor material | Good for software encoding, none for GPU encoding | Measured: beats weights and `nice`, ties with `SCHED_FIFO` |
+| 3 | [Databases: requests against compaction](#3-databases-requests-against-compaction) | Strongest | Mixed: threads share locks | Measured: beats weights at p99 and p99.9, inconclusive against `nice` and `SCHED_FIFO` |
 | 4 | [WebRTC media servers](#4-webrtc-media-servers) | Fair for latency, none for interference | Probably good | Not measured |
 | 5 | [Inference at the edge](#5-inference-at-the-edge) | Fair | As LLM serving | Not measured |
 | 6 | [Games on the desktop](#6-games-on-the-desktop) | Good, for another scheduler | Weak | Not measured |
@@ -55,38 +56,65 @@ The order weighs evidence, fit and the measured result. It is a judgement.
 
 The rule was fixed before measuring: "better" needs a median p99 at least 10% lower *and* at least
 4 of 5 repetitions lower, in *both* guests; "worse" is the mirror image; anything else is a tie or
-inconclusive. The Gthulhu build includes [Gthulhu/qumun#33](https://github.com/Gthulhu/qumun/pull/33), which is not merged.
+inconclusive. The Gthulhu build has `cpu.weight` support ([Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34), not merged).
+All 220 runs of this round are valid, with no ejections.
 
-Change of p99 with the critical threads boosted, 3 vCPUs / 4 vCPUs. Negative is better for Gthulhu.
+Change of p99, 3 vCPUs / 4 vCPUs. Negative is better for Gthulhu.
 
-| Case (p99 of) | against Kubernetes weights | against helpers at `nice 19` | against `SCHED_FIFO` |
-|---|---:|---:|---:|
-| [Game server](kits/game-server/emulated-20261228) (tick) | −44% / −55%: **better** | 0% / −8%: tie | +1% / −1%: tie |
-| [Encoding](kits/game-streaming/emulated-20261228) (frame) | −55% / −48%: **better** | −20% / −29%: **better** | +11% / +20%: inconclusive, worse with 4 |
-| [RocksDB](kits/rocksdb/emulated-20261228) (get) | −38% / −28%: **better** | −31% / −9%: inconclusive | +1% / +14%: inconclusive, worse with 4 |
+| Case (p99 of) | Gthulhu | against Kubernetes weights | against helpers at `nice 19` | against `SCHED_FIFO` |
+|---|---|---:|---:|---:|
+| [Game server](kits/game-server/emulated-20261228-cpu-weight-2) (tick) | with policy | −45% / −55%: **better** | −1% / −9%: tie | +9% / −4%: tie |
+| | no policy | −40% / −51%: **better** | +6% / −1%: tie | +18% / +5%: inconclusive, worse with 3 |
+| [Encoding](kits/game-streaming/emulated-20261228-cpu-weight-2) (frame) | with policy | −44% / −60%: **better** | −34% / −40%: **better** | +3% / +4%: tie |
+| | no policy | −34% / −59%: **better** | −23% / −38%: **better** | +21% / +7%: inconclusive, worse with 3 |
+| [RocksDB](kits/rocksdb/emulated-20261228-cpu-weight-2) (get) | with policy | −35% / −23%: **better** | −31% / +1%: inconclusive | +20% / +8%: inconclusive, worse with 3 |
+| | no policy | +2% / −26%: inconclusive | +8% / −3%: tie | +86% / +4%: inconclusive, worse with 3 |
+| [Co-location](kits/colocation/emulated-20261228-cpu-weight-2) (request) | with policy | +5% / +6%: tie | – | – |
+| | no policy | +12% / +7%: inconclusive, **worse with 3** | – | – |
 
-The other side of the same runs, *also QEMU TCG emulated environment, relative comparison only*:
+The other side of the same runs, *also QEMU TCG emulated environment, relative comparison only*,
+against Kubernetes weights:
 
-| Case | p99.9 against `nice 19` | Helper work against weights | Batch work against weights |
-|---|---:|---:|---:|
-| Game server | +5% / −31% | −24% / −35% | +27% / +34% |
-| Encoding | −30% / −38% | −46% / −42% | +71% / +36% |
-| RocksDB | **+116% / +41%** | more compaction debt | +53% / +38% |
+| Case | Gthulhu | p99.9 | Helper work | Batch work |
+|---|---|---:|---:|---:|
+| Game server | with policy | −42% / −54% | +5% / +13% | −19% / −9% |
+| | no policy | −38% / −62% | +11% / +14% | −14% / −7% |
+| Encoding | with policy | −42% / −60% | +2% / +11% | −16% / −15% |
+| | no policy | −23% / −60% | +7% / +15% | −16% / −11% |
+| RocksDB | with policy | −24% / −47% | 9 / 4 files in level 0 against 7 / 6 | −16% / −22% |
+| | no policy | **+87%** / −33% | 5 / 6 files in level 0 | −22% / −4% |
+| Co-location | with policy | −22% / +3% | – | −2% / −3% |
+| | no policy | −21% / +1% | – | −1% / −4% |
+
+**Before `cpu.weight` support,** old and new builds in one session each (first round, [plan](kits/weight-plan.txt), which
+ran with a defect that has been fixed since; *QEMU TCG emulated environment, relative comparison only*):
+
+| 3 vCPUs / 4 vCPUs | Without support | With support |
+|---|---:|---:|
+| Game server without a policy: late ticks | 76% / 100% | 0.3% / 9.5% (EEVDF with weights: 8.4% / 34%) |
+| Helper work with a policy, against weights: game server | −27% / −44% | +8% / +16% |
+| Helper work with a policy, against weights: encoder | −53% / −35% | +3% / +8% |
+| RocksDB p99.9 with a policy, against weights | +54% / +20% | −61% / −53% |
 
 What this shows:
 
-- **Weights are not enough inside a Pod.** In all three cases, naming the threads that matter beats
-  Pod weights, in both guests and in 5 of 5 repetitions. In the co-location case, where every
-  thread of the service matters, the same build only reached parity.
-- **It is the naming that helps, not Gthulhu's scheduler.** `SCHED_FIFO` on the same threads was as
-  good or better everywhere, and it cost the helpers and the batch jobs next to nothing (in
-  RocksDB, some compaction debt). The case for Gthulhu is operational: from outside, without privileges in the Pod.
-- **The wrong work is slowed down.** The helpers belong to the important Pod, yet they lose to batch
-  jobs, because Gthulhu ignores `cpu.weight`.
-- **Locks turn this into a latency problem.** In RocksDB, boosted readers waited 10 to 48 ms for threads
-  without a boost that were queued behind batch jobs. A [trace](kits/rocksdb/emulated-20261228#why-p999-is-bad-the-lock-holder-waits-for-a-cpu) shows it.
-- **Without a policy it can break a service.** The game server fell about 20 seconds behind in 5 of 5
-  repetitions with 4 vCPUs.
+- **`cpu.weight` support fixes the three problems we found without it:** the game server no longer
+  collapses without a policy, the helper threads keep their share, and the priority inversion in
+  RocksDB is gone. [Traces](kits/rocksdb/emulated-20261228-cpu-weight-2) confirm the last one.
+- **A policy beats Pod weights under EEVDF in all three cases,** in both guests. In the co-location case,
+  where every thread of the service matters, Gthulhu only reaches parity.
+- **But much of that no longer needs the policy.** Without one, Gthulhu also beats EEVDF with weights in the game
+  server and the encoder. What the policy adds to that is a tie at p99 for the game server (−7% / −8%) and
+  inconclusive for the encoder (−14% / −3%) and RocksDB (−36% / +4%). It matters most for RocksDB with 3 vCPUs.
+- **Gthulhu is not faster than what Linux offers per thread.** It never beat `SCHED_FIFO` on the same
+  threads. The case for its policies is operational: from outside, without privileges in the Pod.
+- **Batch jobs now pay,** 9% to 22% of their work with a policy where the service has helper threads. Before, they gained
+  at the expense of the service. In the game server and encoder cases the total work of helpers and batch jobs is 0.94 to 1.05
+  times that of EEVDF.
+- **Without a policy, two results are worse than EEVDF.** RocksDB's p99.9 with 3 vCPUs is 87% *higher* than under EEVDF
+  with weights, in 5 of 5 repetitions, and 139 ms in one. [Traces](kits/rocksdb/emulated-20261228-cpu-weight-2#the-p999-without-a-policy) show
+  readers waiting behind flush and compaction of their own Pod, which have the same weight, and one stall of the
+  emulator; the 139 ms run itself is unexplained. And in co-location, p99 is worse with 3 vCPUs.
 
 ### 1. Game servers
 
@@ -135,8 +163,9 @@ shows p99 about 93% lower after lowering the CPU priority of the compaction thre
 mostly for I/O. ScyllaDB built [its own CPU scheduler](https://www.scylladb.com/2017/09/18/scylla-2-0-workload-conditioning/) for it (excerpt).
 
 **Fit: mixed.** Two things speak against it. RocksDB already has an answer, one API call (`nice 19`).
-And the request threads share locks with the threads that would not be boosted, which ruined
-p99.9 in our runs. *Untested:* also boosting flush and compaction at a weaker level.
+And the request threads share locks with the threads that would not be boosted. Without support for
+`cpu.weight` that ruined p99.9 in our [first runs](kits/rocksdb/emulated-20261228#why-p999-is-bad-the-lock-holder-waits-for-a-cpu); with it, the lock
+holders no longer queue behind batch jobs. The database still has to share its node with batch jobs for any of this to matter.
 
 ## Promising, not measured
 
@@ -165,7 +194,7 @@ that the problem exists, not as a Gthulhu result.
 | Case | Is the pain real? | Why not Gthulhu |
 |---|---|---|
 | CI and build farms | Yes: 46.5% of the flaky tests in [one study](https://ar5iv.labs.arxiv.org/html/2310.12132) depend on resources (excerpt) | Thousands of short processes, which end before a policy arrives. No thread with a deadline either |
-| Kubernetes system Pods | Yes: nodes turn [NotReady](https://docs.cloud.google.com/kubernetes-engine/docs/troubleshooting/node-notready), [probes](https://access.redhat.com/solutions/7142369) time out (excerpts) | Reserved CPU and weights are the right tool, and Gthulhu switches weights off. Exec probes are short-lived. Often the cause is memory or disk |
+| Kubernetes system Pods | Yes: nodes turn [NotReady](https://docs.cloud.google.com/kubernetes-engine/docs/troubleshooting/node-notready), [probes](https://access.redhat.com/solutions/7142369) time out (excerpts) | Reserved CPU and weights are the right tool, and the released Gthulhu switches weights off. Exec probes are short-lived. Often the cause is memory or disk |
 | Trading | Yes | The field uses [isolated cores](https://access.redhat.com/solutions/480473) and busy polling (excerpt). Nothing is left to schedule, and a scheduler in BPF only adds cost |
 | Robotics, control loops | Yes | [ros2_control](https://docs.ros.org/en/jazzy/p/controller_manager/doc/userdoc.html) uses `SCHED_FIFO` by default (excerpt), with PREEMPT_RT where it matters. sched_ext tasks rank below real-time ones, and there is no bound on the worst case. Do not suggest it for safety functions |
 | Anti-cheat next to a game | Only [forum posts](https://forums.ea.com/idea/battlefield-6-bug-reports-en/stutters-hiccups--framedrops-i-found-the-cause/13025338) (excerpt) | It runs on the player's Windows PC, not on a Linux node |
@@ -175,5 +204,5 @@ that the problem exists, not as a Gthulhu result.
 1. The three kits on real hardware, `eevdf-nice` and `eevdf-fifo` included.
 2. A real server for the game case, such as Minecraft with recorded players, and a trace of its
    threads. The helper threads are the weakest assumption here.
-3. Support for `cpu.weight` in Gthulhu. It should address three findings at once: the collapse
-   without a policy, the slowed helpers, and the lock holders behind batch jobs. Untested.
+3. Review and merge of `cpu.weight` support ([Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34)), and the same kits with it on
+   real hardware, also on a machine with many CPUs. Its shared counters are untested there.

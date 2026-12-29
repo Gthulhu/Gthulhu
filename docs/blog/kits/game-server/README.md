@@ -53,5 +53,8 @@ create any.
 
 ## Emulated sessions
 
-[28 December 2026](emulated-20261228), labeled reference data. Parameters:
+Labeled reference data: [before `cpu.weight` support](emulated-20261228), and with it
+([Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34), not merged) in a
+[first](emulated-20261228-cpu-weight) and a [second round](emulated-20261228-cpu-weight-2). The second
+is the one for the final code. The [plan](../weight-plan.txt) was committed before each round. Parameters:
 `--hz 64 --tick-us 4000 --matches 2 --reps 5 --warmup 10 --duration 60`.

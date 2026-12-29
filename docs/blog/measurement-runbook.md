@@ -213,7 +213,7 @@ What this means for measurements:
 ## 6. cgroup CPU limits do not apply while Gthulhu is attached
 
 A sched_ext scheduler takes over all normal tasks. `cpu.weight`, `cpu.max` and
-`cpu.idle` reach it only through optional callbacks, and Gthulhu implements none.
+`cpu.idle` reach it only through optional callbacks. The Gthulhu of this commit implements none.
 Work units completed on the emulated 7.0 machine:
 
 | Scheduler | `cpu.weight` 1000 vs 10, same CPU | `cpu.max` at 20% of a CPU |
@@ -225,6 +225,10 @@ So Kubernetes CPU **requests lose their weight and CPU limits are not enforced**
 on a node while Gthulhu schedules it. CPU affinity, and therefore `cpuset`, still
 applies, as do `nice` values. This is a semantic check, not a benchmark, but
 every post has to state it.
+
+[Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34) (not merged) adds `cpu.weight` in kernel
+mode. `cpu.max` is still not enforced with it, and `cpu.idle` and user mode are unchanged.
+Its `make test-weight` checks the shares.
 
 ## 7. Run the kits
 
@@ -362,6 +366,13 @@ which is not in the `qumun` submodule of this commit, fetch it before building
 
 ```bash
 git -C qumun fetch origin claude/happy-thompson-v2y15p && git -C qumun checkout be1b396d1309b21e5c65fd428534c277cd5f77c7
+```
+
+For `cpu.weight` support, which includes that fix ([Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34),
+not merged), fetch this instead:
+
+```bash
+git -C qumun fetch origin claude/happy-thompson-v2y15p-cpu-weight && git -C qumun checkout db1ba7863bb3253433b75c768fb2ce24e367a7a9
 ```
 
 For planning only: with 4 emulated CPUs on a 4-CPU container, the guest took about
