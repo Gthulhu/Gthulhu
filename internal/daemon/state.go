@@ -18,6 +18,8 @@ type controlState struct {
 	runtimeConfigPath string
 	cachedConfig      *currentConfig
 	cachedConfigMTime time.Time
+
+	forcedEEVDFFallback *bool
 }
 
 func boolPtr(v bool) *bool { return &v }
@@ -96,6 +98,7 @@ func (s *controlState) snapshot() runtimeConfigStatus {
 	configVersion := s.configVersion
 	applied := s.applied
 	restartCount := s.restartCount
+	fallback := s.forcedEEVDFFallback
 	lastError := s.lastError
 	appliedAt := s.appliedAt
 	s.mu.RUnlock()
@@ -111,6 +114,8 @@ func (s *controlState) snapshot() runtimeConfigStatus {
 		AppliedAt:     appliedAtStr,
 		RestartCount:  restartCount,
 		LastError:     lastError,
+
+		ForcedEEVDFFallback: fallback,
 	}
 	if cfg, ok := s.readCurrentConfig(); ok {
 		resp.ConfigAvailable = true
@@ -134,6 +139,7 @@ func (s *controlState) detailedSnapshot() detailedStatus {
 	configVersion := s.configVersion
 	applied := s.applied
 	restartCount := s.restartCount
+	fallback := s.forcedEEVDFFallback
 	lastError := s.lastError
 	appliedAt := s.appliedAt
 	s.mu.RUnlock()
@@ -149,6 +155,8 @@ func (s *controlState) detailedSnapshot() detailedStatus {
 		AppliedAt:     appliedAtStr,
 		RestartCount:  restartCount,
 		LastError:     lastError,
+
+		ForcedEEVDFFallback: fallback,
 	}
 	if cfg, ok := s.readCurrentConfig(); ok {
 		resp.ConfigAvailable = true
@@ -165,4 +173,10 @@ func (s *controlState) detailedSnapshot() detailedStatus {
 	}
 
 	return resp
+}
+
+func (s *controlState) setForcedFallback(value *bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.forcedEEVDFFallback = value
 }

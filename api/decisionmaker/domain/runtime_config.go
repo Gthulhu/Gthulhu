@@ -75,4 +75,6 @@ type RuntimeConfigStatus struct {
 	RestartCount  int64                   `json:"restartCount,omitempty"`
 	LastError     string                  `json:"lastError,omitempty"`
 	Config        *RuntimeSchedulerConfig `json:"config,omitempty"`
+
+	ForcedEEVDFFallback *bool `json:"forcedEEVDFFallback,omitempty"`
 }

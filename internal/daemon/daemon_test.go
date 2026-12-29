@@ -1,11 +1,15 @@
 package daemon
 
 import (
+	"encoding/json"
 	"errors"
 	"net"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Gthulhu/Gthulhu/internal/config"
 	"github.com/Gthulhu/Gthulhu/internal/schedext"
@@ -175,5 +179,86 @@ func TestDefaultControlAddrIsLoopback(t *testing.T) {
 	}
 	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
 		t.Fatalf("defaultControlAddr = %q, want a loopback IP", defaultControlAddr)
+	}
+}
+
+func TestRestartBackoff(t *testing.T) {
+	var delay time.Duration
+	for _, seconds := range []time.Duration{2, 4, 8, 16, 32, 60, 60} {
+		delay = nextRestartDelay(2*time.Second, delay, time.Second)
+		if delay != seconds*time.Second {
+			t.Fatalf("got %v, want %vs", delay, seconds)
+		}
+	}
+	if got := nextRestartDelay(2*time.Second, delay, time.Minute); got != 2*time.Second {
+		t.Fatalf("after sustained uptime got %v", got)
+	}
+	if got := nextRestartDelay(2*time.Minute, 2*time.Minute, time.Second); got != 2*time.Minute {
+		t.Fatalf("shortened explicit initial delay to %v", got)
+	}
+	updates := make(chan struct{}, 1)
+	updates <- struct{}{}
+	if got, stop := waitForRestart(delay, nil, updates); got != 0 || stop {
+		t.Fatalf("config update: delay=%v stop=%v", got, stop)
+	}
+	signals := make(chan os.Signal, 1)
+	signals <- os.Interrupt
+	if _, stop := waitForRestart(delay, signals, nil); !stop {
+		t.Fatal("shutdown should interrupt backoff")
+	}
+}
+
+func TestForcedFallbackLifetime(t *testing.T) {
+	if os.Getenv("TEST_FALLBACK_CHILD") == "1" {
+		if err := schedext.ReportForcedFallback(schedext.FallbackPipe()); err != nil {
+			t.Fatal(err)
+		}
+		var b [1]byte
+		_, _ = os.Stdin.Read(b[:])
+		return
+	}
+	state := &controlState{}
+	state.set("v1", true)
+	cmd := exec.Command(os.Args[0], "-test.run=^TestForcedFallbackLifetime$")
+	cmd.Env = append(os.Environ(), "TEST_FALLBACK_CHILD=1")
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	done, err := startScheduler(cmd, state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if f := state.snapshot().ForcedEEVDFFallback; f != nil && *f {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no fallback report from child")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	state.set("v2", true) // A new version with unchanged settings keeps this child.
+	handler := newTestHandler(state, nil, nil).routes()
+	for _, path := range []string{"/api/v1/status", "/api/v1/runtime-config"} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		var result struct{ Data runtimeConfigStatus }
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		f := result.Data.ForcedEEVDFFallback
+		if f == nil || !*f || !result.Data.Applied {
+			t.Fatalf("%s: %s", path, w.Body)
+		}
+	}
+	input.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if state.snapshot().ForcedEEVDFFallback != nil {
+		t.Fatal("fallback outlived the reporting child")
 	}
 }

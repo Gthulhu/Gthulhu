@@ -33,6 +33,8 @@ type runtimeConfigStatus struct {
 	BuiltinIdle       *bool  `json:"builtinIdle,omitempty"`
 	SchedulerEnabled  *bool  `json:"schedulerEnabled,omitempty"`
 	MonitoringEnabled *bool  `json:"monitoringEnabled,omitempty"`
+
+	ForcedEEVDFFallback *bool `json:"forcedEEVDFFallback,omitempty"`
 }
 
 type detailedStatus struct {
@@ -52,6 +54,8 @@ type detailedStatus struct {
 	BuiltinIdle       *bool  `json:"builtinIdle,omitempty"`
 	SchedulerEnabled  *bool  `json:"schedulerEnabled,omitempty"`
 	MonitoringEnabled *bool  `json:"monitoringEnabled,omitempty"`
+
+	ForcedEEVDFFallback *bool `json:"forcedEEVDFFallback,omitempty"`
 }
 
 type currentConfig struct {

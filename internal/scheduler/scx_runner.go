@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Gthulhu/Gthulhu/internal/config"
+	"github.com/Gthulhu/Gthulhu/internal/schedext"
 	"github.com/Gthulhu/Gthulhu/internal/scheduler/policy"
 	"github.com/Gthulhu/Gthulhu/internal/scx"
 	"github.com/Gthulhu/plugin/plugin/gthulhu"
@@ -26,6 +27,10 @@ const (
 )
 
 func runSCXScheduler(ctx context.Context, cfg *config.Config) error {
+	fallbackPipe := schedext.FallbackPipe()
+	if fallbackPipe != nil {
+		defer fallbackPipe.Close()
+	}
 	name := strings.TrimSpace(cfg.Scheduler.SchedulerName)
 	binDir := cfg.Scheduler.SCX.BinDir
 	if binDir == "" {
@@ -170,6 +175,9 @@ func runSCXScheduler(ctx context.Context, cfg *config.Config) error {
 			start := time.Now()
 			_ = child.Stop(scxChildStopTimeout)
 			if fallbackTriggered.Load() {
+				if err := schedext.ReportForcedFallback(fallbackPipe); err != nil {
+					slog.Error("failed to report forced EEVDF fallback to daemon", "error", err)
+				}
 				reconciler.ReportShutdown("forced_eevdf_fallback", "scx_layered stopped; holding in monitor-only EEVDF fallback", true, time.Since(start))
 				// Hold in monitor-only mode until SIGTERM/config update so
 				// daemon does not immediately restart the failed scheduler.

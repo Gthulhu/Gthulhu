@@ -670,6 +670,8 @@ func (dm *DecisionMakerClient) GetRuntimeConfigStatus(ctx context.Context, decis
 			BuiltinIdle       *bool  `json:"builtinIdle,omitempty"`
 			SchedulerEnabled  *bool  `json:"schedulerEnabled,omitempty"`
 			MonitoringEnabled *bool  `json:"monitoringEnabled,omitempty"`
+
+			ForcedEEVDFFallback *bool `json:"forcedEEVDFFallback,omitempty"`
 		} `json:"data,omitempty"`
 	}
 
@@ -690,6 +692,7 @@ func (dm *DecisionMakerClient) GetRuntimeConfigStatus(ctx context.Context, decis
 		result.ConfigVersion = statusResp.Data.ConfigVersion
 		result.AppliedAt = statusResp.Data.AppliedAt
 		result.RestartCount = statusResp.Data.RestartCount
+		result.ForcedEEVDFFallback = statusResp.Data.ForcedEEVDFFallback
 		result.LastError = statusResp.Data.LastError
 		result.Success = statusResp.Data.Applied
 		if !statusResp.Data.Applied {
