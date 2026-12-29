@@ -3,6 +3,7 @@ package service
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rsa"
 	"encoding/json"
@@ -78,6 +79,7 @@ func NewService(params Params) (*Service, error) {
 }
 
 type Service struct {
+	procRoot             string
 	schedulingIntentsMap *util.GenericMap[string, []*domain.SchedulingIntents]
 	metricCollector      *MetricCollector
 	podSchedCollector    *PodSchedMetricCollector
@@ -148,13 +150,13 @@ func (svc *Service) ListAllSchedulingIntents(ctx context.Context) ([]*domain.Sch
 
 	var podSchedulingIntents []*domain.SchedulingIntents
 	if len(cachedIntents) > 0 {
-		podInfos, err := svc.GetAllPodInfos(ctx)
+		podInfos, threads, err := svc.podIntentTargets(ctx, cachedIntents)
 		if err != nil {
 			return nil, err
 		}
 
 		svc.podSchedCollector.UpdatePodTargets(cachedIntents, podInfos)
-		podSchedulingIntents = svc.resolveSchedulingIntents(ctx, cachedIntents, podInfos)
+		podSchedulingIntents = svc.resolveSchedulingIntents(ctx, cachedIntents, threads)
 	} else {
 		svc.podSchedCollector.UpdatePodTargets(nil, nil)
 		svc.schedulingIntentsMap.Clear()
@@ -181,13 +183,13 @@ func (svc *Service) ListAllSchedulingIntents(ctx context.Context) ([]*domain.Sch
 
 // ProcessIntents processes a list of scheduling intents and updates the internal map
 func (svc *Service) ProcessIntents(ctx context.Context, intents []*domain.Intent) error {
-	podInfos, err := svc.GetAllPodInfos(ctx)
+	normalizedIntents := normalizeIntentInputs(intents)
+	podInfos, threads, err := svc.podIntentTargets(ctx, normalizedIntents)
 	if err != nil {
 		return err
 	}
 
 	// update intent cache and merkle tree
-	normalizedIntents := normalizeIntentInputs(intents)
 	sortedIntents := sortIntentsByKey(normalizedIntents)
 	leafHashes := make([]string, 0, len(sortedIntents))
 	for _, intent := range sortedIntents {
@@ -203,10 +205,52 @@ func (svc *Service) ProcessIntents(ctx context.Context, intents []*domain.Intent
 		svc.intentMerkleRootHash = ""
 	}
 	svc.intentCacheMu.Unlock()
-	svc.resolveSchedulingIntents(ctx, normalizedIntents, podInfos)
+	svc.resolveSchedulingIntents(ctx, normalizedIntents, threads)
 	svc.podSchedCollector.UpdatePodTargets(normalizedIntents, podInfos)
 	logger.Logger(ctx).Info().Msgf("Discovered pods: %+v", podInfos)
 	return nil
+}
+
+// Keep metric targets process-scoped. Only scheduling needs the individual
+// threads, and only for Pods with an intent on this node.
+func (svc *Service) podIntentTargets(ctx context.Context, intents []*domain.Intent) (processes, threads map[string]*domain.PodInfo, err error) {
+	processes, err = svc.GetAllPodInfos(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	threads = make(map[string]*domain.PodInfo)
+	var group []domain.TaskInfo
+	for _, intent := range intents {
+		uid := intent.PodID
+		pod := processes[uid]
+		if pod == nil || threads[uid] != nil {
+			continue
+		}
+		target := &domain.PodInfo{PodUID: uid}
+		threads[uid] = target
+		seen := make(map[int]bool)
+		for _, proc := range pod.Processes {
+			// Multiple cgroup v1 controllers can list the same process.
+			if seen[proc.PID] {
+				continue
+			}
+			seen[proc.PID] = true
+			group, err = appendThreadGroup(ctx, group[:0], cmp.Or(svc.procRoot, procDir), proc.PID)
+			if err != nil {
+				return nil, nil, err
+			}
+			for _, task := range group {
+				// Recheck membership in case the PID was reused mid-scan.
+				if task.PodUID != uid || task.StartTime == 0 {
+					continue
+				}
+				target.Processes = append(target.Processes, domain.PodProcess{
+					PID: task.TID, Command: task.Comm, StartTime: task.StartTime,
+				})
+			}
+		}
+	}
+	return processes, threads, nil
 }
 
 // resolveSchedulingIntents converts domain.Intents + PodInfos into SchedulingIntents,
@@ -216,7 +260,7 @@ func (svc *Service) resolveSchedulingIntents(ctx context.Context, intents []*dom
 	var allSchedulingIntents []*domain.SchedulingIntents
 	for _, intent := range intents {
 		podInfo := podInfos[intent.PodID]
-		logger.Logger(ctx).Info().Msgf("Processing intent for PodName:%s PodID: %s on NodeID: %s, Process:%+v", intent.PodName, intent.PodID, intent.NodeID, podInfo)
+		logger.Logger(ctx).Info().Msgf("Processing intent for PodName:%s PodID: %s on NodeID: %s", intent.PodName, intent.PodID, intent.NodeID)
 		commandRegex, err := regexp.Compile(intent.CommandRegex)
 		if err != nil {
 			logger.Logger(ctx).Warn().Err(err).Msgf("invalid commandRegex %q for pod %s", intent.CommandRegex, intent.PodID)
@@ -245,7 +289,7 @@ func (svc *Service) resolveSchedulingIntents(ctx context.Context, intents []*dom
 					CommandRegex:  intent.CommandRegex,
 					Selectors:     labels,
 				}
-				logger.Logger(ctx).Info().Msgf("Created SchedulingIntent: %+v for Process PID: %d", schedulingIntent, process.PID)
+				logger.Logger(ctx).Debug().Msgf("Created SchedulingIntent: %+v for TID: %d", schedulingIntent, process.PID)
 				svc.schedulingIntentsMap.Store(fmt.Sprintf("%s-%d", intent.PodID, process.PID), []*domain.SchedulingIntents{schedulingIntent})
 				allSchedulingIntents = append(allSchedulingIntents, schedulingIntent)
 			}
@@ -256,7 +300,7 @@ func (svc *Service) resolveSchedulingIntents(ctx context.Context, intents []*dom
 
 // GetAllPodInfos retrieves all pod information by scanning the /proc filesystem
 func (svc *Service) GetAllPodInfos(ctx context.Context) (map[string]*domain.PodInfo, error) {
-	return svc.FindPodInfoFrom(ctx, procDir)
+	return svc.FindPodInfoFrom(ctx, cmp.Or(svc.procRoot, procDir))
 }
 
 // FindPodInfoFrom scans the given rootDir (e.g., /proc) to find pod information

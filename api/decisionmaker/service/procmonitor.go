@@ -61,40 +61,48 @@ func (p *procTaskSource) Snapshot(ctx context.Context) ([]domain.TaskInfo, error
 			continue // non-numeric entries such as "acpi" or "bus"
 		}
 
-		taskDir := p.rootDir + "/" + strconv.Itoa(tgid) + "/task"
-		tidEntries, err := os.ReadDir(taskDir)
+		tasks, err = appendThreadGroup(ctx, tasks, p.rootDir, tgid)
 		if err != nil {
-			if isTransientProcError(err) {
-				continue // the process exited between the two reads
-			}
-			return nil, fmt.Errorf("read task dir for tgid %d: %w", tgid, err)
-		}
-
-		for _, tidEntry := range tidEntries {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			if !tidEntry.IsDir() {
-				continue
-			}
-			tid, err := strconv.Atoi(tidEntry.Name())
-			if err != nil {
-				continue
-			}
-			task, err := readTask(taskDir+"/"+tidEntry.Name(), tgid, tid)
-			if err != nil {
-				if isTransientProcError(err) {
-					continue // the thread exited between readdir and read
-				}
-				return nil, fmt.Errorf("read metadata for tid %d: %w", tid, err)
-			}
-			tasks = append(tasks, task)
+			return nil, err
 		}
 	}
 
 	slices.SortFunc(tasks, func(a, b domain.TaskInfo) int {
 		return cmp.Compare(a.TID, b.TID)
 	})
+	return tasks, nil
+}
+
+func appendThreadGroup(ctx context.Context, tasks []domain.TaskInfo, rootDir string, tgid int) ([]domain.TaskInfo, error) {
+	taskDir := rootDir + "/" + strconv.Itoa(tgid) + "/task"
+	tidEntries, err := os.ReadDir(taskDir)
+	if err != nil {
+		if isTransientProcError(err) {
+			return tasks, nil // the process exited between the two reads
+		}
+		return nil, fmt.Errorf("read task dir for tgid %d: %w", tgid, err)
+	}
+
+	for _, tidEntry := range tidEntries {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !tidEntry.IsDir() {
+			continue
+		}
+		tid, err := strconv.Atoi(tidEntry.Name())
+		if err != nil {
+			continue
+		}
+		task, err := readTask(taskDir+"/"+tidEntry.Name(), tgid, tid)
+		if err != nil {
+			if isTransientProcError(err) {
+				continue // the thread exited between readdir and read
+			}
+			return nil, fmt.Errorf("read metadata for tid %d: %w", tid, err)
+		}
+		tasks = append(tasks, task)
+	}
 	return tasks, nil
 }
 

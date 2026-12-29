@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Gthulhu/api/decisionmaker/domain"
 	"github.com/Gthulhu/api/pkg/logger"
+	"github.com/Gthulhu/api/pkg/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -99,4 +101,58 @@ func TestFindPodInfoFromSkipsProcessWithoutStat(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, pods["20da609e-6973-4463-a1f9-2db9bcc5becc"], "no identity-less process is published")
 	assert.NotNil(t, pods["e52d4a2a-6e5f-44d9-a8b8-37ff3daa7413"])
+}
+
+func TestPodIntentsResolveWorkerThreads(t *testing.T) {
+	logger.InitLogger()
+	ctx := context.Background()
+	root := setupFakeProcDir(t)
+	const uid = "20da609e-6973-4463-a1f9-2db9bcc5becc"
+	svc := &Service{
+		procRoot:             root,
+		schedulingIntentsMap: util.NewGenericMap[string, []*domain.SchedulingIntents](),
+		podSchedCollector:    NewPodSchedMetricCollector("node"),
+	}
+	cgroup, err := os.ReadFile(filepath.Join(root, "1234", "cgroup"))
+	require.NoError(t, err)
+	writeTask(t, root, 1234, 1234, "nginx")
+	writeTask(t, root, 1234, 1235, "worker")
+	writeTask(t, root, 1234, 1236, "worker")
+	writeTask(t, root, 1234, 1237, "worker") // outside this Pod
+	taskDir := filepath.Join(root, "1234", "task")
+	for _, tid := range []string{"1234", "1235", "1236"} {
+		require.NoError(t, os.WriteFile(filepath.Join(taskDir, tid, "cgroup"), cgroup, 0644))
+	}
+	require.NoError(t, os.Remove(filepath.Join(taskDir, "1236", "stat")))
+	// More than one controller can report the same Pod on cgroup v1.
+	require.NoError(t, os.WriteFile(filepath.Join(root, "1234", "cgroup"), append(cgroup, cgroup...), 0644))
+
+	require.NoError(t, svc.ProcessIntents(ctx, []*domain.Intent{{PodID: uid, CommandRegex: "^worker$", Priority: 5}}))
+	_, found := svc.schedulingIntentsMap.Load(uid + "-1235")
+	assert.True(t, found, "initial intent push missed the worker")
+	got, err := svc.ListAllSchedulingIntents(ctx)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, 1235, got[0].PID)
+	assert.EqualValues(t, 182736123, got[0].StartTime)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "1234", "cgroup"), cgroup, 0644))
+	_, err = svc.ListAllSchedulingIntents(ctx)
+	require.NoError(t, err)
+	require.Len(t, svc.podSchedCollector.intentPods, 1)
+	assert.Equal(t, []int{1234}, svc.podSchedCollector.intentPods[0].PIDs)
+	pods, err := svc.GetAllPodInfos(ctx)
+	require.NoError(t, err)
+	require.Len(t, pods[uid].Processes, 1)
+	assert.Equal(t, 1234, pods[uid].Processes[0].PID)
+
+	require.NoError(t, os.WriteFile(filepath.Join(taskDir, "1235", "stat"), []byte("bad stat"), 0644))
+	_, err = svc.ListAllSchedulingIntents(ctx)
+	require.ErrorContains(t, err, "read metadata for tid 1235")
+	_, found = svc.schedulingIntentsMap.Load(uid + "-1235")
+	assert.True(t, found, "incomplete scan replaced the last complete set")
+
+	require.NoError(t, os.Remove(filepath.Join(taskDir, "1235", "stat")))
+	got, err = svc.ListAllSchedulingIntents(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, got)
 }
