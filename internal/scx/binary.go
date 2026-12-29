@@ -49,14 +49,18 @@ func ValidateSchedulerName(name string) error {
 }
 
 // ResolveBinary validates name and verifies it resolves to an executable
-// directly inside dir.
+// directly inside dir, returning its absolute path.
 func ResolveBinary(dir, name string) (string, error) {
 	if err := ValidateSchedulerName(name); err != nil {
 		return "", err
 	}
-	cleanDir := filepath.Clean(dir)
-	cleanPath := filepath.Clean(filepath.Join(cleanDir, strings.TrimSpace(name)))
-	if !strings.HasPrefix(cleanPath, cleanDir+string(filepath.Separator)) {
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", fmt.Errorf("resolve scheduler binary directory %q: %w", dir, err)
+	}
+	trimmed := strings.TrimSpace(name)
+	cleanPath := filepath.Join(absDir, trimmed)
+	if filepath.Dir(cleanPath) != absDir {
 		return "", fmt.Errorf("scheduler binary path %q is outside the allowed directory", name)
 	}
 	info, err := os.Stat(cleanPath)

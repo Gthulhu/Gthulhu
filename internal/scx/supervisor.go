@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"sync"
 	"syscall"
 	"time"
@@ -21,27 +22,41 @@ type ChildProcess struct {
 	exitErr error
 }
 
-// StartChild starts binary with args, forwarding stdout/stderr and setting
-// Linux Pdeathsig so the upstream scheduler detaches if Gthulhu dies abruptly.
+// StartChild starts binary with args on a dedicated OS-thread-locked goroutine
+// that stays alive until the child exits. Linux Pdeathsig tracks the spawning
+// OS thread rather than the parent process, so locking the thread prevents Go
+// thread retirement from sending spurious SIGKILL to the running scheduler.
 func StartChild(binary string, args []string) (*ChildProcess, error) {
 	cmd := exec.Command(binary, args...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	configureChildProcAttr(cmd)
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("start %s: %w", binary, err)
-	}
+
 	c := &ChildProcess{
 		cmd:  cmd,
 		done: make(chan struct{}),
 	}
+	started := make(chan error, 1)
 	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+
+		if err := cmd.Start(); err != nil {
+			started <- fmt.Errorf("start %s: %w", binary, err)
+			return
+		}
+		started <- nil
+
 		err := cmd.Wait()
 		c.mu.Lock()
 		c.exitErr = err
 		c.mu.Unlock()
 		close(c.done)
 	}()
+
+	if err := <-started; err != nil {
+		return nil, err
+	}
 	return c, nil
 }
 

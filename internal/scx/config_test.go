@@ -139,6 +139,11 @@ func TestResolveBinary(t *testing.T) {
 	if err != nil || got != execPath {
 		t.Fatalf("ResolveBinary valid = (%q, %v), want (%q, nil)", got, err, execPath)
 	}
+	t.Chdir(dir)
+	dotGot, err := ResolveBinary(".", SchedulerLayered)
+	if err != nil || !filepath.IsAbs(dotGot) {
+		t.Fatalf("ResolveBinary(\".\") = (%q, %v), want absolute path", dotGot, err)
+	}
 	if _, err := ResolveBinary(dir, SchedulerLAVD); err == nil {
 		t.Fatalf("expected error for non-executable binary")
 	}

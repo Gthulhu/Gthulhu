@@ -62,18 +62,9 @@ func runSCXScheduler(ctx context.Context, cfg *config.Config) error {
 		return err
 	}
 
-	runCtx, runCancel := context.WithCancel(ctx)
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	defer signal.Stop(sigCh)
-	go func() {
-		select {
-		case sig := <-sigCh:
-			slog.Info("received signal, stopping scx scheduler", "scheduler", name, "signal", sig)
-			runCancel()
-		case <-runCtx.Done():
-		}
-	}()
+	sigCtx, stopSignals := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+	defer stopSignals()
+	runCtx, runCancel := context.WithCancel(sigCtx)
 
 	slog.Info("starting upstream scx scheduler", "scheduler", name, "binary", binPath, "args", childArgs)
 	child, err := scx.StartChild(binPath, childArgs)
@@ -179,8 +170,11 @@ func runSCXScheduler(ctx context.Context, cfg *config.Config) error {
 				reconciler.ReportShutdown("forced_eevdf_fallback", "scx_layered stopped; holding in monitor-only EEVDF fallback", true, time.Since(start))
 				// Hold in monitor-only mode until SIGTERM/config update so
 				// daemon does not immediately restart the failed scheduler.
+				// Use sigCtx so any signal received during child.Stop is not lost.
 				slog.Error("scx_layered detached after unverified withdrawal; holding on EEVDF until config update or shutdown")
-				return waitForShutdown(ctx)
+				<-sigCtx.Done()
+				slog.Info("Gthulhu exit")
+				return nil
 			}
 			reconciler.ReportShutdown("scheduler_shutdown", "scx_layered stopped", true, time.Since(start))
 			return nil

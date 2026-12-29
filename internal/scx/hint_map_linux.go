@@ -91,23 +91,40 @@ func PreparePrivateHintMapPath(dir string) (string, error) {
 	return pinPath, nil
 }
 
-// validateExistingAncestors rejects symlink ancestors and returns the nearest
-// existing ancestor directory.
+// validateExistingAncestors rejects symlink, non-root, or group/world-writable
+// ancestors (preventing rename/swap races on parent directories) and returns
+// the nearest existing ancestor directory.
 func validateExistingAncestors(absPath string) (string, error) {
 	var nearest string
-	for cur := filepath.Dir(absPath); cur != "/" && cur != "."; cur = filepath.Dir(cur) {
+	for cur := filepath.Dir(absPath); ; cur = filepath.Dir(cur) {
 		info, err := os.Lstat(cur)
 		if errors.Is(err, fs.ErrNotExist) {
+			if cur == "/" || cur == "." {
+				break
+			}
 			continue
 		}
 		if err != nil {
 			return "", fmt.Errorf("lstat ancestor %s: %w", cur, err)
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			return "", fmt.Errorf("hint map ancestor %s must not be a symlink", cur)
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			return "", fmt.Errorf("hint map ancestor %s must be a real directory", cur)
+		}
+		st, ok := info.Sys().(*syscall.Stat_t)
+		if !ok {
+			return "", fmt.Errorf("hint map ancestor %s: unable to verify ownership", cur)
+		}
+		if st.Uid != 0 {
+			return "", fmt.Errorf("hint map ancestor %s must be owned by root (uid 0), got uid %d", cur, st.Uid)
+		}
+		if info.Mode().Perm()&0o022 != 0 {
+			return "", fmt.Errorf("hint map ancestor %s must not be group/world writable (mode %04o)", cur, info.Mode().Perm())
 		}
 		if nearest == "" {
 			nearest = cur
+		}
+		if cur == "/" || cur == "." {
+			break
 		}
 	}
 	if nearest == "" {
