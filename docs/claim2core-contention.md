@@ -23,11 +23,12 @@ The table gives the median and range of five trials per configuration. The [per-
 | SQLite queries completed in 2 s | 89 (86 to 91) | 90 (88 to 91) |
 | SQLite query p95, µs | 774 (745 to 801) | 794 (751 to 847) |
 | zlib blocks completed in 2 s | 1,899 (1,267 to 1,914) | 1,890 (1,646 to 1,916) |
+| zlib runnable wait per dispatch, µs | 664 (652 to 681) | 694 (668 to 700) |
 | zlib CPU share, % of one vCPU | 96.80 (96.68 to 96.85) | 96.63 (96.60 to 96.80) |
 
-Why did SQLite complete only about 90 queries in two seconds when most queries took less than a millisecond? The query timer started **after** the worker woke up. It excluded the 1 ms sleep and the delay before Linux dispatched the worker again. Linux recorded about 20 to 22 ms of runnable wait per SQLite dispatch in most trials. Timing the query alone misses most of that delay.
+Why did SQLite complete only about 90 queries in two seconds when most queries took less than a millisecond? The query timer started **after** the worker woke up. It excluded the 1 ms sleep and the delay before Linux dispatched the worker again. Linux recorded about 20 to 22 ms of runnable wait per SQLite dispatch in most trials. Timing the query alone misses most of that delay. One possible explanation is the 20 ms default slice: if SQLite mostly waited for zlib to finish its slice, moving between priorities 10 and 12 would not change much because those levels do not preempt. That remains a hypothesis until tested with a shorter background slice or at priority 9 (which enables preemption).
 
-The background worker already received over 96% of one vCPU in every trial. Its mean runnable wait still exceeded the budget. The ranges overlap for both workloads, and two trials had unusually low compression counts. This run gives no clear evidence of a throughput improvement.
+The background worker already received over 96% of one vCPU in every trial. Its mean runnable wait still exceeded the budget. Backing off did not lower that wait. Its median was 664 µs per dispatch with priority fixed at 10 and 694 µs with backoff. The wait is close to the duration of one SQLite query, so a 500 µs budget may not have been achievable for this workload at any priority. The ranges overlap for both workloads, and two trials had unusually low compression counts. This run gives no clear evidence of a throughput improvement.
 
 ## Test setup and limits
 
@@ -36,5 +37,6 @@ The background worker already received over 96% of one vCPU in every trial. Its 
 - After one warmup pair, I alternated fixed and adjustable trials five times. Each trial ran for 5.5 seconds with a fresh controller. Counts include operations that started and finished in the last two seconds. Query p95 uses the nearest rank within each trial. SQLite issued each query only after the previous query and sleep finished, so delays reduced the request rate.
 - For the CPU and wait columns, I sampled `/proc/<tid>/schedstat` for 1.8 seconds starting about 3.35 seconds into each trial. CPU share divides CPU time by elapsed time. Mean wait divides runnable wait by dispatch count. These samples are separate from the controller's one-second windows.
 - A loopback adapter connected the [Decision Maker at 3c9ced9](https://github.com/Gthulhu/Gthulhu/tree/3c9ced9b78b7d17ae72aace2828d383bbe641a13/api/decisionmaker/service) to the same [kernel-mode scheduler at 2dfd190](https://github.com/Gthulhu/Gthulhu/tree/2dfd190805417ca268748577bd918a306ba9d43e) in both configurations. The [test fixture](../api/decisionmaker/service/execution_plan_controller_test.go) supplied Pod identity, claim bindings, topology, and role mapping. Linux supplied live task start times and scheduling counters.
+- The workload, loopback adapter, and summary scripts used to produce this run are published in a [reproduction gist](https://gist.github.com/pranav718/356b456bc4d3700833afdb89db7fc9e6).
 
 This experiment isolates controller backoff on one VM. It exercised neither Kubernetes placement nor GPU work. To evaluate the combined effect of placement and scheduling, use the [four evaluation groups](claim2core.md#7-evaluating-claim2core).
