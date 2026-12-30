@@ -4,6 +4,8 @@ Steps for releases that need action from users. `scripts/release.sh notes` puts 
 
 ## v2.1.0
 
+### Control API listens on localhost by default (#226)
+
 **Who is affected:** anyone who calls the scheduler daemon's control API (port 18080) from outside its pod or host, sets `scheduler.daemon.controlAddr` or `-control-addr`, or upgrades with `helm upgrade --reuse-values`. Other setups need no changes.
 
 **What changed:** the control API has no authentication and used to listen on all interfaces, so anything that could reach the pod IP could change that node's scheduler settings. It now listens on `127.0.0.1:18080` by default. The Decision Maker sidecar already uses that address.
@@ -19,6 +21,14 @@ To check, this should print a `127.0.0.1` address (use your own release name and
 ```bash
 kubectl get daemonset gthulhu-scheduler -n <namespace> -o yaml | grep -A1 -e '- -control-addr'
 ```
+
+### Pod scheduling strategies now match worker threads (#220)
+
+The Decision Maker now checks `commandRegex` against every thread name in selected Pods. Previously it checked only each process's main thread. Workers often share the process name, so even `^myapp$` can match many threads. An empty expression matches them all.
+
+Before upgrading, review strategies with priorities 1 through 9. Every matching thread can preempt other workloads. Narrow the expression to the threads that need preemption, or use priority 10 through 20 for non-preemptive scheduling.
+
+In kernel mode, count matching threads across all policies. Each node can prioritize at most 4,096 threads.
 
 ## v2.0.0
 
