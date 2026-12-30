@@ -130,6 +130,9 @@ There were no criteria for it. The same numbers, medians, 3 / 4 vCPUs:
 
 ## Not verified
 
+- **Open review findings.** The reviews of Gthulhu/qumun#33 and #34 found defects that every Gthulhu build measured here contains, among them
+  a race in the cgroup totals, an inverted weight for very light nested cgroups, and a gap in the starvation check. We expect little
+  effect with the flat cgroups of these kits, but have not shown it. The runs need repeating once they are fixed.
 - **Bare metal:** nothing has been measured there.
 - `SCHED_FIFO` and `nice 19` were not arms in this round.
 - 15 ms is fitted to the helper bursts of these kits (17 to 22 ms). Other programs will differ.
