@@ -9,7 +9,9 @@ package client
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -25,6 +27,7 @@ type Client struct {
 
 	// JWT authentication state
 	token          string
+	refreshToken   string
 	tokenExpiresAt time.Time
 	authEnabled    bool
 }
@@ -41,10 +44,8 @@ func NewClient(baseURL string, authEnabled bool) *Client {
 
 	// Try to load existing token from storage
 	if authEnabled {
-		token, expiresAt, err := LoadToken()
-		if err == nil && token != "" {
-			c.token = token
-			c.tokenExpiresAt = expiresAt
+		if stored, err := LoadToken(c.baseURL); err == nil && stored != nil {
+			c.useStored(stored)
 		}
 	}
 
@@ -96,16 +97,7 @@ func (c *Client) Login(username, password string) (*LoginResponse, error) {
 		return nil, fmt.Errorf("login unsuccessful")
 	}
 
-	c.token = loginResp.Data.Token
-	// For login, we don't have an expiration time in the response,
-	// so we'll set a reasonable default (e.g., 24 hours from now)
-	c.tokenExpiresAt = time.Now().Add(24 * time.Hour)
-
-	// Save token to disk
-	if err := SaveToken(c.token, c.tokenExpiresAt); err != nil {
-		// Log warning but don't fail the login
-		fmt.Fprintf(os.Stderr, "Warning: failed to save token: %v\n", err)
-	}
+	c.setTokens(loginResp.Data)
 
 	return &loginResp, nil
 }
@@ -116,30 +108,187 @@ func (c *Client) RequestToken() (*TokenResponse, error) {
 	return nil, fmt.Errorf("public key authentication is not supported in Manager Mode, please use 'auth login' with username/password")
 }
 
-// ensureValidToken checks if the JWT token is present and not expired.
-// If token is missing or expired, returns an error asking user to login.
-func (c *Client) ensureValidToken() error {
-	if c.token == "" || time.Now().After(c.tokenExpiresAt) {
-		return fmt.Errorf("authentication required: please run 'gthulhu-cli auth login' to obtain a token")
+// Logout revokes the stored session on the server, if there is one, and always
+// removes the local token. A revocation error is returned after the local token
+// is gone.
+func (c *Client) Logout() error {
+	refreshToken := c.refreshToken
+	c.token, c.refreshToken, c.tokenExpiresAt = "", "", time.Time{}
+	if err := ClearToken(); err != nil {
+		return err
+	}
+	if refreshToken == "" {
+		return nil
+	}
+	status, body, err := c.postRefreshToken("/api/v1/auth/logout", refreshToken)
+	if err != nil {
+		return fmt.Errorf("local token cleared, but revoking the session failed: %w", err)
+	}
+	// 401 means that the session is already expired or revoked.
+	if status != http.StatusOK && status != http.StatusUnauthorized {
+		return fmt.Errorf("local token cleared, but revoking the session failed (HTTP %d): %s", status, body)
 	}
 	return nil
 }
 
-// doRequest performs an authenticated HTTP request.
-func (c *Client) doRequest(method, url string, body io.Reader) (*http.Response, error) {
-	req, err := http.NewRequest(method, url, body)
+var errLoginRequired = errors.New("authentication required: please run 'gthulhu-cli auth login' to obtain a token")
+
+const (
+	// expiryLeeway refreshes a token that would expire in flight.
+	expiryLeeway = 5 * time.Second
+	// fallbackTokenTTL applies when the access token has no readable expiry.
+	fallbackTokenTTL = time.Minute
+)
+
+func (c *Client) useStored(stored *TokenStorage) {
+	c.token = stored.Token
+	c.refreshToken = stored.RefreshToken
+	c.tokenExpiresAt = stored.ExpiresAt
+}
+
+// setTokens adopts a token pair issued by the server and persists it.
+func (c *Client) setTokens(data LoginData) {
+	c.token = data.Token
+	c.refreshToken = data.RefreshToken
+	c.tokenExpiresAt = accessTokenExpiry(data.Token)
+
+	err := SaveToken(&TokenStorage{
+		Server:       c.baseURL,
+		Token:        c.token,
+		RefreshToken: c.refreshToken,
+		ExpiresAt:    c.tokenExpiresAt,
+	})
+	if err != nil {
+		// Log warning but don't fail the request
+		fmt.Fprintf(os.Stderr, "Warning: failed to save token: %v\n", err)
+	}
+}
+
+// accessTokenExpiry reads the exp claim of a JWT. The signature is not checked:
+// the server decides whether the token is valid, this only tells when to refresh.
+func accessTokenExpiry(token string) time.Time {
+	fallback := time.Now().Add(fallbackTokenTTL)
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return fallback
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return fallback
+	}
+	var claims struct {
+		Exp float64 `json:"exp"`
+	}
+	if json.Unmarshal(payload, &claims) != nil || claims.Exp <= 0 {
+		return fallback
+	}
+	return time.Unix(int64(claims.Exp), 0)
+}
+
+func (c *Client) tokenFresh() bool {
+	return c.token != "" && time.Now().Add(expiryLeeway).Before(c.tokenExpiresAt)
+}
+
+// ensureValidToken refreshes the access token if it is missing or expired.
+func (c *Client) ensureValidToken() error {
+	if c.tokenFresh() {
+		return nil
+	}
+	return c.refresh()
+}
+
+// refresh exchanges the refresh token for a new token pair. The server accepts
+// each refresh token only once, so the new pair is persisted right away.
+func (c *Client) refresh() error {
+	if c.refreshToken == "" {
+		return errLoginRequired
+	}
+	status, body, err := c.postRefreshToken("/api/v1/auth/refresh", c.refreshToken)
+	if err != nil {
+		return fmt.Errorf("refresh token: %w", err)
+	}
+	if status == http.StatusUnauthorized {
+		// Another gthulhu-cli process may have used this refresh token first.
+		if c.adoptConcurrentRefresh() {
+			return nil
+		}
+		return errLoginRequired
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("refresh token failed (HTTP %d): %s", status, body)
+	}
+	var resp LoginResponse
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return fmt.Errorf("unmarshal refresh response: %w", err)
+	}
+	if !resp.Success || resp.Data.Token == "" {
+		return fmt.Errorf("refresh token unsuccessful")
+	}
+	c.setTokens(resp.Data)
+	return nil
+}
+
+// adoptConcurrentRefresh waits briefly for another process to store the token
+// pair it obtained, and uses that pair.
+func (c *Client) adoptConcurrentRefresh() bool {
+	for range 5 {
+		stored, err := LoadToken(c.baseURL)
+		if err != nil || stored == nil {
+			return false
+		}
+		if stored.RefreshToken != c.refreshToken {
+			c.useStored(stored)
+			return c.tokenFresh()
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return false
+}
+
+func (c *Client) postRefreshToken(path, refreshToken string) (int, []byte, error) {
+	data, err := json.Marshal(RefreshTokenRequest{RefreshToken: refreshToken})
+	if err != nil {
+		return 0, nil, err
+	}
+	resp, err := c.httpClient.Post(c.baseURL+path, "application/json", bytes.NewReader(data))
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	return resp.StatusCode, body, err
+}
+
+// doRequest performs an authenticated HTTP request. If the server rejects the
+// access token, for example because the clocks differ, it refreshes the token
+// and retries once.
+func (c *Client) doRequest(method, url string, body []byte) (*http.Response, error) {
+	if !c.authEnabled {
+		return c.send(method, url, body)
+	}
+	if err := c.ensureValidToken(); err != nil {
+		return nil, err
+	}
+	resp, err := c.send(method, url, body)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized || c.refreshToken == "" {
+		return resp, err
+	}
+	resp.Body.Close()
+	if err := c.refresh(); err != nil {
+		return nil, err
+	}
+	return c.send(method, url, body)
+}
+
+func (c *Client) send(method, url string, body []byte) (*http.Response, error) {
+	req, err := http.NewRequest(method, url, bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-
 	if c.authEnabled {
-		if err := c.ensureValidToken(); err != nil {
-			return nil, err
-		}
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
-
 	return c.httpClient.Do(req)
 }
 
@@ -182,7 +331,7 @@ func (c *Client) CreateStrategy(req *CreateScheduleStrategyRequest) (*EmptyDataR
 		return nil, fmt.Errorf("marshal request: %w", err)
 	}
 
-	resp, err := c.doRequest("POST", c.baseURL+"/api/v1/strategies", bytes.NewReader(data))
+	resp, err := c.doRequest("POST", c.baseURL+"/api/v1/strategies", data)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +368,7 @@ func (c *Client) DeleteStrategy(strategyID string) (*EmptyDataResponse, error) {
 		return nil, fmt.Errorf("marshal request: %w", err)
 	}
 
-	resp, err := c.doRequest("DELETE", c.baseURL+"/api/v1/strategies", bytes.NewReader(data))
+	resp, err := c.doRequest("DELETE", c.baseURL+"/api/v1/strategies", data)
 	if err != nil {
 		return nil, err
 	}

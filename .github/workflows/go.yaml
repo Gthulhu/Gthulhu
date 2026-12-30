@@ -32,6 +32,9 @@ jobs:
             exit 1
           fi
         shell: bash
+      - name: CLI Tests
+        run: make cli-test
+        shell: bash
       - name: Lint (vet)
         run: |
           make dep

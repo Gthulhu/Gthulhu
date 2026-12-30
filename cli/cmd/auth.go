@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/Gthulhu/Gthulhu/cli/client"
 	"github.com/spf13/cobra"
 )
 
@@ -26,7 +25,8 @@ var authLoginCmd = &cobra.Command{
 	Use:   "login",
 	Short: "Login with username and password",
 	Long: `Authenticate to the API server using username and password to obtain a JWT token.
-The token will be saved to /tmp/gthulhu-token-{UID}.json for subsequent requests.`,
+The tokens are saved to /tmp/gthulhu-token-{UID}.json. Later commands renew the
+access token automatically; log in again after 24 hours without use.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if username == "" {
 			return fmt.Errorf("--username is required")
@@ -39,6 +39,8 @@ The token will be saved to /tmp/gthulhu-token-{UID}.json for subsequent requests
 		if err != nil {
 			return fmt.Errorf("login: %w", err)
 		}
+		// Don't print the long-lived refresh token to the terminal.
+		resp.Data.RefreshToken = ""
 		out, err := json.MarshalIndent(resp, "", "  ")
 		if err != nil {
 			return err
@@ -51,9 +53,9 @@ The token will be saved to /tmp/gthulhu-token-{UID}.json for subsequent requests
 var authLogoutCmd = &cobra.Command{
 	Use:   "logout",
 	Short: "Clear stored authentication token",
-	Long:  `Remove the stored JWT token from local storage.`,
+	Long:  `Revoke the session on the API server and remove the stored tokens.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if err := client.ClearToken(); err != nil {
+		if err := newAPIClient().Logout(); err != nil {
 			return fmt.Errorf("logout: %w", err)
 		}
 		fmt.Println("Successfully logged out. Token has been cleared.")

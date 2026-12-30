@@ -188,9 +188,15 @@ type LoginRequest struct {
 	Password string `json:"password"`
 }
 
-// LoginData holds the JWT token returned from login.
+// LoginData holds the token pair returned from login and refresh.
 type LoginData struct {
-	Token string `json:"token"`
+	Token        string `json:"token"`
+	RefreshToken string `json:"refreshToken,omitempty"`
+}
+
+// RefreshTokenRequest is the request body for the refresh and logout endpoints.
+type RefreshTokenRequest struct {
+	RefreshToken string `json:"refreshToken"`
 }
 
 // LoginResponse is the API response for login requests.
