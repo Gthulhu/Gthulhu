@@ -1,0 +1,64 @@
+{
+ "case": "coloc",
+ "args": {
+  "gthulhu": "/mnt/lab/bin/main-r3new",
+  "arms": "eevdf-weighted,gthulhu-kernel,gthulhu-kernel-boost,gthulhu-user,gthulhu-user-boost,equal-only,before,before-boost,before-user,before-user-boost",
+  "reps": 5,
+  "duration": 60.0,
+  "warmup": 10.0,
+  "priority": 1,
+  "slice_us": 5000,
+  "seed": 20261235,
+  "out": "/mnt/out/r3-4/s-colocation",
+  "smoke": false,
+  "threads": 2,
+  "interval_us": 10000.0,
+  "service_us": 2000.0,
+  "batch_procs": 8,
+  "batch_ws_kb": 0,
+  "variants": {
+   "equal-only": {
+    "arm": "gthulhu-kernel",
+    "gthulhu": "/mnt/lab/bin/main-r3eq"
+   },
+   "before": {
+    "arm": "gthulhu-kernel",
+    "gthulhu": "/mnt/lab/bin/main-cw2"
+   },
+   "before-boost": {
+    "arm": "gthulhu-kernel-boost",
+    "gthulhu": "/mnt/lab/bin/main-cw2"
+   },
+   "before-user": {
+    "arm": "gthulhu-user",
+    "gthulhu": "/mnt/lab/bin/main-cw2"
+   },
+   "before-user-boost": {
+    "arm": "gthulhu-user-boost",
+    "gthulhu": "/mnt/lab/bin/main-cw2"
+   }
+  }
+ },
+ "env": {
+  "kernel": "7.0.0-56-generic",
+  "machine": "x86_64",
+  "cpu": "QEMU TCG CPU version 2.5+",
+  "nproc": 4,
+  "smt": "0",
+  "governor": "n/a",
+  "virt": "qemu",
+  "preempt": "full (lazy)",
+  "cmdline_flags": [],
+  "ipu": 695.956,
+  "sched_ext_present": true,
+  "variant_sha256": {
+   "equal-only": "664122c45d465604000ac7752b5b63d085f817236abb9a760d8a814578a93ba9",
+   "before": "da735eadb6063d416dfb11ebc7b5f55225e88e8911a24c9dbdecff8343a27093",
+   "before-boost": "da735eadb6063d416dfb11ebc7b5f55225e88e8911a24c9dbdecff8343a27093",
+   "before-user": "da735eadb6063d416dfb11ebc7b5f55225e88e8911a24c9dbdecff8343a27093",
+   "before-user-boost": "da735eadb6063d416dfb11ebc7b5f55225e88e8911a24c9dbdecff8343a27093"
+  },
+  "gthulhu_sha256": "eb6164681134992cce4d7b9f68510ccae99a3e0a3bc60afcc2d05d1a3e3d5488",
+  "gthulhu_commit": ""
+ }
+}
