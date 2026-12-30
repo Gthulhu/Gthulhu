@@ -14,6 +14,8 @@ type controlState struct {
 	applied           bool
 	appliedAt         time.Time
 	restartCount      int64
+	restartError      string
+	childStartedAt    time.Time
 	lastError         string
 	runtimeConfigPath string
 	cachedConfig      *currentConfig
@@ -87,10 +89,34 @@ func (s *controlState) recordError(errMsg string) {
 	s.lastError = errMsg
 }
 
-func (s *controlState) recordRestart() {
+func (s *controlState) recordRestart(message string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.restartCount++
+	s.restartError = message
+	s.childStartedAt = time.Time{}
+}
+
+func (s *controlState) childStarted() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.forcedEEVDFFallback = boolPtr(false)
+	s.childStartedAt = time.Now()
+}
+
+func (s *controlState) clearRestartError() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.restartError = ""
+}
+
+// Only a running child counts toward recovery. Keep configuration errors
+// separate so that recovery cannot clear an unrelated apply failure.
+func (s *controlState) lastErrorLocked() string {
+	if s.restartError != "" && (s.childStartedAt.IsZero() || time.Since(s.childStartedAt) < restartResetInterval) {
+		return s.restartError
+	}
+	return s.lastError
 }
 
 func (s *controlState) snapshot() runtimeConfigStatus {
@@ -99,7 +125,7 @@ func (s *controlState) snapshot() runtimeConfigStatus {
 	applied := s.applied
 	restartCount := s.restartCount
 	fallback := s.forcedEEVDFFallback
-	lastError := s.lastError
+	lastError := s.lastErrorLocked()
 	appliedAt := s.appliedAt
 	s.mu.RUnlock()
 
@@ -140,7 +166,7 @@ func (s *controlState) detailedSnapshot() detailedStatus {
 	applied := s.applied
 	restartCount := s.restartCount
 	fallback := s.forcedEEVDFFallback
-	lastError := s.lastError
+	lastError := s.lastErrorLocked()
 	appliedAt := s.appliedAt
 	s.mu.RUnlock()
 

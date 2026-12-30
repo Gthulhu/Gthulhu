@@ -30,6 +30,10 @@ Before upgrading, review strategies with priorities 1 through 9. Every matching 
 
 In kernel mode, count matching threads across all policies. Each node can prioritize at most 4,096 threads.
 
+### Daemon restart delay must be positive (#221)
+
+If you set `-restart-delay` or the Helm value `scheduler.daemon.restartDelay` to zero or a negative duration, change it to a positive duration such as `2s` before upgrading. Otherwise the daemon will refuse to start. The default remains `2s`.
+
 ## v2.0.0
 
 **Who is affected:** anyone with a node scheduling policy that uses `draSelectors[].deviceClass`, or an empty DRA selector. Other setups need no changes for this.

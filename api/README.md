@@ -193,9 +193,10 @@ The Manager includes it per node on `GET /api/v1/scheduler/runtime-config/status
 - An absent field means the live state is unknown. For example, the Decision Maker can return cached configuration while the daemon is unreachable.
 
 The configured scheduler and the result of applying the configuration remain unchanged during fallback.
-A watchdog ejection instead causes a child exit. The daemon retries after a positive `-restart-delay` (default 2 seconds).
+A watchdog ejection instead causes a child exit. The daemon retries indefinitely after unexpected exits, starting with a positive `-restart-delay` (default 2 seconds).
 Consecutive short runs double the delay up to one minute, or the initial delay if longer.
-A minute of uptime or a changed configuration resets the delay. Configuration changes and shutdown interrupt a pending retry.
+Check `lastError` for the last exit and retry delay even when the configuration is marked `applied`.
+A minute of uninterrupted child uptime or a changed configuration resets the delay and clears the restart error. Configuration changes and shutdown interrupt a pending retry.
 
 ## Data Structures
 

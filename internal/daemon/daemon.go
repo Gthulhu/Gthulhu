@@ -20,6 +20,7 @@ import (
 )
 
 const modeScheduler = "scheduler"
+const restartResetInterval = time.Minute
 
 var schedExtSupportChecker = schedext.CheckSupport
 
@@ -78,6 +79,9 @@ func Run(args []string) error {
 	var delay time.Duration
 
 	for {
+		if delay == 0 {
+			state.clearRestartError()
+		}
 		childBinPath, childArgs, enabled, err := commandResolver.Resolve(*runtimeConfigPath, binPath)
 		if err != nil {
 			if errors.Is(err, schedext.ErrUnsupported) {
@@ -136,10 +140,9 @@ func Run(args []string) error {
 			time.Sleep(200 * time.Millisecond)
 			continue
 		case err := <-done:
-			state.recordRestart()
 			if isUnsupportedSchedExtExit(err) {
 				errMsg := fmt.Sprintf("scheduler child exited because sched_ext is unsupported by this kernel: %v", err)
-				state.recordError(errMsg)
+				state.recordRestart(errMsg)
 				slog.Error("scheduler child reported unsupported sched_ext; not restarting", "error", err)
 				select {
 				case sig := <-sigCh:
@@ -151,6 +154,7 @@ func Run(args []string) error {
 				}
 			}
 			delay = nextRestartDelay(*restartDelay, delay, time.Since(started))
+			state.recordRestart(restartMessage(err, delay))
 			slog.Warn("scheduler child exited unexpectedly, restarting", "error", err, "delay", delay)
 			var shutdown bool
 			delay, shutdown = waitForRestart(delay, sigCh, restartReqCh)
@@ -161,8 +165,16 @@ func Run(args []string) error {
 	}
 }
 
+func restartMessage(err error, delay time.Duration) string {
+	reason := "exit status 0"
+	if err != nil {
+		reason = err.Error()
+	}
+	return fmt.Sprintf("scheduler child exited unexpectedly (%s), retry in %s", reason, delay)
+}
+
 func nextRestartDelay(base, previous, uptime time.Duration) time.Duration {
-	if previous == 0 || uptime >= time.Minute {
+	if previous == 0 || uptime >= restartResetInterval {
 		return base
 	}
 	limit := max(base, time.Minute)
@@ -195,7 +207,7 @@ func startScheduler(cmd *exec.Cmd, state *controlState) (<-chan error, error) {
 		reader.Close()
 		return nil, err
 	}
-	state.setForcedFallback(boolPtr(false))
+	state.childStarted()
 	reportDone := make(chan struct{})
 	go func() {
 		defer close(reportDone)
