@@ -116,6 +116,19 @@ What this shows:
   readers waiting behind flush and compaction of their own Pod, which have the same weight, and one stall of the
   emulator; the 139 ms run itself is unexplained. And in co-location, p99 is worse with 3 vCPUs.
 
+### Third round: further preemption rules and user mode
+
+Same label: *QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements.*
+We then tried rules that let threads of equal weight preempt each other, protected batch jobs better, and brought `cpu.weight` to user
+mode. 500 runs, all valid. [Full results](kits/third-round.md); the tables above stay the ones for Gthulhu/qumun#34.
+
+- **RocksDB's long waits without a policy are gone:** p99.9 is 33% / 16% below EEVDF with weights.
+- **But a thread that falls behind now loses its right to preempt.** The game server without a policy had a p99 above 220 ms in 2 of 5 runs
+  with 4 vCPUs. With a policy it did not.
+- **Four of the nine criteria are missed,** three of them on the share of batch jobs and helpers. The 4-vCPU data is noisy.
+- **User mode is far better than before,** but its p99 is 9% to 154% higher than in kernel mode, and batch jobs lose 13% to 47% of their work
+  against EEVDF.
+
 ### 1. Game servers
 
 **Workload.** A dedicated server simulates a match in a loop with a fixed rate, 20 to 128 times a

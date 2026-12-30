@@ -1,0 +1,72 @@
+== before-1 tick p99 43 ms, tick CPU 75.3% of one CPU, bursts >=15 ms: 459 of 7895
+   short  n= 8017 mean= 0.57 total=  4.5s >=5ms:   44 (0.5%) {'lost to game-tick': 278, 'lost to batchburn': 110, 'lost to helper': 89, 'lost to kworker': 39, 'lost to main-cw': 25, 'lost to kcompactd': 21, 'lost to migration': 15}
+   cur15  n=   53 mean= 3.19 total=  0.2s >=5ms:   13 (24.5%) {'lost to helper': 27}
+   long   n=  593 mean= 1.40 total=  0.8s >=5ms:   38 (6.4%) {'lost to helper': 54, 'lost to game-tick': 32, 'lost to batchburn': 24, 'lost to kcompactd': 11}
+== before-2 tick p99 28 ms, tick CPU 61.2% of one CPU, bursts >=15 ms: 287 of 8446
+   short  n= 8638 mean= 0.49 total=  4.2s >=5ms:   13 (0.2%) {'lost to game-tick': 205, 'lost to batchburn': 119, 'lost to helper': 71, 'lost to main-cw': 28, 'lost to migration': 18, 'lost to kworker': 16, 'lost to kcompactd': 16}
+   cur15  n=   19 mean= 2.26 total=  0.0s >=5ms:    2 (10.5%) {'lost to helper': 8, 'lost to batchburn': 6}
+   long   n=  314 mean= 0.73 total=  0.2s >=5ms:    3 (1.0%) {'lost to game-tick': 6, 'lost to helper': 6, 'lost to kworker': 4}
+== before-3 tick p99 72 ms, tick CPU 94.6% of one CPU, bursts >=15 ms: 884 of 5818
+   short  n= 5280 mean= 0.75 total=  4.0s >=5ms:   63 (1.2%) {'lost to game-tick': 127, 'lost to helper': 86, 'lost to batchburn': 71, 'lost to main-cw': 25}
+   cur15  n=  111 mean= 4.30 total=  0.5s >=5ms:   28 (25.2%) {'lost to helper': 49, 'lost to batchburn': 21, 'lost to game-tick': 21}
+   long   n= 1370 mean= 2.63 total=  3.6s >=5ms:  182 (13.3%) {'lost to helper': 254, 'lost to game-tick': 81, 'lost to batchburn': 59, 'lost to kworker': 37, 'lost to kcompactd': 25}
+== before-4 tick p99 34 ms, tick CPU 75.1% of one CPU, bursts >=15 ms: 614 of 7866
+   short  n= 7810 mean= 0.61 total=  4.8s >=5ms:   39 (0.5%) {'lost to game-tick': 242, 'lost to batchburn': 113, 'lost to helper': 89, 'lost to kworker': 40, 'lost to main-cw': 28, 'lost to kcompactd': 23, 'lost to migration': 14}
+   cur15  n=   64 mean= 2.33 total=  0.1s >=5ms:    8 (12.5%) {'lost to helper': 16, 'lost to batchburn': 14}
+   long   n=  723 mean= 1.04 total=  0.8s >=5ms:   34 (4.7%) {'lost to helper': 42, 'lost to game-tick': 28, 'lost to batchburn': 17}
+== before-5 tick p99 126 ms, tick CPU 85.7% of one CPU, bursts >=15 ms: 737 of 6562
+   short  n= 6312 mean= 0.68 total=  4.3s >=5ms:   59 (0.9%) {'lost to game-tick': 164, 'lost to batchburn': 98, 'lost to helper': 89, 'lost to kworker': 51, 'lost to main-cw': 43, 'lost to migration': 22}
+   cur15  n=   99 mean= 3.44 total=  0.3s >=5ms:   21 (21.2%) {'lost to helper': 48, 'lost to game-tick': 20}
+   long   n= 1074 mean= 2.28 total=  2.4s >=5ms:  128 (11.9%) {'lost to helper': 165, 'lost to game-tick': 59, 'lost to batchburn': 55, 'lost to kworker': 27}
+== before-6 tick p99 38 ms, tick CPU 74.5% of one CPU, bursts >=15 ms: 631 of 7791
+   short  n= 7678 mean= 0.63 total=  4.9s >=5ms:   38 (0.5%) {'lost to game-tick': 230, 'lost to batchburn': 109, 'lost to helper': 92, 'lost to main-cw': 32, 'lost to kworker': 19, 'lost to kcompactd': 14, 'lost to migration': 12}
+   cur15  n=   47 mean= 3.08 total=  0.1s >=5ms:    9 (19.1%) {'lost to helper': 17, 'lost to game-tick': 13}
+   long   n=  725 mean= 0.88 total=  0.6s >=5ms:   18 (2.5%) {'lost to helper': 35, 'lost to game-tick': 32, 'lost to batchburn': 16}
+== eevdf-1 tick p99 69 ms, tick CPU 81.9% of one CPU, bursts >=15 ms: 569 of 6456
+   short  n=14707 mean= 1.00 total= 14.7s >=5ms:  308 (2.1%) {'lost to helper': 6653, 'lost to game-tick': 1881, 'lost to batchburn': 197, 'lost to kworker': 40, 'lost to kcompactd': 22}
+   cur15  n= 1883 mean= 1.91 total=  3.6s >=5ms:  110 (5.8%) {'lost to helper': 1457, 'lost to game-tick': 379, 'lost to batchburn': 28}
+   long   n= 3642 mean= 1.75 total=  6.4s >=5ms:  207 (5.7%) {'lost to helper': 2336, 'lost to game-tick': 623, 'lost to batchburn': 74, 'lost to kworker': 21}
+== eevdf-2 tick p99 74 ms, tick CPU 72.6% of one CPU, bursts >=15 ms: 470 of 6726
+   short  n=14921 mean= 1.01 total= 15.0s >=5ms:  299 (2.0%) {'lost to helper': 6823, 'lost to game-tick': 1641, 'lost to batchburn': 139, 'lost to kworker': 24, 'lost to python': 18}
+   cur15  n= 1830 mean= 1.85 total=  3.4s >=5ms:  104 (5.7%) {'lost to helper': 1353, 'lost to game-tick': 449, 'lost to batchburn': 13}
+   long   n= 3476 mean= 1.66 total=  5.8s >=5ms:  188 (5.4%) {'lost to helper': 2285, 'lost to game-tick': 647, 'lost to batchburn': 34, 'lost to kworker': 23}
+== eevdf-3 tick p99 143 ms, tick CPU 84.2% of one CPU, bursts >=15 ms: 605 of 5322
+   short  n=10601 mean= 0.99 total= 10.5s >=5ms:  241 (2.3%) {'lost to helper': 4848, 'lost to game-tick': 833, 'lost to batchburn': 144, 'lost to kworker': 22}
+   cur15  n= 1962 mean= 1.98 total=  3.9s >=5ms:  131 (6.7%) {'lost to helper': 1503, 'lost to game-tick': 412, 'lost to batchburn': 32}
+   long   n= 5833 mean= 1.87 total= 10.9s >=5ms:  381 (6.5%) {'lost to helper': 4297, 'lost to game-tick': 746, 'lost to batchburn': 106, 'lost to kworker': 41, 'lost to python': 16}
+== eevdf-4 tick p99 119 ms, tick CPU 98.9% of one CPU, bursts >=15 ms: 781 of 4522
+   short  n= 7623 mean= 1.05 total=  8.0s >=5ms:  222 (2.9%) {'lost to helper': 3270, 'lost to game-tick': 370, 'lost to batchburn': 149, 'lost to kworker': 36}
+   cur15  n= 1922 mean= 2.07 total=  4.0s >=5ms:  143 (7.4%) {'lost to helper': 1576, 'lost to game-tick': 270, 'lost to batchburn': 51}
+   long   n= 7191 mean= 1.98 total= 14.2s >=5ms:  511 (7.1%) {'lost to helper': 5344, 'lost to game-tick': 838, 'lost to batchburn': 118, 'lost to kworker': 52, 'lost to python': 25}
+== eevdf-5 tick p99 92 ms, tick CPU 90.5% of one CPU, bursts >=15 ms: 725 of 5501
+   short  n= 9915 mean= 0.98 total=  9.7s >=5ms:  252 (2.5%) {'lost to helper': 4394, 'lost to game-tick': 474, 'lost to batchburn': 193, 'lost to kworker': 27}
+   cur15  n= 2006 mean= 1.88 total=  3.8s >=5ms:  125 (6.2%) {'lost to helper': 1698, 'lost to game-tick': 244, 'lost to batchburn': 41}
+   long   n= 5385 mean= 1.80 total=  9.7s >=5ms:  324 (6.0%) {'lost to helper': 3891, 'lost to game-tick': 610, 'lost to batchburn': 90, 'lost to kworker': 26, 'lost to kcompactd': 19}
+== eevdf-6 tick p99 139 ms, tick CPU 93.2% of one CPU, bursts >=15 ms: 704 of 5023
+   short  n=10516 mean= 1.00 total= 10.5s >=5ms:  226 (2.1%) {'lost to helper': 4866, 'lost to game-tick': 1057, 'lost to batchburn': 194, 'lost to kworker': 46}
+   cur15  n= 1949 mean= 1.93 total=  3.8s >=5ms:  121 (6.2%) {'lost to helper': 1540, 'lost to game-tick': 351, 'lost to batchburn': 36}
+   long   n= 6238 mean= 1.79 total= 11.2s >=5ms:  375 (6.0%) {'lost to helper': 4547, 'lost to game-tick': 760, 'lost to batchburn': 136, 'lost to kworker': 45, 'lost to kcompactd': 17}
+== new-1 tick p99 19 ms, tick CPU 56.0% of one CPU, bursts >=15 ms: 120 of 8766
+   short  n= 9029 mean= 0.31 total=  2.8s >=5ms:    2 (0.0%) {'lost to game-tick': 137, 'lost to helper': 124, 'lost to batchburn': 41, 'lost to main-r': 26, 'lost to kcompactd': 15, 'lost to migration': 14, 'lost to kworker': 12}
+   cur15  n=   92 mean= 2.34 total=  0.2s >=5ms:   16 (17.4%) {'lost to helper': 65, 'lost to batchburn': 10, 'lost to game-tick': 9}
+   long   n=  176 mean= 1.59 total=  0.3s >=5ms:    7 (4.0%) {'lost to helper': 29, 'lost to game-tick': 15}
+== new-2 tick p99 243 ms, tick CPU 73.3% of one CPU, bursts >=15 ms: 498 of 7220
+   short  n= 7213 mean= 0.35 total=  2.5s >=5ms:   13 (0.2%) {'lost to helper': 160, 'lost to game-tick': 145, 'lost to main-r': 54, 'lost to batchburn': 53, 'lost to kworker': 39}
+   cur15  n=  472 mean= 2.65 total=  1.2s >=5ms:   71 (15.0%) {'lost to helper': 324, 'lost to game-tick': 84, 'lost to batchburn': 47}
+   long   n= 1870 mean= 3.03 total=  5.7s >=5ms:  359 (19.2%) {'lost to helper': 866, 'lost to game-tick': 258, 'lost to batchburn': 181, 'lost to main-r': 35}
+== new-3 tick p99 44 ms, tick CPU 67.4% of one CPU, bursts >=15 ms: 425 of 8014
+   short  n= 8071 mean= 0.35 total=  2.8s >=5ms:   17 (0.2%) {'lost to helper': 177, 'lost to game-tick': 140, 'lost to batchburn': 72, 'lost to main-r': 40, 'lost to kworker': 30}
+   cur15  n=  429 mean= 2.49 total=  1.1s >=5ms:   55 (12.8%) {'lost to helper': 297, 'lost to game-tick': 62, 'lost to batchburn': 43}
+   long   n=  923 mean= 2.37 total=  2.2s >=5ms:  124 (13.4%) {'lost to helper': 322, 'lost to game-tick': 74, 'lost to batchburn': 64, 'lost to main-r': 16}
+== new-4 tick p99 242 ms, tick CPU 88.1% of one CPU, bursts >=15 ms: 654 of 3913
+   short  n= 3587 mean= 0.41 total=  1.5s >=5ms:   10 (0.3%) {'lost to helper': 138, 'lost to game-tick': 87, 'lost to main-r': 33, 'lost to batchburn': 32}
+   cur15  n=  745 mean= 2.75 total=  2.1s >=5ms:  101 (13.6%) {'lost to helper': 509, 'lost to game-tick': 104, 'lost to batchburn': 96}
+   long   n= 5842 mean= 3.53 total= 20.6s >=5ms: 1378 (23.6%) {'lost to helper': 3405, 'lost to game-tick': 1000, 'lost to batchburn': 586, 'lost to main-r': 79, 'lost to kworker': 69}
+== new-5 tick p99 43 ms, tick CPU 67.5% of one CPU, bursts >=15 ms: 540 of 7755
+   short  n= 7829 mean= 0.40 total=  3.1s >=5ms:   18 (0.2%) {'lost to helper': 213, 'lost to game-tick': 164, 'lost to batchburn': 82, 'lost to main-r': 77, 'lost to kworker': 42}
+   cur15  n=  526 mean= 2.56 total=  1.3s >=5ms:   67 (12.7%) {'lost to helper': 380, 'lost to game-tick': 72, 'lost to batchburn': 57}
+   long   n= 1176 mean= 2.41 total=  2.8s >=5ms:  148 (12.6%) {'lost to helper': 417, 'lost to game-tick': 90, 'lost to batchburn': 90, 'lost to main-r': 20}
+== new-6 tick p99 37 ms, tick CPU 68.1% of one CPU, bursts >=15 ms: 577 of 7685
+   short  n= 7623 mean= 0.38 total=  2.9s >=5ms:   15 (0.2%) {'lost to game-tick': 172, 'lost to helper': 165, 'lost to batchburn': 65, 'lost to main-r': 49, 'lost to kworker': 29}
+   cur15  n=  535 mean= 2.74 total=  1.5s >=5ms:   86 (16.1%) {'lost to helper': 366, 'lost to game-tick': 80, 'lost to batchburn': 65}
+   long   n= 1251 mean= 2.32 total=  2.9s >=5ms:  143 (11.4%) {'lost to helper': 437, 'lost to game-tick': 100, 'lost to batchburn': 83, 'lost to main-r': 27}

@@ -1,0 +1,62 @@
+QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements
+Median change; (n/m lower) counts repetitions. 3 = 3 vCPUs, 4 = 4 vCPUs
+
+gthulhu-kernel against eevdf-weighted
+  game-server/3: p99 -74.3% (5/5 lower), p99.9 -82.6%, helpers +3.0%, batch +2.3%
+  game-server/4: p99 -38.1% (2/5 lower), p99.9 -26.3%, helpers +1.6%, batch -12.3%
+    => INCONCLUSIVE: beats, tie
+
+gthulhu-kernel-boost against eevdf-weighted
+  game-server/3: p99 -73.7% (5/5 lower), p99.9 -85.7%, helpers -3.3%, batch +3.5%
+  game-server/4: p99 -71.8% (5/5 lower), p99.9 -75.0%, helpers -6.1%, batch -19.0%
+    => BEATS
+
+gthulhu-kernel against before
+  game-server/3: p99 +13.2% (2/5 lower), p99.9 +20.8%, helpers -9.8%, batch +9.4%
+  game-server/4: p99 +72.5% (1/5 lower), p99.9 +70.6%, helpers +0.9%, batch +39.0%
+    => INCONCLUSIVE: tie, loses
+
+gthulhu-kernel-boost against before-boost
+  game-server/3: p99 +25.6% (2/5 lower), p99.9 +8.7%, helpers -12.8%, batch +11.5%
+  game-server/4: p99 +4.3% (0/5 lower), p99.9 +8.6%, helpers -13.6%, batch +4.4%
+    => TIE
+
+gthulhu-kernel against equal-only
+  game-server/3: p99 +8.2% (1/5 lower), p99.9 -4.2%, helpers -4.6%, batch +1.5%
+  game-server/4: p99 +10.6% (1/5 lower), p99.9 +27.3%, helpers +3.1%, batch +25.6%
+    => INCONCLUSIVE: tie, loses
+
+equal-only against before
+  game-server/3: p99 +4.6% (3/5 lower), p99.9 +26.1%, helpers -5.5%, batch +7.8%
+  game-server/4: p99 +56.0% (1/5 lower), p99.9 +34.0%, helpers -2.2%, batch +10.7%
+    => INCONCLUSIVE: tie, loses
+
+gthulhu-user against before-user
+  game-server/3: p99 -67.3% (5/5 lower), p99.9 -51.8%, helpers +24.1%, batch -14.2%
+  game-server/4: p99 -99.5% (5/5 lower), p99.9 -98.4%, helpers +34.5%, batch -18.7%
+    => BEATS
+
+gthulhu-user-boost against before-user-boost
+  game-server/3: p99 -26.6% (5/5 lower), p99.9 -30.8%, helpers +32.0%, batch -19.2%
+  game-server/4: p99 -32.7% (5/5 lower), p99.9 -35.2%, helpers +49.4%, batch -2.5%
+    => BEATS
+
+gthulhu-user against eevdf-weighted
+  game-server/3: p99 -57.9% (3/5 lower), p99.9 -58.8%, helpers -11.0%, batch -15.6%
+  game-server/4: p99 -32.8% (3/5 lower), p99.9 +38.1%, helpers -9.8%, batch -26.0%
+    => TIE
+
+gthulhu-user-boost against eevdf-weighted
+  game-server/3: p99 -71.3% (4/5 lower), p99.9 -85.1%, helpers -9.0%, batch -19.9%
+  game-server/4: p99 -68.8% (4/5 lower), p99.9 -71.7%, helpers -6.9%, batch -21.7%
+    => BEATS
+
+gthulhu-user against gthulhu-kernel
+  game-server/3: p99 +64.0% (0/5 lower), p99.9 +136.5%, helpers -13.6%, batch -17.5%
+  game-server/4: p99 +8.7% (2/5 lower), p99.9 +87.5%, helpers -11.3%, batch -15.6%
+    => INCONCLUSIVE: loses, tie
+
+gthulhu-user-boost against gthulhu-kernel-boost
+  game-server/3: p99 +9.3% (0/5 lower), p99.9 +4.4%, helpers -5.9%, batch -22.7%
+  game-server/4: p99 +10.4% (1/5 lower), p99.9 +13.4%, helpers -0.8%, batch -3.4%
+    => INCONCLUSIVE: tie, loses

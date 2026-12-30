@@ -1,0 +1,62 @@
+QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements
+Median change; (n/m lower) counts repetitions. 3 = 3 vCPUs, 4 = 4 vCPUs
+
+gthulhu-kernel against eevdf-weighted
+  game-streaming/3: p99 -38.3% (5/5 lower), p99.9 -37.1%, helpers +0.7%, batch +3.9%
+  game-streaming/4: p99 -40.3% (5/5 lower), p99.9 -49.1%, helpers -5.6%, batch -29.3%
+    => BEATS
+
+gthulhu-kernel-boost against eevdf-weighted
+  game-streaming/3: p99 -48.4% (5/5 lower), p99.9 -46.5%, helpers -4.9%, batch +5.4%
+  game-streaming/4: p99 -46.0% (5/5 lower), p99.9 -55.6%, helpers +4.1%, batch +13.5%
+    => BEATS
+
+gthulhu-kernel against before
+  game-streaming/3: p99 -4.9% (3/5 lower), p99.9 -10.5%, helpers -9.3%, batch +9.4%
+  game-streaming/4: p99 +2.1% (2/5 lower), p99.9 +1.6%, helpers -19.8%, batch -29.6%
+    => TIE
+
+gthulhu-kernel-boost against before-boost
+  game-streaming/3: p99 +0.4% (2/5 lower), p99.9 -6.0%, helpers -9.7%, batch +16.9%
+  game-streaming/4: p99 +0.8% (3/5 lower), p99.9 -6.8%, helpers -5.5%, batch +24.7%
+    => TIE
+
+gthulhu-kernel against equal-only
+  game-streaming/3: p99 -2.1% (3/5 lower), p99.9 -10.8%, helpers -5.3%, batch +11.2%
+  game-streaming/4: p99 -5.0% (3/5 lower), p99.9 -0.1%, helpers -9.5%, batch -10.3%
+    => TIE
+
+equal-only against before
+  game-streaming/3: p99 -2.8% (2/5 lower), p99.9 +0.3%, helpers -4.2%, batch -1.6%
+  game-streaming/4: p99 +7.4% (2/5 lower), p99.9 +1.7%, helpers -11.3%, batch -21.5%
+    => TIE
+
+gthulhu-user against before-user
+  game-streaming/3: p99 -32.8% (5/5 lower), p99.9 -76.2%, helpers +43.0%, batch -17.0%
+  game-streaming/4: p99 -34.3% (5/5 lower), p99.9 -42.8%, helpers +15.4%, batch -42.8%
+    => BEATS
+
+gthulhu-user-boost against before-user-boost
+  game-streaming/3: p99 -19.1% (5/5 lower), p99.9 -20.8%, helpers +4.0%, batch -13.5%
+  game-streaming/4: p99 -18.3% (4/5 lower), p99.9 +13.3%, helpers -2.2%, batch -27.9%
+    => BEATS
+
+gthulhu-user against eevdf-weighted
+  game-streaming/3: p99 +8.7% (1/5 lower), p99.9 +18.6%, helpers -8.0%, batch -12.7%
+  game-streaming/4: p99 +4.2% (4/5 lower), p99.9 -7.6%, helpers -14.6%, batch -37.4%
+    => TIE
+
+gthulhu-user-boost against eevdf-weighted
+  game-streaming/3: p99 +22.5% (0/5 lower), p99.9 +35.6%, helpers -4.0%, batch -31.0%
+  game-streaming/4: p99 +12.6% (1/5 lower), p99.9 +44.5%, helpers -2.9%, batch -30.2%
+    => LOSES
+
+gthulhu-user against gthulhu-kernel
+  game-streaming/3: p99 +76.2% (0/5 lower), p99.9 +88.6%, helpers -8.6%, batch -15.9%
+  game-streaming/4: p99 +74.7% (0/5 lower), p99.9 +81.5%, helpers -9.5%, batch -11.4%
+    => LOSES
+
+gthulhu-user-boost against gthulhu-kernel-boost
+  game-streaming/3: p99 +137.5% (0/5 lower), p99.9 +153.5%, helpers +0.9%, batch -34.5%
+  game-streaming/4: p99 +108.5% (0/5 lower), p99.9 +225.7%, helpers -6.8%, batch -38.6%
+    => LOSES

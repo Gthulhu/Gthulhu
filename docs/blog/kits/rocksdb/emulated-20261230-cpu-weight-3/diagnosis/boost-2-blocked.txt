@@ -1,0 +1,10 @@
+== gthulhu-kernel-boost-2.trace.gz
+timer wakeup delay                     n= 13914 total=    2478 ms max=   2.4 ms, >=10 ms: 0
+blocked, woken by rocksdb:low          n=    57 total=     192 ms max=   9.3 ms, >=10 ms: 0
+blocked, woken by batchburn            n=    17 total=     142 ms max=   9.2 ms, >=10 ms: 0
+blocked, woken by main-r3new           n=     9 total=      75 ms max=   9.3 ms, >=10 ms: 0
+blocked, woken by rocksdb:high         n=    46 total=      69 ms max=   9.0 ms, >=10 ms: 0
+blocked, woken by python               n=     4 total=      34 ms max=   8.8 ms, >=10 ms: 0
+blocked, woken by kv-write             n=    18 total=      15 ms max=   8.4 ms, >=10 ms: 0
+blocked, woken by kv-read              n=    10 total=       8 ms max=   1.8 ms, >=10 ms: 0
+preempted                              n=    21 total=       3 ms max=   0.2 ms, >=10 ms: 0

@@ -62,5 +62,6 @@ Labeled reference data, not for the bare-metal tables:
 [across priority levels](emulated-20261227-levels),
 [the ported fix and further improvements](emulated-20261227-improvements),
 `cpu.weight` support in a [first](emulated-20261228-cpu-weight) and a
-[second round](emulated-20261228-cpu-weight-2) (the final code), and the
+[second round](emulated-20261228-cpu-weight-2) (the code of that pull request), a
+[third round](emulated-20261230-cpu-weight-3) with further rules and user mode ([results](../third-round.md)), and the
 [evidence for the cause](emulated-20261227-diagnosis).
