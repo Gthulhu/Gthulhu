@@ -14,14 +14,23 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// SCXConfig holds optional startup and policy settings for mode: scx.
+type SCXConfig struct {
+	BinDir      string   `yaml:"bin_dir,omitempty" description:"Directory containing scx_* binaries (defaults to gthulhu binary directory)"`
+	HintMapDir  string   `yaml:"hint_map_dir,omitempty" description:"Private root-owned bpffs directory for the scx_layered task hint map"`
+	StatsSocket string   `yaml:"stats_socket,omitempty" description:"Path to scx_stats UNIX socket (default: /var/run/scx/root/stats)"`
+	ExtraArgs   []string `yaml:"extra_args,omitempty" description:"Extra CLI flags passed to the scx scheduler binary (e.g. scx_lavd global knobs)"`
+}
+
 // SchedulerConfig represents scheduler-specific configuration
 type SchedulerConfig struct {
-	SliceNsDefault  uint64 `yaml:"slice_ns_default" description:"Default time slice in nanoseconds for task scheduling"`
-	SliceNsMin      uint64 `yaml:"slice_ns_min" description:"Minimum time slice in nanoseconds for task scheduling"`
-	Mode            string `yaml:"mode,omitempty" description:"Scheduler mode ('none', 'gthulhu', 'simple', or 'scx')"`
-	SchedulerName   string `yaml:"scheduler_name,omitempty" description:"scx scheduler binary name when scheduler mode is 'scx'"`
-	KernelMode      bool   `yaml:"kernel_mode,omitempty" description:"Enable kernel-mode scheduling (BPF-only dispatching without user-space loop)"`
-	MaxTimeWatchdog bool   `yaml:"max_time_watchdog,omitempty" description:"Enable watchdog to detect scheduling stalls"`
+	SliceNsDefault  uint64    `yaml:"slice_ns_default" description:"Default time slice in nanoseconds for task scheduling"`
+	SliceNsMin      uint64    `yaml:"slice_ns_min" description:"Minimum time slice in nanoseconds for task scheduling"`
+	Mode            string    `yaml:"mode,omitempty" description:"Scheduler mode ('none', 'gthulhu', 'simple', or 'scx')"`
+	SchedulerName   string    `yaml:"scheduler_name,omitempty" description:"scx scheduler binary name when scheduler mode is 'scx'"`
+	SCX             SCXConfig `yaml:"scx,omitempty" description:"Configuration for upstream scx_* schedulers in mode 'scx'"`
+	KernelMode      bool      `yaml:"kernel_mode,omitempty" description:"Enable kernel-mode scheduling (BPF-only dispatching without user-space loop)"`
+	MaxTimeWatchdog bool      `yaml:"max_time_watchdog,omitempty" description:"Enable watchdog to detect scheduling stalls"`
 	// MapAuditIntervalSec controls the kernel-mode priority-map audit
 	// (whole-map comparison with the desired strategies). 0 uses the
 	// default of 30s; a negative value disables the audit.

@@ -110,7 +110,7 @@ A strategy with `Priority > 0` is a boost. `Priority == 0` is non-boosting.
 - In **user-space mode**, a TID-specific strategy is preferred, with TGID fallback for group-wide Pod policy behavior. A slice-only rule can still carry a custom time slice without jumping the queue.
 - In **kernel mode**, non-boosting strategies are not inserted into the priority BPF map. This avoids interpreting priority `0` as the highest preemptive level. Kernel mode does not yet provide full slice-only parity with user-space mode.
 
-These semantics reflect the merged TID-aware scheduler work in the main repository and `Gthulhu/plugin`.
+For upstream schedulers, see [scheduler policy support](docs/scx.md). The `scx_layered` runner maps priorities to layers. The `scx_lavd` runner reports statistics and leaves scheduling decisions to LAVD.
 
 ## Claim2Core Direction
 
