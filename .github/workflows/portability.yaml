@@ -14,6 +14,9 @@ on:
       - 'main.go'
       - 'Makefile'
 
+permissions:
+  contents: read
+
 jobs:
   portability-test:
     name: Test on Linux ${{ matrix.kernel-version }}
