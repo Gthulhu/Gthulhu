@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -163,5 +164,16 @@ func TestSchedulerCommandFromConfig_SCXMissingBinaryReturnsError(t *testing.T) {
 
 	if _, _, _, err := schedulerCommandFromConfig(cfgPath, filepath.Join(tmp, "gthulhu")); err == nil {
 		t.Fatalf("expected error for missing scx_lavd binary")
+	}
+}
+
+// The control API has no authentication, so its default address must not be reachable from other hosts.
+func TestDefaultControlAddrIsLoopback(t *testing.T) {
+	host, _, err := net.SplitHostPort(defaultControlAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+		t.Fatalf("defaultControlAddr = %q, want a loopback IP", defaultControlAddr)
 	}
 }

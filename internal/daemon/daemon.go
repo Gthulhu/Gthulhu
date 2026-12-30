@@ -23,6 +23,10 @@ const modeScheduler = "scheduler"
 
 var schedExtSupportChecker = schedext.CheckSupport
 
+// defaultControlAddr is loopback only because the control API has no authentication. Its one caller, the
+// Decision Maker sidecar, shares the pod's network namespace.
+const defaultControlAddr = "127.0.0.1:18080"
+
 func Run(args []string) error {
 	runtimeStore := RuntimeConfigStore(fileRuntimeConfigStore{})
 	commandResolver := SchedulerCommandResolver(defaultSchedulerCommandResolver{})
@@ -38,7 +42,7 @@ func Run(args []string) error {
 	restartDelay := fs.Duration("restart-delay", 2*time.Second, "Delay before restarting scheduler process")
 	schedulerBin := fs.String("scheduler-bin", "", "Path to scheduler binary (default: current executable)")
 	runtimeConfigPath := fs.String("runtime-config-path", "/tmp/gthulhu/runtime-config.yaml", "Path to daemon-managed runtime YAML config file")
-	controlAddr := fs.String("control-addr", ":18080", "Daemon control API bind address")
+	controlAddr := fs.String("control-addr", defaultControlAddr, "Daemon control API bind address. The API has no authentication, so keep it on loopback")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
