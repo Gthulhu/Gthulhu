@@ -197,6 +197,9 @@ device-local CPU time, `sched_ext` fallback count) and safety KPIs
 (background slowdown, starvation, stale BPF entries, restart recovery,
 rollback latency). The safety KPIs map directly to invariants I2–I8.
 
+For a narrower test of runtime backoff with placement held fixed, see
+[Claim2Core backoff under CPU contention](claim2core-contention.md).
+
 ## 8. Contributing
 
 Implementation issues are claimable — comment on the issue with the scope you
