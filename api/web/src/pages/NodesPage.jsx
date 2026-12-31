@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import SchedulerStatusBadge, { SchedulerError } from '../components/SchedulerStatusBadge';
 import {
   Server,
   RefreshCw,
@@ -129,8 +130,29 @@ export default function NodesPage() {
         schedulerName: runtimeConfig.mode === 'scx' ? runtimeConfig.schedulerName : '',
       };
       const results = await applyRuntimeConfig([], config);
-      setNodeStatuses(results);
-      showToast('success', 'Runtime config applied successfully');
+      if (!results.length) {
+        showToast('error', 'No nodes reported an apply result');
+        return;
+      }
+      // An apply acknowledgement has no scheduler health. Retain individual
+      // failures and show Unknown for successful nodes until status arrives.
+      const pending = results.map(result => result.success
+        ? { nodeId: result.nodeId, host: result.host }
+        : result);
+      setNodeStatuses(pending);
+      if (results.some(result => result.success)) {
+        const statuses = await getRuntimeConfigStatus();
+        const byNode = new Map(statuses.map(status => [status.nodeId, status]));
+        for (const node of pending) {
+          if (node.success === false || !byNode.has(node.nodeId)) byNode.set(node.nodeId, node);
+        }
+        setNodeStatuses([...byNode.values()]);
+      }
+      if (results.some(result => !result.success)) {
+        showToast('error', 'Runtime config failed on one or more nodes');
+      } else {
+        showToast('success', 'Runtime config applied successfully');
+      }
     } catch (err) {
       showToast('error', err.message);
     } finally {
@@ -314,7 +336,7 @@ export default function NodesPage() {
       </div>
 
       {/* Scheduler Runtime Config */}
-      <div className="card">
+      <div className="card" style={{ minWidth: 240 }}>
         <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h3 className="card-title">
             <Cpu size={16} />
@@ -450,6 +472,8 @@ export default function NodesPage() {
                       style={{
                         padding: '10px 14px',
                         display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: 8,
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         cursor: 'pointer',
@@ -459,12 +483,12 @@ export default function NodesPage() {
                       onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-page-bg)')}
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0 }}>
                         {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                         <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 500 }}>{n.nodeId}</span>
                         {n.host && <span style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>({n.host})</span>}
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
                         {n.configVersion && (
                           <span style={{ fontSize: 11, color: 'var(--color-text-secondary)', fontFamily: 'monospace' }}>v{n.configVersion}</span>
                         )}
@@ -473,19 +497,7 @@ export default function NodesPage() {
                             <AlertCircle size={12} /> Drift
                           </span>
                         )}
-                        {n.success ? (
-                          <span className="badge badge-success" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
-                            <CheckCircle size={12} /> OK
-                          </span>
-                        ) : n.lastError ? (
-                          <span className="badge badge-danger" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
-                            <XCircle size={12} /> Error
-                          </span>
-                        ) : (
-                          <span className="badge badge-secondary" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
-                            <AlertCircle size={12} /> Unknown
-                          </span>
-                        )}
+                        <SchedulerStatusBadge status={n} />
                       </div>
                     </div>
                     {/* Expanded config detail */}
@@ -552,11 +564,7 @@ export default function NodesPage() {
                             Desired: {n.desiredConfig.mode || '—'}{n.desiredConfig.schedulerName ? ` / ${n.desiredConfig.schedulerName}` : ''}
                           </div>
                         )}
-                        {n.lastError && (
-                          <div style={{ marginTop: 8, padding: '6px 10px', background: 'var(--color-danger-bg, rgba(239,68,68,0.1))', borderRadius: 6, fontSize: 12, color: 'var(--color-error)' }}>
-                            <strong>Error:</strong> {n.lastError}
-                          </div>
-                        )}
+                        <SchedulerError status={n} />
                         <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
                           <button
                             className="btn btn-ghost btn-sm"

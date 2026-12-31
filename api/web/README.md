@@ -66,6 +66,19 @@ npm run build
 npm run preview
 ```
 
+## Scheduler health
+
+The Nodes page and each node's detail page show the latest scheduler status.
+**Not applied** means the daemon is still using its startup configuration.
+A scheduler error or forced fallback still takes priority during startup.
+**Error** means the request or apply failed. **EEVDF fallback** appears only
+when the node explicitly reports it. **Scheduler error** shows the last error
+on hover. Once that error clears, a refresh shows **OK** even if the restart
+count is still positive. **Drift** tracks configuration differences separately.
+
+From `api/web`, run `npm test` to check the status rules or
+`VITE_USE_MOCK=true npm run dev` to view all five scenarios locally.
+
 ## Compatibility with Original Version
 
 This React version maintains full compatibility with the original HTML/JS version:

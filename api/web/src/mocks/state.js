@@ -121,6 +121,8 @@ export const state = {
     { name: 'node-1', status: 'Ready' },
     { name: 'node-2', status: 'Ready' },
     { name: 'node-3', status: 'NotReady' },
+    { name: 'node-4', status: 'Ready' },
+    { name: 'node-5', status: 'Ready' },
   ],
 
   // snake_case pod/process keys match what NodeDetailPage.jsx expects
@@ -193,6 +195,18 @@ export const state = {
         },
       ],
     },
+    'node-4': {
+      node_name: 'node-4',
+      node_id: 'node-4',
+      timestamp: new Date().toISOString(),
+      pods: [],
+    },
+    'node-5': {
+      node_name: 'node-5',
+      node_id: 'node-5',
+      timestamp: new Date().toISOString(),
+      pods: [],
+    },
   },
 
   psms: [
@@ -231,7 +245,7 @@ export const state = {
     { namespace: 'ml', podName: 'train-job-abc12', nodeID: 'node-1', voluntaryCtxSwitches: 892, involuntaryCtxSwitches: 412, cpuTimeNs: 48293000000, waitTimeNs: 1293400000, runCount: 12834, cpuMigrations: 7, smtMigrations: 2, l3Migrations: 3, numaMigrations: 0 },
   ],
 
-  // NodeDetailPage reads: nodeId, success, lastError, configVersion, host, appliedAt, restartCount, config.*
+  // Recovered, retrying, unreachable and forced fallback, respectively.
   schedulerConfig: {
     results: [
       {
@@ -241,7 +255,7 @@ export const state = {
         lastError: null,
         configVersion: '2024-01-01T00:00:00Z',
         appliedAt: '2024-01-01T00:00:00Z',
-        restartCount: 0,
+        restartCount: 2,
         config: {
           mode: 'gthulhu',
           schedulerName: '',
@@ -271,10 +285,11 @@ export const state = {
         nodeId: 'node-2',
         host: 'node-2.cluster.local',
         success: true,
-        lastError: null,
+        forcedEEVDFFallback: false,
+        lastError: 'scheduler child exited unexpectedly (exit status 1), retry in 4s',
         configVersion: '2024-01-01T00:00:00Z',
         appliedAt: '2024-01-01T00:00:00Z',
-        restartCount: 0,
+        restartCount: 3,
         config: {
           mode: 'gthulhu',
           schedulerName: '',
@@ -299,6 +314,25 @@ export const state = {
           earlyProcessing: false,
           builtinIdle: false,
         },
+      },
+      {
+        nodeId: 'node-3',
+        success: false,
+        error: 'Decision Maker unreachable',
+      },
+      {
+        nodeId: 'node-4',
+        host: 'node-4.cluster.local',
+        success: true,
+        forcedEEVDFFallback: true,
+        config: { mode: 'scx', schedulerName: 'scx_layered', schedulerEnabled: true },
+      },
+      {
+        nodeId: 'node-5',
+        host: 'node-5.cluster.local',
+        success: false,
+        configVersion: 'bootstrap',
+        error: 'runtime config not applied yet',
       },
     ],
   },

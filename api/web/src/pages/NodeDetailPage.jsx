@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import SchedulerStatusBadge, { SchedulerError } from '../components/SchedulerStatusBadge';
 import {
   ArrowLeft,
   RefreshCw,
@@ -10,8 +11,6 @@ import {
   Loader2,
   Inbox,
   Cpu,
-  CheckCircle,
-  XCircle,
   AlertCircle,
   Save,
   ExternalLink,
@@ -110,15 +109,15 @@ export default function NodeDetailPage() {
     }
   }, [isAuthenticated, makeAuthenticatedRequest, nodeId, showToast]);
 
-  const fetchNodeConfig = useCallback(async () => {
+  const fetchNodeConfig = useCallback(async (fallback = null) => {
     if (!isAuthenticated || !nodeId) return;
     setLoadingConfig(true);
     try {
       const results = await getRuntimeConfigStatus([nodeId]);
-      setNodeConfig(results.length > 0 ? results[0] : null);
+      setNodeConfig(results[0] || fallback);
     } catch (err) {
       // Silently handle — config may not be available for all nodes
-      setNodeConfig(null);
+      setNodeConfig(fallback);
     } finally {
       setLoadingConfig(false);
     }
@@ -160,9 +159,15 @@ export default function NodeDetailPage() {
         schedulerName: form.mode === 'scx' ? form.schedulerName : '',
       };
       const results = await applyRuntimeConfig([nodeId], config);
-      setNodeConfig(results.length > 0 ? results[0] : null);
+      // Apply acknowledges the config but doesn't include scheduler health.
+      if (results[0]?.success) {
+        await fetchNodeConfig({ nodeId, configVersion, desiredConfig: config });
+        showToast('success', `Applied runtime config to ${nodeId}`);
+      } else {
+        setNodeConfig(results[0] || null);
+        showToast('error', results[0]?.error || 'No apply result for this node');
+      }
       setEditing(false);
-      showToast('success', `Applied runtime config to ${nodeId}`);
     } catch (err) {
       showToast('error', err.message);
     } finally {
@@ -270,7 +275,7 @@ export default function NodeDetailPage() {
       </div>
 
       {/* Scheduler Runtime Config for this node */}
-      <div className="card">
+      <div className="card" style={{ minWidth: 240 }}>
         <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h3 className="card-title">
             <Cpu size={16} />
@@ -300,7 +305,7 @@ export default function NodeDetailPage() {
             )}
             <button
               className="btn btn-ghost btn-sm"
-              onClick={fetchNodeConfig}
+              onClick={() => fetchNodeConfig()}
               disabled={loadingConfig}
               title="Refresh config"
             >
@@ -411,20 +416,8 @@ export default function NodeDetailPage() {
           ) : nodeConfig ? (
             <div>
               {/* Status banner */}
-              <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-                {nodeConfig.success ? (
-                  <span className="badge badge-success" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <CheckCircle size={12} /> Applied
-                  </span>
-                ) : nodeConfig.lastError ? (
-                  <span className="badge badge-danger" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <XCircle size={12} /> Error
-                  </span>
-                ) : (
-                  <span className="badge badge-secondary" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <AlertCircle size={12} /> Unknown
-                  </span>
-                )}
+              <div style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                <SchedulerStatusBadge status={nodeConfig} />
                 {nodeConfig.configVersion && (
                   <span style={{ fontSize: 12, color: 'var(--color-text-secondary)', fontFamily: 'monospace' }}>
                     v{nodeConfig.configVersion}
@@ -524,11 +517,7 @@ export default function NodeDetailPage() {
                 </div>
               )}
 
-              {nodeConfig.lastError && (
-                <div style={{ marginTop: 12, padding: '8px 12px', background: 'var(--color-danger-bg, rgba(239,68,68,0.1))', borderRadius: 6, fontSize: 12, color: 'var(--color-error)' }}>
-                  <strong>Error:</strong> {nodeConfig.lastError}
-                </div>
-              )}
+              <SchedulerError status={nodeConfig} />
             </div>
           ) : (
             <div className="empty-state">
