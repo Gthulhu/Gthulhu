@@ -73,7 +73,9 @@ scheduler:
 
   # Daemon mode configuration (gthulhud)
   daemon:
-    controlAddr: ":18080"
+    # The control API has no authentication, so keep it on loopback. The sidecar reaches it there
+    # because both containers share the pod's network (see sidecar.env.daemonEndpoint).
+    controlAddr: "127.0.0.1:18080"
     runtimeConfigPath: "/tmp/gthulhu/runtime-config.yaml"
     restartDelay: "2s"
   

@@ -2,6 +2,24 @@
 
 Steps for releases that need action from users. `scripts/release.sh notes` puts a version's section at the top of its release notes.
 
+## v2.1.0
+
+**Who is affected:** anyone who calls the scheduler daemon's control API (port 18080) from outside its pod or host, sets `scheduler.daemon.controlAddr` or `-control-addr`, or upgrades with `helm upgrade --reuse-values`. Other setups need no changes.
+
+**What changed:** the control API has no authentication and used to listen on all interfaces, so anything that could reach the pod IP could change that node's scheduler settings. It now listens on `127.0.0.1:18080` by default. The Decision Maker sidecar already uses that address.
+
+**What to do:**
+
+- **If you use `--reuse-values` or set the address yourself:** the old address is kept, so the port stays open. Set it when you upgrade: `--set scheduler.daemon.controlAddr=127.0.0.1:18080`.
+- **If you call the API from elsewhere:** use the Manager's `/api/v1/scheduler/runtime-config` endpoints. For debugging, `kubectl port-forward <scheduler-pod> 18080:18080` still works.
+- **If you must expose the port:** set `scheduler.daemon.controlAddr` to `":18080"`, and limit who can reach it, for example with a NetworkPolicy.
+
+To check, this should print a `127.0.0.1` address (use your own release name and namespace):
+
+```bash
+kubectl get daemonset gthulhu-scheduler -n <namespace> -o yaml | grep -A1 -e '- -control-addr'
+```
+
 ## v2.0.0
 
 **Who is affected:** anyone with a node scheduling policy that uses `draSelectors[].deviceClass`, or an empty DRA selector. Other setups need no changes for this.

@@ -44,6 +44,14 @@ jobs:
         run: |
           helm template gthulhu chart/gthulhu -f chart/gthulhu/values-production.yaml --debug
 
+      # The control API has no authentication, so the chart must not expose it outside the pod.
+      - name: Check that the daemon control API stays on loopback
+        run: |
+          for values in values.yaml values-production.yaml; do
+            helm template gthulhu chart/gthulhu -f "chart/gthulhu/$values" |
+              grep -A1 -e '- -control-addr' | grep -F '"127.0.0.1:18080"'
+          done
+
   crd-upgrade:
     name: Upgrade CRD from v1.4.0
     runs-on: ubuntu-latest
