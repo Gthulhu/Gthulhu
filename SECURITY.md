@@ -4,7 +4,7 @@
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-If you discover a security vulnerability, please report it by emailing [ychen.desl@gmail.com](mychen.desl@gmail.com).
+If you discover a security vulnerability, please report it by emailing [ychen.desl@gmail.com](mailto:ychen.desl@gmail.com).
 
 Please include the following information in your report:
 
