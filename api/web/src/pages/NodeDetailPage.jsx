@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import SchedulerStatusBadge from '../components/SchedulerStatusBadge';
 import {
   ArrowLeft,
   RefreshCw,
@@ -10,8 +11,6 @@ import {
   Loader2,
   Inbox,
   Cpu,
-  CheckCircle,
-  XCircle,
   AlertCircle,
   Save,
   ExternalLink,
@@ -270,7 +269,7 @@ export default function NodeDetailPage() {
       </div>
 
       {/* Scheduler Runtime Config for this node */}
-      <div className="card">
+      <div className="card" style={{ minWidth: 240 }}>
         <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h3 className="card-title">
             <Cpu size={16} />
@@ -411,20 +410,8 @@ export default function NodeDetailPage() {
           ) : nodeConfig ? (
             <div>
               {/* Status banner */}
-              <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-                {nodeConfig.success ? (
-                  <span className="badge badge-success" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <CheckCircle size={12} /> Applied
-                  </span>
-                ) : nodeConfig.lastError ? (
-                  <span className="badge badge-danger" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <XCircle size={12} /> Error
-                  </span>
-                ) : (
-                  <span className="badge badge-secondary" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <AlertCircle size={12} /> Unknown
-                  </span>
-                )}
+              <div style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                <SchedulerStatusBadge status={nodeConfig} />
                 {nodeConfig.configVersion && (
                   <span style={{ fontSize: 12, color: 'var(--color-text-secondary)', fontFamily: 'monospace' }}>
                     v{nodeConfig.configVersion}

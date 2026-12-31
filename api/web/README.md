@@ -66,6 +66,17 @@ npm run build
 npm run preview
 ```
 
+## Scheduler health
+
+The Nodes page and each node's detail page show the latest scheduler status.
+**Error** means the request or apply failed. **EEVDF fallback** appears only
+when the node explicitly reports it. **Scheduler error** shows the last error
+on hover. Once that error clears, a refresh shows **OK** even if the restart
+count is still positive. **Drift** tracks configuration differences separately.
+
+From `api/web`, run `node --test` to check the status rules or
+`VITE_USE_MOCK=true npm run dev` to view all four scenarios locally.
+
 ## Compatibility with Original Version
 
 This React version maintains full compatibility with the original HTML/JS version:

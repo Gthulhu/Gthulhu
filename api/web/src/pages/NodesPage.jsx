@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import SchedulerStatusBadge from '../components/SchedulerStatusBadge';
 import {
   Server,
   RefreshCw,
@@ -314,7 +315,7 @@ export default function NodesPage() {
       </div>
 
       {/* Scheduler Runtime Config */}
-      <div className="card">
+      <div className="card" style={{ minWidth: 240 }}>
         <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h3 className="card-title">
             <Cpu size={16} />
@@ -450,6 +451,8 @@ export default function NodesPage() {
                       style={{
                         padding: '10px 14px',
                         display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: 8,
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         cursor: 'pointer',
@@ -459,12 +462,12 @@ export default function NodesPage() {
                       onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-page-bg)')}
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0 }}>
                         {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                         <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 500 }}>{n.nodeId}</span>
                         {n.host && <span style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>({n.host})</span>}
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
                         {n.configVersion && (
                           <span style={{ fontSize: 11, color: 'var(--color-text-secondary)', fontFamily: 'monospace' }}>v{n.configVersion}</span>
                         )}
@@ -473,19 +476,7 @@ export default function NodesPage() {
                             <AlertCircle size={12} /> Drift
                           </span>
                         )}
-                        {n.success ? (
-                          <span className="badge badge-success" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
-                            <CheckCircle size={12} /> OK
-                          </span>
-                        ) : n.lastError ? (
-                          <span className="badge badge-danger" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
-                            <XCircle size={12} /> Error
-                          </span>
-                        ) : (
-                          <span className="badge badge-secondary" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
-                            <AlertCircle size={12} /> Unknown
-                          </span>
-                        )}
+                        <SchedulerStatusBadge status={n} />
                       </div>
                     </div>
                     {/* Expanded config detail */}
