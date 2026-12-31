@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import SchedulerStatusBadge from '../components/SchedulerStatusBadge';
+import SchedulerStatusBadge, { SchedulerError } from '../components/SchedulerStatusBadge';
 import {
   ArrowLeft,
   RefreshCw,
@@ -109,15 +109,15 @@ export default function NodeDetailPage() {
     }
   }, [isAuthenticated, makeAuthenticatedRequest, nodeId, showToast]);
 
-  const fetchNodeConfig = useCallback(async () => {
+  const fetchNodeConfig = useCallback(async (fallback = null) => {
     if (!isAuthenticated || !nodeId) return;
     setLoadingConfig(true);
     try {
       const results = await getRuntimeConfigStatus([nodeId]);
-      setNodeConfig(results.length > 0 ? results[0] : null);
+      setNodeConfig(results[0] || fallback);
     } catch (err) {
       // Silently handle — config may not be available for all nodes
-      setNodeConfig(null);
+      setNodeConfig(fallback);
     } finally {
       setLoadingConfig(false);
     }
@@ -159,9 +159,15 @@ export default function NodeDetailPage() {
         schedulerName: form.mode === 'scx' ? form.schedulerName : '',
       };
       const results = await applyRuntimeConfig([nodeId], config);
-      setNodeConfig(results.length > 0 ? results[0] : null);
+      // Apply acknowledges the config but doesn't include scheduler health.
+      if (results[0]?.success) {
+        await fetchNodeConfig({ nodeId, configVersion, desiredConfig: config });
+        showToast('success', `Applied runtime config to ${nodeId}`);
+      } else {
+        setNodeConfig(results[0] || null);
+        showToast('error', results[0]?.error || 'No apply result for this node');
+      }
       setEditing(false);
-      showToast('success', `Applied runtime config to ${nodeId}`);
     } catch (err) {
       showToast('error', err.message);
     } finally {
@@ -299,7 +305,7 @@ export default function NodeDetailPage() {
             )}
             <button
               className="btn btn-ghost btn-sm"
-              onClick={fetchNodeConfig}
+              onClick={() => fetchNodeConfig()}
               disabled={loadingConfig}
               title="Refresh config"
             >
@@ -511,11 +517,7 @@ export default function NodeDetailPage() {
                 </div>
               )}
 
-              {nodeConfig.lastError && (
-                <div style={{ marginTop: 12, padding: '8px 12px', background: 'var(--color-danger-bg, rgba(239,68,68,0.1))', borderRadius: 6, fontSize: 12, color: 'var(--color-error)' }}>
-                  <strong>Error:</strong> {nodeConfig.lastError}
-                </div>
-              )}
+              <SchedulerError status={nodeConfig} />
             </div>
           ) : (
             <div className="empty-state">

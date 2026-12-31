@@ -13,3 +13,13 @@ export default function SchedulerStatusBadge({ status }) {
     </span>
   );
 }
+
+export function SchedulerError({ status }) {
+  const { variant, title } = schedulerHealth(status);
+  if (!title || variant === 'secondary') return null;
+  return (
+    <div style={{ marginTop: 8, padding: '6px 10px', background: 'var(--color-danger-bg, rgba(239,68,68,0.1))', borderRadius: 6, fontSize: 12, color: 'var(--color-error)', overflowWrap: 'anywhere' }}>
+      <strong>Error:</strong> {title}
+    </div>
+  );
+}

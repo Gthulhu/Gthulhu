@@ -122,6 +122,7 @@ export const state = {
     { name: 'node-2', status: 'Ready' },
     { name: 'node-3', status: 'NotReady' },
     { name: 'node-4', status: 'Ready' },
+    { name: 'node-5', status: 'Ready' },
   ],
 
   // snake_case pod/process keys match what NodeDetailPage.jsx expects
@@ -197,6 +198,12 @@ export const state = {
     'node-4': {
       node_name: 'node-4',
       node_id: 'node-4',
+      timestamp: new Date().toISOString(),
+      pods: [],
+    },
+    'node-5': {
+      node_name: 'node-5',
+      node_id: 'node-5',
       timestamp: new Date().toISOString(),
       pods: [],
     },
@@ -319,6 +326,13 @@ export const state = {
         success: true,
         forcedEEVDFFallback: true,
         config: { mode: 'scx', schedulerName: 'scx_layered', schedulerEnabled: true },
+      },
+      {
+        nodeId: 'node-5',
+        host: 'node-5.cluster.local',
+        success: false,
+        configVersion: 'bootstrap',
+        error: 'runtime config not applied yet',
       },
     ],
   },

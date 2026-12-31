@@ -312,6 +312,7 @@ export const handlers = [
         existing.configVersion = merged.configVersion || new Date().toISOString();
         existing.appliedAt = new Date().toISOString();
         existing.success = true;
+        delete existing.error;
         existing.lastError = null;
         return existing;
       }
