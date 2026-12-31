@@ -1,0 +1,67 @@
+{
+ "case": "stream",
+ "args": {
+  "gthulhu": "/mnt/lab/bin/main-f35",
+  "arms": "eevdf-weighted,gthulhu-kernel,gthulhu-kernel-boost,gthulhu-user,gthulhu-user-boost,equal-only,before,before-boost,before-user,before-user-boost",
+  "reps": 5,
+  "duration": 60.0,
+  "warmup": 10.0,
+  "priority": 1,
+  "slice_us": 5000,
+  "seed": 20261247,
+  "out": "/mnt/out/r4/35/r3-3/s-game-streaming",
+  "smoke": false,
+  "fps": 30.0,
+  "width": 480,
+  "height": 270,
+  "enc_threads": 2,
+  "bg_threads": 3,
+  "bg_burst_us": 20000,
+  "bg_pause_us": 20000,
+  "batch_procs": 6,
+  "variants": {
+   "equal-only": {
+    "arm": "gthulhu-kernel",
+    "gthulhu": "/mnt/lab/bin/main-f35eq"
+   },
+   "before": {
+    "arm": "gthulhu-kernel",
+    "gthulhu": "/mnt/lab/bin/main-f34"
+   },
+   "before-boost": {
+    "arm": "gthulhu-kernel-boost",
+    "gthulhu": "/mnt/lab/bin/main-f34"
+   },
+   "before-user": {
+    "arm": "gthulhu-user",
+    "gthulhu": "/mnt/lab/bin/main-f34"
+   },
+   "before-user-boost": {
+    "arm": "gthulhu-user-boost",
+    "gthulhu": "/mnt/lab/bin/main-f34"
+   }
+  }
+ },
+ "env": {
+  "kernel": "7.0.0-56-generic",
+  "machine": "x86_64",
+  "cpu": "QEMU TCG CPU version 2.5+",
+  "nproc": 3,
+  "smt": "0",
+  "governor": "n/a",
+  "virt": "qemu",
+  "preempt": "full (lazy)",
+  "cmdline_flags": [],
+  "ipu": 837.508,
+  "sched_ext_present": true,
+  "variant_sha256": {
+   "equal-only": "7ff91414d5a626104c531217c9776a8147cbe760f99de7628a5b9bcb704d5c88",
+   "before": "9e9a89e73bc11363735797ec9712b909b0da6b531c43f690955fd37b69d69669",
+   "before-boost": "9e9a89e73bc11363735797ec9712b909b0da6b531c43f690955fd37b69d69669",
+   "before-user": "9e9a89e73bc11363735797ec9712b909b0da6b531c43f690955fd37b69d69669",
+   "before-user-boost": "9e9a89e73bc11363735797ec9712b909b0da6b531c43f690955fd37b69d69669"
+  },
+  "gthulhu_sha256": "0b617b6d3542ec3e2f3880bbf2e402fd89ee468096f3408bef9e4250e952a336",
+  "gthulhu_commit": ""
+ }
+}
