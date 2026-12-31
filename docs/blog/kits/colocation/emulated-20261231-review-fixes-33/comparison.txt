@@ -1,0 +1,45 @@
+QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements
+
+MISS session 1: p99.9 against EEVDF, 3 / 4 vCPUs: +21.5% (3/5 lower) / -0.3% (3/5 lower)
+MISS session 2: p99.9 against EEVDF, 3 / 4 vCPUs: -0.3% (2/5 lower) / -28.0% (5/5 lower)
+MISS session 3: p99.9 against EEVDF, 3 / 4 vCPUs: +9.6% (3/5 lower) / -10.7% (4/5 lower)
+
+against eevdf-weighted, all sessions
+  3 vCPUs main: resp_p50 +3.6% (3/15 lower), resp_p99 +15.1% (6/15 lower), resp_p999 +19.7% (4/15 lower), batch_units_per_s -5.0% (13/15 lower)
+  3 vCPUs ported: resp_p50 +3.5% (2/15 lower), resp_p99 +3.1% (7/15 lower), resp_p999 +2.0% (10/15 lower), batch_units_per_s -5.2% (13/15 lower)
+  3 vCPUs reviewed: resp_p50 +3.9% (0/15 lower), resp_p99 +10.1% (7/15 lower), resp_p999 +9.7% (8/15 lower), batch_units_per_s -2.6% (12/15 lower)
+  3 vCPUs gthulhu-kernel-boost: resp_p50 +2.9% (2/15 lower), resp_p99 +12.2% (6/15 lower), resp_p999 +7.5% (8/15 lower), batch_units_per_s -1.3% (10/15 lower)
+  4 vCPUs main: resp_p50 +9.5% (3/15 lower), resp_p99 +55.5% (2/15 lower), resp_p999 +155.2% (0/15 lower), batch_units_per_s -2.1% (14/15 lower)
+  4 vCPUs ported: resp_p50 +1.7% (3/15 lower), resp_p99 -5.0% (8/15 lower), resp_p999 -5.8% (9/15 lower), batch_units_per_s -3.2% (13/15 lower)
+  4 vCPUs reviewed: resp_p50 +0.7% (5/15 lower), resp_p99 -6.4% (8/15 lower), resp_p999 -9.5% (11/15 lower), batch_units_per_s +2.4% (5/15 lower)
+  4 vCPUs gthulhu-kernel-boost: resp_p50 +0.5% (5/15 lower), resp_p99 -7.5% (9/15 lower), resp_p999 -10.7% (12/15 lower), batch_units_per_s +1.6% (6/15 lower)
+
+against reviewed, all sessions
+  3 vCPUs main: resp_p50 -0.3% (11/15 lower), resp_p99 +4.6% (5/15 lower), resp_p999 +9.1% (4/15 lower), batch_units_per_s -2.5% (11/15 lower)
+  3 vCPUs ported: resp_p50 -0.4% (13/15 lower), resp_p99 -6.3% (11/15 lower), resp_p999 -7.0% (7/15 lower), batch_units_per_s -2.7% (11/15 lower)
+  3 vCPUs gthulhu-kernel-boost: resp_p50 -1.0% (9/15 lower), resp_p99 +1.9% (9/15 lower), resp_p999 -2.0% (8/15 lower), batch_units_per_s +1.3% (5/15 lower)
+  4 vCPUs main: resp_p50 +8.7% (3/15 lower), resp_p99 +66.0% (1/15 lower), resp_p999 +182.0% (0/15 lower), batch_units_per_s -4.4% (13/15 lower)
+  4 vCPUs ported: resp_p50 +0.9% (7/15 lower), resp_p99 +1.4% (7/15 lower), resp_p999 +4.1% (5/15 lower), batch_units_per_s -5.5% (13/15 lower)
+  4 vCPUs gthulhu-kernel-boost: resp_p50 -0.3% (9/15 lower), resp_p99 -1.2% (9/15 lower), resp_p999 -1.3% (7/15 lower), batch_units_per_s -0.8% (12/15 lower)
+
+against ported, all sessions
+  3 vCPUs main: resp_p50 +0.1% (7/15 lower), resp_p99 +11.7% (6/15 lower), resp_p999 +17.4% (4/15 lower), batch_units_per_s +0.2% (7/15 lower)
+  3 vCPUs reviewed: resp_p50 +0.4% (2/15 lower), resp_p99 +6.8% (4/15 lower), resp_p999 +7.6% (8/15 lower), batch_units_per_s +2.8% (4/15 lower)
+  3 vCPUs gthulhu-kernel-boost: resp_p50 -0.6% (5/15 lower), resp_p99 +8.8% (6/15 lower), resp_p999 +5.4% (6/15 lower), batch_units_per_s +4.1% (4/15 lower)
+  4 vCPUs main: resp_p50 +7.7% (4/15 lower), resp_p99 +63.7% (2/15 lower), resp_p999 +171.0% (0/15 lower), batch_units_per_s +1.1% (4/15 lower)
+  4 vCPUs reviewed: resp_p50 -0.9% (8/15 lower), resp_p99 -1.4% (8/15 lower), resp_p999 -3.9% (10/15 lower), batch_units_per_s +5.8% (2/15 lower)
+  4 vCPUs gthulhu-kernel-boost: resp_p50 -1.2% (12/15 lower), resp_p99 -2.6% (11/15 lower), resp_p999 -5.1% (9/15 lower), batch_units_per_s +5.0% (0/15 lower)
+
+against main, all sessions
+  3 vCPUs ported: resp_p50 -0.1% (8/15 lower), resp_p99 -10.4% (9/15 lower), resp_p999 -14.8% (11/15 lower), batch_units_per_s -0.2% (8/15 lower)
+  3 vCPUs reviewed: resp_p50 +0.3% (4/15 lower), resp_p99 -4.4% (10/15 lower), resp_p999 -8.4% (11/15 lower), batch_units_per_s +2.6% (4/15 lower)
+  3 vCPUs gthulhu-kernel-boost: resp_p50 -0.7% (7/15 lower), resp_p99 -2.5% (10/15 lower), resp_p999 -10.2% (11/15 lower), batch_units_per_s +3.9% (1/15 lower)
+  4 vCPUs ported: resp_p50 -7.1% (11/15 lower), resp_p99 -38.9% (13/15 lower), resp_p999 -63.1% (15/15 lower), batch_units_per_s -1.1% (11/15 lower)
+  4 vCPUs reviewed: resp_p50 -8.0% (12/15 lower), resp_p99 -39.8% (14/15 lower), resp_p999 -64.5% (15/15 lower), batch_units_per_s +4.7% (2/15 lower)
+  4 vCPUs gthulhu-kernel-boost: resp_p50 -8.2% (13/15 lower), resp_p99 -40.5% (15/15 lower), resp_p999 -65.0% (15/15 lower), batch_units_per_s +3.8% (1/15 lower)
+
+side effect on a thread without a priority, 4 vCPUs
+  against ported: plain_resp_p50_us +15.4% (0/5 lower), plain_resp_p99_us +9.5% (0/5 lower), plain_resp_p999_us +11.6% (1/5 lower)
+  against reviewed: plain_resp_p50_us -1.5% (4/5 lower), plain_resp_p99_us -7.7% (3/5 lower), plain_resp_p999_us -4.2% (3/5 lower)
+
+175 runs, 0 invalid

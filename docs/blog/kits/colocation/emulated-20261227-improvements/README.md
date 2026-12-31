@@ -2,6 +2,9 @@
 
 > **QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements**
 
+> **Superseded for qumun#33.** Its code changed after review. The current results are in
+> [emulated-20261231-review-fixes-33](../emulated-20261231-review-fixes-33/). The comparison of changes A to E below was not repeated.
+
 QEMU 8.2.2 (TCG), guest kernel `7.0.0-56-generic`, guests with 3 and 4 vCPUs on a 4-CPU
 container, the kit's workload as in the earlier sessions (two service threads, 2 ms of
 CPU every 10 ms; two batch processes per vCPU), 5 repetitions of 60 s in shuffled order.
