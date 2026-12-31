@@ -1,0 +1,58 @@
+{
+ "arm": "before-user",
+ "valid": true,
+ "invalid_reasons": [],
+ "smoke": false,
+ "scx_before": {
+  "state": "enabled",
+  "ops": "goland",
+  "enable_seq": "6",
+  "nr_rejected": "0"
+ },
+ "loadavg": "5.35 5.46 2.90 4/128 417",
+ "workload": {
+  "service": {
+   "expected": 7680,
+   "completed": 6696,
+   "overrun_pct": 84.258,
+   "start": {
+    "count": 6696,
+    "p50_us": 62518.892,
+    "p90_us": 27834879.553,
+    "p99_us": 31467675.762,
+    "p999_us": 31908510.065,
+    "max_us": 31962526.156,
+    "mean_us": 9111145.699
+   },
+   "tick": {
+    "count": 6696,
+    "p50_us": 78138.804,
+    "p90_us": 27850502.419,
+    "p99_us": 31483295.036,
+    "p999_us": 31924133.107,
+    "max_us": 31978143.076,
+    "mean_us": 9127464.868
+   },
+   "helper_units_per_s": 893.85
+  },
+  "batch": {
+   "procs": 6,
+   "units": 64838,
+   "units_per_s": 1080.633,
+   "proc_min_units": 10696,
+   "proc_max_units": 10912
+  }
+ },
+ "scx_after": {
+  "state": "enabled",
+  "ops": "goland",
+  "enable_seq": "6",
+  "nr_rejected": "0"
+ },
+ "gthulhu_cpu_pct": 36.93,
+ "notes": [
+  "server overloaded: 6696 of 7680 ticks ran"
+ ],
+ "detach": "clean",
+ "rep": 0
+}
