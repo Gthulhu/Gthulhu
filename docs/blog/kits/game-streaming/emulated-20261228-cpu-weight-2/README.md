@@ -2,7 +2,10 @@
 
 > **QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements**
 
-**These are the results for the final code.** The [first round](../emulated-20261228-cpu-weight) was measured with a
+> **Superseded.** The code of qumun#34 changed after review. The current results are in
+> [emulated-20261231-review-fixes-34](../emulated-20261231-review-fixes-34/).
+
+**These were the results for the final code before the review.** The [first round](../emulated-20261228-cpu-weight) was measured with a
 defect that this build fixes; it is published as well, and it is the one that has the build without `cpu.weight` support.
 
 QEMU 8.2.2 (TCG), guest kernel `7.0.0-56-generic`, one guest with 3 and one with 4 vCPUs on a

@@ -2,6 +2,9 @@
 
 > **QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements**
 
+> **Superseded.** The code of qumun#34 changed after review. The current results are in
+> [emulated-20261231-review-fixes-34](../emulated-20261231-review-fixes-34/).
+
 > **Measured with a defect that was fixed afterwards.** A heavy thread could take the CPU from a priority thread for a whole slice. The results for the final code are in the [second round](../emulated-20261228-cpu-weight-2).
 
 
