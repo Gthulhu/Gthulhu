@@ -85,6 +85,8 @@ type RuntimeConfigApplyResult struct {
 	Config        *RuntimeSchedulerConfig `json:"config,omitempty"`
 	DesiredConfig *RuntimeSchedulerConfig `json:"desiredConfig,omitempty"`
 	Drift         bool                    `json:"drift,omitempty"`
+
+	ForcedEEVDFFallback *bool `json:"forcedEEVDFFallback,omitempty"`
 }
 
 type NodeRuntimeConfig struct {

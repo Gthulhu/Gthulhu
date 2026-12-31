@@ -14,10 +14,14 @@ type controlState struct {
 	applied           bool
 	appliedAt         time.Time
 	restartCount      int64
+	restartError      string
+	childStartedAt    time.Time
 	lastError         string
 	runtimeConfigPath string
 	cachedConfig      *currentConfig
 	cachedConfigMTime time.Time
+
+	forcedEEVDFFallback *bool
 }
 
 func boolPtr(v bool) *bool { return &v }
@@ -85,10 +89,34 @@ func (s *controlState) recordError(errMsg string) {
 	s.lastError = errMsg
 }
 
-func (s *controlState) recordRestart() {
+func (s *controlState) recordRestart(message string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.restartCount++
+	s.restartError = message
+	s.childStartedAt = time.Time{}
+}
+
+func (s *controlState) childStarted() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.forcedEEVDFFallback = boolPtr(false)
+	s.childStartedAt = time.Now()
+}
+
+func (s *controlState) clearRestartError() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.restartError = ""
+}
+
+// Only a running child counts toward recovery. Keep configuration errors
+// separate so that recovery cannot clear an unrelated apply failure.
+func (s *controlState) lastErrorLocked() string {
+	if s.restartError != "" && (s.childStartedAt.IsZero() || time.Since(s.childStartedAt) < restartResetInterval) {
+		return s.restartError
+	}
+	return s.lastError
 }
 
 func (s *controlState) snapshot() runtimeConfigStatus {
@@ -96,7 +124,8 @@ func (s *controlState) snapshot() runtimeConfigStatus {
 	configVersion := s.configVersion
 	applied := s.applied
 	restartCount := s.restartCount
-	lastError := s.lastError
+	fallback := s.forcedEEVDFFallback
+	lastError := s.lastErrorLocked()
 	appliedAt := s.appliedAt
 	s.mu.RUnlock()
 
@@ -111,6 +140,8 @@ func (s *controlState) snapshot() runtimeConfigStatus {
 		AppliedAt:     appliedAtStr,
 		RestartCount:  restartCount,
 		LastError:     lastError,
+
+		ForcedEEVDFFallback: fallback,
 	}
 	if cfg, ok := s.readCurrentConfig(); ok {
 		resp.ConfigAvailable = true
@@ -134,7 +165,8 @@ func (s *controlState) detailedSnapshot() detailedStatus {
 	configVersion := s.configVersion
 	applied := s.applied
 	restartCount := s.restartCount
-	lastError := s.lastError
+	fallback := s.forcedEEVDFFallback
+	lastError := s.lastErrorLocked()
 	appliedAt := s.appliedAt
 	s.mu.RUnlock()
 
@@ -149,6 +181,8 @@ func (s *controlState) detailedSnapshot() detailedStatus {
 		AppliedAt:     appliedAtStr,
 		RestartCount:  restartCount,
 		LastError:     lastError,
+
+		ForcedEEVDFFallback: fallback,
 	}
 	if cfg, ok := s.readCurrentConfig(); ok {
 		resp.ConfigAvailable = true
@@ -165,4 +199,10 @@ func (s *controlState) detailedSnapshot() detailedStatus {
 	}
 
 	return resp
+}
+
+func (s *controlState) setForcedFallback(value *bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.forcedEEVDFFallback = value
 }

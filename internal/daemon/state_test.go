@@ -22,7 +22,7 @@ func TestControlStateSnapshotWithConfig(t *testing.T) {
 
 	state := &controlState{runtimeConfigPath: cfgPath}
 	state.set("v1", true)
-	state.recordRestart()
+	state.recordRestart("scheduler exited")
 
 	snapshot := state.snapshot()
 	if !snapshot.Applied {

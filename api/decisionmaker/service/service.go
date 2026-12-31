@@ -691,6 +691,8 @@ func (svc *Service) GetRuntimeConfigStatus(ctx context.Context) domain.RuntimeCo
 						BuiltinIdle       *bool  `json:"builtinIdle,omitempty"`
 						SchedulerEnabled  *bool  `json:"schedulerEnabled,omitempty"`
 						MonitoringEnabled *bool  `json:"monitoringEnabled,omitempty"`
+
+						ForcedEEVDFFallback *bool `json:"forcedEEVDFFallback,omitempty"`
 					} `json:"data,omitempty"`
 				}
 				if decodeErr := json.NewDecoder(resp.Body).Decode(&payload); decodeErr == nil && payload.Success && payload.Data != nil {
@@ -729,6 +731,8 @@ func (svc *Service) GetRuntimeConfigStatus(ctx context.Context) domain.RuntimeCo
 						RestartCount:  payload.Data.RestartCount,
 						LastError:     payload.Data.LastError,
 						Config:        daemonConfig,
+
+						ForcedEEVDFFallback: payload.Data.ForcedEEVDFFallback,
 					}
 				}
 			}

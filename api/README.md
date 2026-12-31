@@ -182,6 +182,22 @@ sched_ext/BPF write path.
 | `/api/v1/scheduling/strategies` | GET | Get scheduling strategies |
 | `/api/v1/metrics` | POST | Update metrics data |
 
+### Forced EEVDF fallback
+
+The daemon reports `forcedEEVDFFallback` on `GET /api/v1/status` and `GET /api/v1/runtime-config`.
+The Decision Maker forwards it on `GET /api/v1/runtime-config`.
+The Manager includes it per node on `GET /api/v1/scheduler/runtime-config/status`.
+
+- `true` means the scheduler stopped `scx_layered` after it could not verify withdrawal. Per-thread hints are inactive until a changed configuration restarts the scheduler or the daemon shuts down.
+- `false` means the current child has not reported a forced fallback. It does not confirm that a scheduler is attached.
+- An absent field means the live state is unknown. For example, the Decision Maker can return cached configuration while the daemon is unreachable.
+
+The configured scheduler and the result of applying the configuration remain unchanged during fallback.
+A watchdog ejection instead causes a child exit. The daemon retries indefinitely after unexpected exits, starting with a positive `-restart-delay` (default 2 seconds).
+Consecutive short runs double the delay up to one minute, or the initial delay if longer.
+Check `lastError` for the last exit and retry delay even when the configuration is marked `applied`.
+A minute of uninterrupted child uptime or a changed configuration resets the delay and clears the restart error. Configuration changes and shutdown interrupt a pending retry.
+
 ## Data Structures
 
 ### ScheduleStrategy

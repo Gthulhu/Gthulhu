@@ -37,6 +37,8 @@ type RuntimeConfigStatusResponse struct {
 	BuiltinIdle       *bool  `json:"builtinIdle,omitempty"`
 	SchedulerEnabled  *bool  `json:"schedulerEnabled,omitempty"`
 	MonitoringEnabled *bool  `json:"monitoringEnabled,omitempty"`
+
+	ForcedEEVDFFallback *bool `json:"forcedEEVDFFallback,omitempty"`
 }
 
 func boolPtr(v bool) *bool {
@@ -82,6 +84,8 @@ func (h *Handler) GetRuntimeConfig(w http.ResponseWriter, r *http.Request) {
 		RestartCount:    status.RestartCount,
 		LastError:       status.LastError,
 		ConfigAvailable: status.Config != nil,
+
+		ForcedEEVDFFallback: status.ForcedEEVDFFallback,
 	}
 	if status.Config != nil {
 		resp.Mode = status.Config.Mode

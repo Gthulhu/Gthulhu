@@ -20,6 +20,7 @@ import (
 )
 
 const modeScheduler = "scheduler"
+const restartResetInterval = time.Minute
 
 var schedExtSupportChecker = schedext.CheckSupport
 
@@ -39,7 +40,7 @@ func Run(args []string) error {
 		fs.PrintDefaults()
 	}
 	configFile := fs.String("config", "", "Path to YAML configuration file")
-	restartDelay := fs.Duration("restart-delay", 2*time.Second, "Delay before restarting scheduler process")
+	restartDelay := fs.Duration("restart-delay", 2*time.Second, "Initial delay after an unexpected scheduler exit (doubles up to 1m or the initial delay, whichever is larger)")
 	schedulerBin := fs.String("scheduler-bin", "", "Path to scheduler binary (default: current executable)")
 	runtimeConfigPath := fs.String("runtime-config-path", "/tmp/gthulhu/runtime-config.yaml", "Path to daemon-managed runtime YAML config file")
 	controlAddr := fs.String("control-addr", defaultControlAddr, "Daemon control API bind address. The API has no authentication, so keep it on loopback")
@@ -47,6 +48,9 @@ func Run(args []string) error {
 		return err
 	}
 
+	if *restartDelay <= 0 {
+		return fmt.Errorf("restart-delay must be positive")
+	}
 	binPath := *schedulerBin
 	if binPath == "" {
 		exePath, err := os.Executable()
@@ -72,8 +76,12 @@ func Run(args []string) error {
 	}
 
 	gracefulStopTimeout := 5 * time.Second
+	var delay time.Duration
 
 	for {
+		if delay == 0 {
+			state.clearRestartError()
+		}
 		childBinPath, childArgs, enabled, err := commandResolver.Resolve(*runtimeConfigPath, binPath)
 		if err != nil {
 			if errors.Is(err, schedext.ErrUnsupported) {
@@ -84,6 +92,7 @@ func Run(args []string) error {
 					slog.Info("daemon received signal while scheduler unsupported", "signal", sig)
 					return nil
 				case <-restartReqCh:
+					delay = 0
 					continue
 				}
 			}
@@ -96,6 +105,7 @@ func Run(args []string) error {
 				slog.Info("daemon received signal while scheduler disabled", "signal", sig)
 				return nil
 			case <-restartReqCh:
+				delay = 0
 				continue
 			}
 		}
@@ -106,14 +116,11 @@ func Run(args []string) error {
 		cmd.Stdin = os.Stdin
 
 		slog.Info("starting scheduler child process", "binary", childBinPath, "args", childArgs)
-		if err := cmd.Start(); err != nil {
+		done, err := startScheduler(cmd, state)
+		if err != nil {
 			return fmt.Errorf("start scheduler child process: %w", err)
 		}
-
-		done := make(chan error, 1)
-		go func() {
-			done <- cmd.Wait()
-		}()
+		started := time.Now()
 
 		select {
 		case sig := <-sigCh:
@@ -124,6 +131,7 @@ func Run(args []string) error {
 			}
 			return nil
 		case <-restartReqCh:
+			delay = 0
 			slog.Info("runtime config updated, restarting scheduler child")
 			err := stopChildProcess(cmd, done, syscall.SIGTERM, gracefulStopTimeout)
 			if err != nil {
@@ -132,27 +140,92 @@ func Run(args []string) error {
 			time.Sleep(200 * time.Millisecond)
 			continue
 		case err := <-done:
-			state.recordRestart()
 			if isUnsupportedSchedExtExit(err) {
 				errMsg := fmt.Sprintf("scheduler child exited because sched_ext is unsupported by this kernel: %v", err)
-				state.recordError(errMsg)
+				state.recordRestart(errMsg)
 				slog.Error("scheduler child reported unsupported sched_ext; not restarting", "error", err)
 				select {
 				case sig := <-sigCh:
 					slog.Info("daemon received signal while scheduler unsupported", "signal", sig)
 					return nil
 				case <-restartReqCh:
+					delay = 0
 					continue
 				}
 			}
-			if err != nil {
-				slog.Warn("scheduler child exited unexpectedly, restarting", "error", err, "delay", restartDelay.String())
-			} else {
-				slog.Warn("scheduler child exited unexpectedly with status 0, restarting", "delay", restartDelay.String())
+			delay = nextRestartDelay(*restartDelay, delay, time.Since(started))
+			state.recordRestart(restartMessage(err, delay))
+			slog.Warn("scheduler child exited unexpectedly, restarting", "error", err, "delay", delay)
+			var shutdown bool
+			delay, shutdown = waitForRestart(delay, sigCh, restartReqCh)
+			if shutdown {
+				return nil
 			}
-			time.Sleep(*restartDelay)
 		}
 	}
+}
+
+func restartMessage(err error, delay time.Duration) string {
+	reason := "exit status 0"
+	if err != nil {
+		reason = err.Error()
+	}
+	return fmt.Sprintf("scheduler child exited unexpectedly (%s), retry in %s", reason, delay)
+}
+
+func nextRestartDelay(base, previous, uptime time.Duration) time.Duration {
+	if previous == 0 || uptime >= restartResetInterval {
+		return base
+	}
+	limit := max(base, time.Minute)
+	if previous >= limit/2 {
+		return limit
+	}
+	return previous * 2
+}
+
+func waitForRestart(delay time.Duration, signals <-chan os.Signal, updates <-chan struct{}) (next time.Duration, shutdown bool) {
+	select {
+	case <-signals:
+		return 0, true
+	case <-updates:
+		return 0, false
+	case <-time.After(delay):
+		return delay, false
+	}
+}
+
+func startScheduler(cmd *exec.Cmd, state *controlState) (<-chan error, error) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	defer writer.Close()
+	cmd.ExtraFiles = []*os.File{writer}
+	cmd.Env = append(cmd.Environ(), schedext.FallbackPipeEnv+"=3")
+	if err := cmd.Start(); err != nil {
+		reader.Close()
+		return nil, err
+	}
+	state.childStarted()
+	reportDone := make(chan struct{})
+	go func() {
+		defer close(reportDone)
+		var event [1]byte
+		if n, _ := reader.Read(event[:]); n == 1 && event[0] == 1 {
+			state.setForcedFallback(boolPtr(true))
+		}
+	}()
+	done := make(chan error, 1)
+	go func() {
+		err := cmd.Wait()
+		// Join the reporter before a replacement child can publish its state.
+		reader.Close()
+		<-reportDone
+		state.setForcedFallback(nil)
+		done <- err
+	}()
+	return done, nil
 }
 
 func stopChildProcess(cmd *exec.Cmd, done <-chan error, sig os.Signal, timeout time.Duration) error {

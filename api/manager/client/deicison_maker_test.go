@@ -413,3 +413,20 @@ func generateTestCerts(t *testing.T) testCerts {
 
 	return testCerts{caPEM: caPEM, certPEM: certPEM, keyPEM: keyPEM}
 }
+
+func TestGetRuntimeConfigStatusDuringForcedFallback(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"success":true,"data":{"applied":true,"configAvailable":true,"schedulerName":"scx_layered","forcedEEVDFFallback":true}}`))
+	}))
+	defer server.Close()
+	dm := newDecisionMakerPodFromServerURL(t, server.URL)
+	client := newDecisionMakerClientWithCachedToken(dm.NodeID, "token", server.Client())
+	got, err := client.GetRuntimeConfigStatus(context.Background(), dm)
+	require.NoError(t, err)
+	require.True(t, got.Success)
+	require.NotNil(t, got.Config)
+	require.Equal(t, "scx_layered", got.Config.SchedulerName)
+	body, err := json.Marshal(got)
+	require.NoError(t, err)
+	require.Contains(t, string(body), `"forcedEEVDFFallback":true`)
+}
