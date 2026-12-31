@@ -185,12 +185,19 @@ sched_ext/BPF write path.
 ## Data Structures
 
 ### ScheduleStrategy
+
+The Decision Maker checks each thread in selected Pods on every scheduler poll.
+A worker can match even when its process leader has a different name.
+The strategy carries the thread ID in `pid` and the thread's start time in `startTime`.
+A thread that exits between polls can go unseen.
+The `/api/v1/pods/pids` endpoint and `gthulhu_pod_process_count` still count processes.
+
 | Field | Type | Description |
 |-------|------|-------------|
 | `strategyNamespace` | string | Strategy namespace |
 | `labelSelectors` | []LabelSelector | Pod label selectors |
 | `k8sNamespace` | []string | Kubernetes namespaces |
-| `commandRegex` | string | Process command regex |
+| `commandRegex` | string | Regex matched against each thread’s Linux `comm` name |
 | `priority` | int | Priority level |
 | `executionTime` | int64 | Execution time (nanoseconds) |
 
@@ -201,7 +208,7 @@ sched_ext/BPF write path.
 | `podName` | string | Pod name |
 | `nodeID` | string | Node name |
 | `k8sNamespace` | string | Kubernetes namespace |
-| `commandRegex` | string | Process command regex |
+| `commandRegex` | string | Regex matched against each thread’s Linux `comm` name |
 | `priority` | int | Priority level |
 | `executionTime` | int64 | Execution time (nanoseconds) |
 | `podLabels` | map[string]string | Pod labels |
