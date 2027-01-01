@@ -22,6 +22,9 @@ type serviceEventState struct {
 	broker       *events.Broker
 	applyMu      sync.Mutex
 	lastOutcomes map[string]string
+
+	observedRuntimeNodesMu sync.Mutex
+	observedRuntimeNodes   map[string]struct{}
 }
 
 var serviceEventStateInitMu sync.Mutex
@@ -36,9 +39,10 @@ func (svc *Service) eventStateRef() *serviceEventState {
 }
 
 type runtimeConfigPollObservation struct {
-	Result   domain.RuntimeConfigApplyResult
-	DMOnline *bool
-	DMError  string
+	Result       domain.RuntimeConfigApplyResult
+	DMOnline     *bool
+	DMError      string
+	StatusFailed bool
 }
 
 // PollEvents implements events.Source. It queries Kubernetes nodes and every
@@ -79,12 +83,16 @@ func (svc *Service) PollEvents(ctx context.Context) events.PollData {
 	if schedulerErr != nil {
 		logger.Logger(ctx).Warn().Err(schedulerErr).Msg("event poller: failed to collect runtime config status")
 	} else {
+		if nodesErr == nil && ctx.Err() == nil {
+			observations = appendMissingNodeObservations(observations, nodes)
+		}
 		data.Scheduler = make([]events.SchedulerObservation, 0, len(observations))
 		for _, observation := range observations {
 			data.Scheduler = append(data.Scheduler, events.SchedulerObservation{
-				Result:   observation.Result,
-				DMOnline: observation.DMOnline,
-				DMError:  observation.DMError,
+				Result:       observation.Result,
+				DMOnline:     observation.DMOnline,
+				DMError:      observation.DMError,
+				StatusFailed: observation.StatusFailed,
 			})
 		}
 		data.SchedulerKnown = true

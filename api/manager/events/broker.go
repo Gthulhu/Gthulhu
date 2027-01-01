@@ -19,6 +19,7 @@ const (
 	defaultRecheckInterval   = 60 * time.Second
 	defaultMaxStreamDuration = 30 * time.Minute
 	defaultPollTimeout       = 10 * time.Second
+	defaultRecheckTimeout    = 10 * time.Second
 	defaultWriteTimeout      = 10 * time.Second
 	defaultQueueSize         = 64
 )
@@ -35,6 +36,7 @@ type Options struct {
 	RecheckInterval   time.Duration
 	MaxStreamDuration time.Duration
 	PollTimeout       time.Duration
+	RecheckTimeout    time.Duration
 	WriteTimeout      time.Duration
 	QueueSize         int
 	Now               func() time.Time
@@ -55,6 +57,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.PollTimeout <= 0 {
 		o.PollTimeout = defaultPollTimeout
+	}
+	if o.RecheckTimeout <= 0 {
+		o.RecheckTimeout = defaultRecheckTimeout
 	}
 	if o.WriteTimeout <= 0 {
 		o.WriteTimeout = defaultWriteTimeout
@@ -302,19 +307,16 @@ func (b *Broker) launchPollerLocked(generation uint64) {
 }
 
 func (b *Broker) stopPoller() {
+	// Hold pollerMu across the whole transition so overlapping last-client
+	// disconnects cannot reset the state twice or relaunch a stale poller.
 	b.pollerMu.Lock()
-	if !b.running {
-		b.pollerMu.Unlock()
-		return
-	}
-	if b.hasClients() {
-		b.pollerMu.Unlock()
+	defer b.pollerMu.Unlock()
+	if !b.running || b.hasClients() {
 		return
 	}
 	cancel := b.cancel
 	done := b.done
-	generation := b.resetStateLocked()
-	b.pollerMu.Unlock()
+	b.resetStateLocked()
 
 	if cancel != nil {
 		cancel()
@@ -322,54 +324,58 @@ func (b *Broker) stopPoller() {
 	if done != nil {
 		<-done
 	}
-
-	b.pollerMu.Lock()
 	if b.done == done {
 		b.running = false
 		b.cancel = nil
 		b.done = nil
 	}
+	// A client may have connected while the old poller was stopping. Relaunch
+	// with the current generation so its polls are accepted.
 	if b.hasClients() && !b.isShutdown() && !b.running {
+		b.stateMu.RLock()
+		generation := b.generation
+		b.stateMu.RUnlock()
 		b.launchPollerLocked(generation)
 	}
-	b.pollerMu.Unlock()
 }
 
 func (b *Broker) stopPollerForce() {
 	b.pollerMu.Lock()
-	running := b.running
-	cancel := b.cancel
-	done := b.done
-	b.pollerMu.Unlock()
-	if !running {
+	defer b.pollerMu.Unlock()
+	if !b.running {
 		return
 	}
+	cancel := b.cancel
+	done := b.done
 	if cancel != nil {
 		cancel()
 	}
 	if done != nil {
 		<-done
 	}
-	b.pollerMu.Lock()
 	if b.done == done {
 		b.running = false
 		b.cancel = nil
 		b.done = nil
 	}
 	b.resetStateLocked()
-	b.pollerMu.Unlock()
 }
 
 // resetStateLocked clears the cached baseline. Caller must hold pollerMu.
 func (b *Broker) resetStateLocked() uint64 {
 	b.stateMu.Lock()
+	defer b.stateMu.Unlock()
 	b.generation++
 	generation := b.generation
+	// Waiters that captured the old readiness channel must wake up and wait
+	// on the replacement instead of blocking until their connection closes.
+	if !b.initialized && b.readyCh != nil {
+		close(b.readyCh)
+	}
 	b.initialized = false
 	b.readyCh = make(chan struct{})
 	b.tracker = NewTracker()
 	b.current = PollData{}
-	b.stateMu.Unlock()
 	return generation
 }
 
@@ -483,7 +489,7 @@ func observationsFromPollData(data PollData) []NodeObservation {
 	return out
 }
 
-func (b *Broker) waitForSnapshot(ctx context.Context) (PollData, error) {
+func (b *Broker) waitForSnapshot(ctx context.Context, c *client) (PollData, error) {
 	for {
 		b.stateMu.RLock()
 		if b.initialized {
@@ -500,6 +506,8 @@ func (b *Broker) waitForSnapshot(ctx context.Context) (PollData, error) {
 		case <-ctx.Done():
 			return PollData{}, ctx.Err()
 		case <-b.shutdownCh:
+			return PollData{}, context.Canceled
+		case <-c.done:
 			return PollData{}, context.Canceled
 		}
 	}
@@ -525,7 +533,7 @@ func (b *Broker) Serve(ctx context.Context, w http.ResponseWriter, session Sessi
 	controller := http.NewResponseController(w)
 	_ = controller.Flush()
 
-	data, err := b.waitForSnapshot(ctx)
+	data, err := b.waitForSnapshot(ctx, c)
 	if err != nil {
 		return nil
 	}
@@ -545,15 +553,30 @@ func (b *Broker) Serve(ctx context.Context, w http.ResponseWriter, session Sessi
 	maxDuration := time.NewTimer(b.opts.MaxStreamDuration)
 	defer maxDuration.Stop()
 
+	// Rechecks use a bounded context that is canceled when the stream or
+	// broker closes so a stalled repository query cannot delay shutdown,
+	// heartbeats, or the maximum stream duration.
+	streamCtx, cancelStream := context.WithCancel(ctx)
+	defer cancelStream()
+	go func() {
+		select {
+		case <-b.shutdownCh:
+			cancelStream()
+		case <-c.done:
+			cancelStream()
+		case <-maxDuration.C:
+			cancelStream()
+		case <-streamCtx.Done():
+		}
+	}()
+
 	for {
 		select {
-		case <-ctx.Done():
+		case <-streamCtx.Done():
 			return nil
 		case <-b.shutdownCh:
 			return nil
 		case <-c.done:
-			return nil
-		case <-maxDuration.C:
 			return nil
 		case <-heartbeat.C:
 			if err := b.writeRaw(w, controller, []byte(": ping\n\n")); err != nil {
@@ -563,7 +586,9 @@ func (b *Broker) Serve(ctx context.Context, w http.ResponseWriter, session Sessi
 			if session.Recheck == nil {
 				continue
 			}
-			result, err := session.Recheck(ctx)
+			recheckCtx, cancel := context.WithTimeout(streamCtx, b.opts.RecheckTimeout)
+			result, err := session.Recheck(recheckCtx)
+			cancel()
 			if err != nil || !result.Valid {
 				return nil
 			}

@@ -58,6 +58,8 @@ export default function NodeDetailPage() {
     getRuntimeConfigStatus,
     applyRuntimeConfig,
     liveSchedulerStatuses,
+    liveSchedulerObservedAt,
+    getLiveObservationRevision,
   } = useApp();
 
   const [pods, setPods] = useState([]);
@@ -71,14 +73,18 @@ export default function NodeDetailPage() {
 
   // Node scheduler runtime config
   const [nodeConfig, setNodeConfig] = useState(null);
+  const [nodeConfigObservedAt, setNodeConfigObservedAt] = useState(0);
   const [loadingConfig, setLoadingConfig] = useState(false);
   const [editing, setEditing] = useState(false);
   const [applying, setApplying] = useState(false);
   const [form, setForm] = useState(DEFAULT_RUNTIME_CONFIG);
   const liveNodeStatus = nodeId ? liveSchedulerStatuses?.[nodeId] : null;
   const mergedNodeConfig = useMemo(
-    () => mergeSchedulerStatus(nodeConfig, liveNodeStatus),
-    [nodeConfig, liveNodeStatus]
+    () => mergeSchedulerStatus(nodeConfig, liveNodeStatus, {
+      restObservedAt: nodeConfigObservedAt,
+      liveObservedAt: nodeId ? liveSchedulerObservedAt?.[nodeId] : undefined,
+    }),
+    [nodeConfig, liveNodeStatus, nodeConfigObservedAt, liveSchedulerObservedAt, nodeId]
   );
 
   // Open editor automatically when navigated with ?edit=1 query param.
@@ -127,14 +133,17 @@ export default function NodeDetailPage() {
     setLoadingConfig(true);
     try {
       const results = await getRuntimeConfigStatus([nodeId]);
+      const observedAt = getLiveObservationRevision();
       setNodeConfig(results[0] || fallback);
+      setNodeConfigObservedAt(observedAt);
     } catch (err) {
       // Silently handle — config may not be available for all nodes
       setNodeConfig(fallback);
+      setNodeConfigObservedAt(getLiveObservationRevision());
     } finally {
       setLoadingConfig(false);
     }
-  }, [isAuthenticated, nodeId, getRuntimeConfigStatus]);
+  }, [isAuthenticated, nodeId, getRuntimeConfigStatus, getLiveObservationRevision]);
 
   // Seed edit form from the latest nodeConfig whenever it changes (and not actively editing).
   useEffect(() => {
@@ -178,6 +187,7 @@ export default function NodeDetailPage() {
         showToast('success', `Applied runtime config to ${nodeId}`);
       } else {
         setNodeConfig(results[0] || null);
+        setNodeConfigObservedAt(getLiveObservationRevision());
         showToast('error', results[0]?.error || 'No apply result for this node');
       }
       setEditing(false);

@@ -182,6 +182,12 @@ export function toastReducer(state, action) {
       return entries.length === state.entries.length ? state : { ...state, entries };
     }
 
+    case 'clearGroup': {
+      if (!action.groupKey) return state;
+      const entries = state.entries.filter((toast) => toast.groupKey !== action.groupKey);
+      return entries.length === state.entries.length ? state : { ...state, entries };
+    }
+
     case 'clear':
       return state.entries.length === 0 ? state : { ...state, entries: [] };
 

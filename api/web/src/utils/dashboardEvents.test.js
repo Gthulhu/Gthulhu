@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  RESOURCE_CHANGED_TYPES,
   applySchedulerEventToMap,
+  invalidateResourceChanges,
   notificationForEvent,
   normalizeSchedulerStatus,
   parseEventEnvelope,
+  runtimeConfigOutcomeGroupKey,
+  suppressedRuntimeConfigFailureGroup,
 } from './dashboardEvents.js';
 
 function raw(event, payload, id = 'evt-1') {
@@ -100,6 +104,21 @@ test('maps Decision Maker and node readiness changes', () => {
   assert.equal(online.type, 'success');
   assert.equal(online.groupKey, offline.groupKey);
 
+  const offlineWithNode = notificationForEvent(decode('decision_maker.connection', {
+    nodeId: 'node-7',
+    data: { online: false, error: 'connection refused' },
+  }));
+  assert.match(offlineWithNode.message, /node-7/);
+  assert.equal(offlineWithNode.groupKey, 'decision_maker.connection|node-7');
+
+  const onlineWithNode = notificationForEvent(decode('decision_maker.connection', {
+    nodeId: 'node-7',
+    data: { online: true, error: '' },
+  }));
+  assert.match(onlineWithNode.message, /node-7/);
+  assert.equal(onlineWithNode.groupKey, offlineWithNode.groupKey);
+
+
   const notReady = notificationForEvent(decode('node.readiness', {
     nodeId: 'node-3',
     data: { status: 'NotReady' },
@@ -146,6 +165,51 @@ test('this tab suppresses its own runtime_config.applied but not failures', () =
   assert.equal(failedToast.type, 'error');
   assert.match(failedToast.message, /v-123/);
   assert.match(failedToast.message, /node offline/);
+
+  // Applied and failed outcomes share one group per node so recovery replaces
+  // the persistent failure toast instead of leaving both visible.
+  assert.equal(failedToast.groupKey, notificationForEvent(applied).groupKey);
+  assert.equal(failedToast.groupKey, runtimeConfigOutcomeGroupKey('node-1'));
+  const otherNodeApplied = decode('runtime_config.applied', {
+    nodeId: 'node-2',
+    data: { configVersion: 'v-123' },
+  });
+  assert.notEqual(notificationForEvent(otherNodeApplied).groupKey, failedToast.groupKey);
+});
+
+test('suppressed acknowledgement clears the matching runtime failure group', () => {
+  const applied = decode('runtime_config.applied', {
+    nodeId: 'node-1',
+    data: { configVersion: 'v-123' },
+  });
+  const failed = decode('runtime_config.failed', {
+    nodeId: 'node-1',
+    data: { configVersion: 'v-123', error: 'node offline' },
+  });
+  const options = { appliedConfigVersions: new Set(['v-123']) };
+  const failedToast = notificationForEvent(failed, options);
+  assert.equal(
+    suppressedRuntimeConfigFailureGroup(applied, options),
+    failedToast.groupKey
+  );
+  assert.equal(suppressedRuntimeConfigFailureGroup(applied, {
+    appliedConfigVersions: new Set(['other']),
+  }), null);
+  assert.equal(suppressedRuntimeConfigFailureGroup(failed, options), null);
+  assert.equal(suppressedRuntimeConfigFailureGroup(decode('snapshot', {
+    data: { nodes: [], scheduler: [] },
+  }), options), null);
+});
+
+test('a snapshot invalidates every resource counter once', () => {
+  const before = { strategies: 3, unknown: 9 };
+  const after = invalidateResourceChanges(before);
+  for (const resource of RESOURCE_CHANGED_TYPES) {
+    const expected = resource === 'strategies' ? 4 : 1;
+    assert.equal(after[resource], expected, resource);
+  }
+  assert.equal(after.unknown, 9);
+  assert.equal(before.strategies, 3);
 });
 
 test('applies silent scheduler events to the live status map', () => {
@@ -198,6 +262,7 @@ test('a full scheduler.status event clears omitted errors and keeps unknown fall
       error: 'old error',
       lastError: 'old last error',
       restartCount: 4,
+      drift: true,
       forcedEEVDFFallback: true,
     },
   };
@@ -208,8 +273,19 @@ test('a full scheduler.status event clears omitted errors and keeps unknown fall
   assert.equal(statuses['node-1'].error, '');
   assert.equal(statuses['node-1'].lastError, '');
   assert.equal(statuses['node-1'].restartCount, 0);
+  assert.equal(statuses['node-1'].drift, false);
   // The backend omits forcedEEVDFFallback when it is unknown; that must not
   // clear the remembered fallback state.
   assert.equal(statuses['node-1'].forcedEEVDFFallback, true);
-  assert.equal(normalizeSchedulerStatus({ nodeId: 'n', success: true }).lastError, '');
+
+  statuses = applySchedulerEventToMap(statuses, decode('scheduler.status', {
+    nodeId: 'node-1',
+    data: { nodeId: 'node-1', success: true, drift: true },
+  }, 's7'));
+  assert.equal(statuses['node-1'].drift, true);
+
+  const normalized = normalizeSchedulerStatus({ nodeId: 'n', success: true });
+  assert.equal(normalized.lastError, '');
+  assert.equal(normalized.drift, false);
+  assert.equal(normalizeSchedulerStatus({ nodeId: 'n', success: true, drift: true }).drift, true);
 });

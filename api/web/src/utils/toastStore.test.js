@@ -203,3 +203,63 @@ test('remove deletes an entry and clear empties the drawer', () => {
   state = toastReducer(state, { type: 'clear' });
   assert.deepEqual(state.entries, []);
 });
+
+test('runtime success clears a grouped failure even without showing a new toast', () => {
+  const groupKey = 'runtime_config|node-1';
+  let state = initialToastState();
+  state = notify(state, {
+    type: 'error',
+    message: 'Runtime config v1 failed on node-1',
+    eventType: 'runtime_config.failed',
+    nodeId: 'node-1',
+    groupKey,
+  }, 1000);
+  assert.equal(state.entries.length, 1);
+  assert.equal(state.entries[0].active, true);
+
+  state = toastReducer(state, { type: 'clearGroup', groupKey });
+  assert.deepEqual(state.entries, []);
+
+  // Another node's failure is not cleared by this node's acknowledgement.
+  state = notify(state, {
+    type: 'error',
+    message: 'Runtime config v1 failed on node-1',
+    eventType: 'runtime_config.failed',
+    nodeId: 'node-1',
+    groupKey,
+  }, 2000);
+  state = notify(state, {
+    type: 'error',
+    message: 'Runtime config v1 failed on node-2',
+    eventType: 'runtime_config.failed',
+    nodeId: 'node-2',
+    groupKey: 'runtime_config|node-2',
+  }, 2000);
+  const same = toastReducer(state, { type: 'clearGroup', groupKey: 'missing' });
+  assert.equal(same, state);
+  state = toastReducer(state, { type: 'clearGroup', groupKey });
+  assert.deepEqual(state.entries.map((t) => t.nodeId), ['node-2']);
+});
+
+test('runtime recovery with shared group key replaces the failure toast', () => {
+  const groupKey = 'runtime_config|node-1';
+  let state = initialToastState();
+  state = notify(state, {
+    type: 'error',
+    message: 'Runtime config v1 failed on node-1',
+    eventType: 'runtime_config.failed',
+    nodeId: 'node-1',
+    groupKey,
+  }, 1000);
+  state = notify(state, {
+    type: 'info',
+    message: 'Runtime config v2 applied on node-1',
+    eventType: 'runtime_config.applied',
+    nodeId: 'node-1',
+    groupKey,
+  }, 2000);
+  assert.equal(state.entries.length, 1);
+  assert.equal(state.entries[0].type, 'info');
+  assert.equal(state.entries[0].message, 'Runtime config v2 applied on node-1');
+  assert.equal(state.entries[0].count, 1);
+});

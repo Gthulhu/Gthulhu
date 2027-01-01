@@ -119,6 +119,7 @@ func (svc *Service) CreateNodeSchedulingPolicy(ctx context.Context, operator *do
 		return fmt.Errorf("insert node policy and intents into repository: %w", err)
 	}
 	svc.publishResourceChanged(events.ResourceNodeSchedulingPolicies)
+	svc.publishResourceChanged(events.ResourceNodeSchedulingIntents)
 
 	return svc.sendNodeIntentsToDMs(ctx, intents)
 }
@@ -250,6 +251,7 @@ func (svc *Service) UpdateNodeSchedulingPolicy(ctx context.Context, operator *do
 		return fmt.Errorf("insert node intents into repository: %w", err)
 	}
 	svc.publishResourceChanged(events.ResourceNodeSchedulingPolicies)
+	svc.publishResourceChanged(events.ResourceNodeSchedulingIntents)
 
 	if len(oldIntentQuery.Result) > 0 {
 		svc.notifyDMsDeleteNodeIntents(ctx, oldIntentQuery.Result)
@@ -302,6 +304,7 @@ func (svc *Service) DeleteNodeSchedulingPolicy(ctx context.Context, operator *do
 		return fmt.Errorf("delete node policy: %w", err)
 	}
 	svc.publishResourceChanged(events.ResourceNodeSchedulingPolicies)
+	svc.publishResourceChanged(events.ResourceNodeSchedulingIntents)
 
 	if len(intentQueryOpt.Result) > 0 {
 		svc.notifyDMsDeleteNodeIntents(ctx, intentQueryOpt.Result)

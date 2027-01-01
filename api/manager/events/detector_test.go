@@ -335,3 +335,144 @@ func TestResourcePermissionMapping(t *testing.T) {
 	_, ok := NewResourceChangedEvent("unknown")
 	assert.False(t, ok)
 }
+
+func TestTrackerPreservesRestartBaselineAcrossFailedStatusQueries(t *testing.T) {
+	tracker := NewTracker()
+	online := true
+	offline := false
+	base := domain.RuntimeConfigApplyResult{NodeID: "node-a", Success: true, RestartCount: 4}
+	tracker.Update(observationsFromPollData(PollData{
+		Scheduler:      []SchedulerObservation{{Result: base, DMOnline: &online}},
+		SchedulerKnown: true,
+	}))
+
+	synthetic := domain.RuntimeConfigApplyResult{
+		NodeID:  "node-a",
+		Host:    "10.0.0.1",
+		Success: false,
+		Error:   "decision maker is offline",
+	}
+	events := tracker.Update(observationsFromPollData(PollData{
+		Scheduler:      []SchedulerObservation{{Result: synthetic, DMOnline: &offline, DMError: "decision maker is offline"}},
+		SchedulerKnown: true,
+	}))
+	require.Len(t, eventsOfType(events, EventSchedulerStatus), 1)
+	require.Len(t, eventsOfType(events, EventDecisionMakerConnection), 1)
+	assert.Empty(t, eventsOfType(events, EventSchedulerRestarted))
+	assert.Empty(t, eventsOfType(events, EventSchedulerUnavailable))
+
+	// Reconnection with the unchanged real count must not be a false restart,
+	// but the full status update is still published.
+	events = tracker.Update(observationsFromPollData(PollData{
+		Scheduler:      []SchedulerObservation{{Result: base, DMOnline: &online}},
+		SchedulerKnown: true,
+	}))
+	require.Len(t, eventsOfType(events, EventSchedulerStatus), 1)
+	require.Len(t, eventsOfType(events, EventDecisionMakerConnection), 1)
+	assert.Empty(t, eventsOfType(events, EventSchedulerRestarted))
+	assert.Empty(t, eventsOfType(events, EventSchedulerUnavailable))
+
+	// A genuine restart after recovery is still detected against the preserved
+	// baseline.
+	restarted := base
+	restarted.RestartCount = 5
+	events = tracker.Update(observationsFromPollData(PollData{
+		Scheduler:      []SchedulerObservation{{Result: restarted, DMOnline: &online}},
+		SchedulerKnown: true,
+	}))
+	restarts := eventsOfType(events, EventSchedulerRestarted)
+	require.Len(t, restarts, 1)
+	assert.Equal(t, int64(5), restarts[0].Data.(SchedulerRestartedData).RestartCount)
+}
+
+func TestTrackerPreservesUnavailableBaselineAcrossFailedStatusQueries(t *testing.T) {
+	tracker := NewTracker()
+	online := true
+	offline := false
+	available := domain.RuntimeConfigApplyResult{NodeID: "node-a", Success: true}
+	tracker.Update(observationsFromPollData(PollData{
+		Scheduler:      []SchedulerObservation{{Result: available, DMOnline: &online}},
+		SchedulerKnown: true,
+	}))
+
+	synthetic := domain.RuntimeConfigApplyResult{
+		NodeID:  "node-a",
+		Success: false,
+		Error:   "decision maker is offline",
+	}
+	events := tracker.Update(observationsFromPollData(PollData{
+		Scheduler:      []SchedulerObservation{{Result: synthetic, DMOnline: &offline, DMError: "decision maker is offline"}},
+		SchedulerKnown: true,
+	}))
+	assert.Empty(t, eventsOfType(events, EventSchedulerUnavailable))
+
+	events = tracker.Update(observationsFromPollData(PollData{
+		Scheduler:      []SchedulerObservation{{Result: available, DMOnline: &online}},
+		SchedulerKnown: true,
+	}))
+	assert.Empty(t, eventsOfType(events, EventSchedulerUnavailable))
+
+	// A real unavailability transition after recovery still emits once.
+	unavailable := available
+	unavailable.Success = false
+	unavailable.Error = "sched_ext is unsupported on this kernel"
+	unavailable.LastError = "sched_ext is unsupported on this kernel"
+	events = tracker.Update(observationsFromPollData(PollData{
+		Scheduler:      []SchedulerObservation{{Result: unavailable, DMOnline: &online}},
+		SchedulerKnown: true,
+	}))
+	require.Len(t, eventsOfType(events, EventSchedulerUnavailable), 1)
+}
+
+func TestTrackerFailedStatusQueryWithoutBaselineDoesNotEmitOnRecovery(t *testing.T) {
+	tracker := NewTracker()
+	online := true
+	offline := false
+	synthetic := domain.RuntimeConfigApplyResult{
+		NodeID:  "node-a",
+		Success: false,
+		Error:   "decision maker is offline",
+	}
+	assert.Empty(t, tracker.Update(observationsFromPollData(PollData{
+		Scheduler:      []SchedulerObservation{{Result: synthetic, DMOnline: &offline}},
+		SchedulerKnown: true,
+	})))
+
+	real := domain.RuntimeConfigApplyResult{
+		NodeID:              "node-a",
+		Success:             false,
+		Error:               "sched_ext is unavailable",
+		LastError:           "sched_ext is unavailable",
+		RestartCount:        7,
+		ForcedEEVDFFallback: boolPtr(true),
+	}
+	events := tracker.Update(observationsFromPollData(PollData{
+		Scheduler:      []SchedulerObservation{{Result: real, DMOnline: &online}},
+		SchedulerKnown: true,
+	}))
+	require.Len(t, eventsOfType(events, EventSchedulerStatus), 1)
+	assert.Empty(t, eventsOfType(events, EventSchedulerRestarted))
+	assert.Empty(t, eventsOfType(events, EventSchedulerUnavailable))
+	assert.Empty(t, eventsOfType(events, EventSchedulerFallback))
+}
+
+func TestTrackerExplicitStatusFailedFlagPreservesBaseline(t *testing.T) {
+	tracker := NewTracker()
+	online := true
+	base := domain.RuntimeConfigApplyResult{NodeID: "node-a", Success: true, RestartCount: 3}
+	tracker.Update([]NodeObservation{{NodeID: "node-a", Scheduler: &base, DMOnline: &online}})
+
+	synthetic := domain.RuntimeConfigApplyResult{NodeID: "node-a", Success: false, Error: "status query failed"}
+	events := tracker.Update([]NodeObservation{{
+		NodeID:       "node-a",
+		Scheduler:    &synthetic,
+		DMOnline:     &online,
+		StatusFailed: true,
+		DMError:      "status query failed",
+	}})
+	assert.Empty(t, eventsOfType(events, EventSchedulerRestarted))
+	assert.Empty(t, eventsOfType(events, EventSchedulerUnavailable))
+
+	events = tracker.Update([]NodeObservation{{NodeID: "node-a", Scheduler: &base, DMOnline: &online}})
+	assert.Empty(t, eventsOfType(events, EventSchedulerRestarted))
+}

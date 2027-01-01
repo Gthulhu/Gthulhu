@@ -6,9 +6,11 @@ import {
 } from '../utils/toastStore.js';
 import {
   applySchedulerEventToMap,
+  invalidateResourceChanges,
   notificationForEvent,
   normalizeSchedulerStatus,
   parseEventEnvelope,
+  suppressedRuntimeConfigFailureGroup,
 } from '../utils/dashboardEvents.js';
 import { useEventStream } from '../hooks/useEventStream.js';
 
@@ -32,11 +34,24 @@ export function AppProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [toastState, dispatchToast] = useReducer(toastReducer, undefined, initialToastState);
   const [liveSnapshot, setLiveSnapshot] = useState(null);
-  const [liveSchedulerStatuses, setLiveSchedulerStatuses] = useState({});
-  const [liveNodes, setLiveNodes] = useState({});
+  const [liveSchedulerState, setLiveSchedulerState] = useState({ statuses: {}, observedAt: {} });
+  const [liveNodeState, setLiveNodeState] = useState({ statuses: {}, observedAt: {} });
   const [resourceChanges, setResourceChanges] = useState({});
   const refreshRequestRef = useRef(null);
   const appliedConfigVersionsRef = useRef(new Set());
+  const liveObservationClockRef = useRef(0);
+
+  const liveSchedulerStatuses = liveSchedulerState.statuses;
+  const liveSchedulerObservedAt = liveSchedulerState.observedAt;
+  const liveNodes = liveNodeState.statuses;
+  const liveNodeObservedAt = liveNodeState.observedAt;
+
+  const nextLiveObservationRevision = useCallback(() => {
+    liveObservationClockRef.current += 1;
+    return liveObservationClockRef.current;
+  }, []);
+
+  const getLiveObservationRevision = useCallback(() => liveObservationClockRef.current, []);
 
   const toasts = toastState.entries;
   const visibleToasts = useMemo(
@@ -136,9 +151,10 @@ export function AppProvider({ children }) {
     setIsAuthenticated(false);
     setCurrentUser(null);
     setLiveSnapshot(null);
-    setLiveSchedulerStatuses({});
-    setLiveNodes({});
+    setLiveSchedulerState({ statuses: {}, observedAt: {} });
+    setLiveNodeState({ statuses: {}, observedAt: {} });
     setResourceChanges({});
+    liveObservationClockRef.current = 0;
     appliedConfigVersionsRef.current.clear();
     localStorage.removeItem('jwtToken');
     localStorage.removeItem('refreshToken');
@@ -151,9 +167,10 @@ export function AppProvider({ children }) {
     setIsAuthenticated(false);
     setCurrentUser(null);
     setLiveSnapshot(null);
-    setLiveSchedulerStatuses({});
-    setLiveNodes({});
+    setLiveSchedulerState({ statuses: {}, observedAt: {} });
+    setLiveNodeState({ statuses: {}, observedAt: {} });
     setResourceChanges({});
+    liveObservationClockRef.current = 0;
     appliedConfigVersionsRef.current.clear();
     localStorage.removeItem('jwtToken');
     localStorage.removeItem('refreshToken');
@@ -301,31 +318,47 @@ export function AppProvider({ children }) {
     if (decoded.type === 'snapshot') {
       const snapshot = decoded.data;
       setLiveSnapshot(snapshot);
+      const revision = nextLiveObservationRevision();
       if (Array.isArray(snapshot.scheduler)) {
-        const next = {};
+        const statuses = {};
+        const observedAt = {};
         for (const status of snapshot.scheduler) {
-          if (status?.nodeId) next[status.nodeId] = normalizeSchedulerStatus(status);
+          if (status?.nodeId) {
+            statuses[status.nodeId] = normalizeSchedulerStatus(status);
+            observedAt[status.nodeId] = revision;
+          }
         }
-        setLiveSchedulerStatuses(next);
+        setLiveSchedulerState({ statuses, observedAt });
       } else {
         // The section is omitted when the user lacks scheduler_config.read.
-        setLiveSchedulerStatuses({});
+        setLiveSchedulerState({ statuses: {}, observedAt: {} });
       }
       if (Array.isArray(snapshot.nodes)) {
-        const next = {};
+        const statuses = {};
+        const observedAt = {};
         for (const node of snapshot.nodes) {
-          if (node?.name) next[node.name] = node.status;
+          if (node?.name) {
+            statuses[node.name] = node.status;
+            observedAt[node.name] = revision;
+          }
         }
-        setLiveNodes(next);
+        setLiveNodeState({ statuses, observedAt });
       } else {
-        setLiveNodes({});
+        setLiveNodeState({ statuses: {}, observedAt: {} });
       }
+      // There is no event replay while disconnected: a fresh snapshot must
+      // silently invalidate every resource page so it refetches once.
+      setResourceChanges(prev => invalidateResourceChanges(prev));
       return;
     }
 
     if (decoded.type === 'node.readiness') {
       if (decoded.nodeId && typeof decoded.data?.status === 'string') {
-        setLiveNodes(prev => ({ ...prev, [decoded.nodeId]: decoded.data.status }));
+        const revision = nextLiveObservationRevision();
+        setLiveNodeState(prev => ({
+          statuses: { ...prev.statuses, [decoded.nodeId]: decoded.data.status },
+          observedAt: { ...prev.observedAt, [decoded.nodeId]: revision },
+        }));
       }
     }
 
@@ -346,12 +379,24 @@ export function AppProvider({ children }) {
       || decoded.type === 'scheduler.unavailable'
       || decoded.type === 'scheduler.fallback'
     ) {
-      setLiveSchedulerStatuses(prev => applySchedulerEventToMap(prev, decoded));
+      const eventNodeId = decoded.type === 'scheduler.status'
+        ? (decoded.data?.nodeId || decoded.nodeId)
+        : decoded.nodeId;
+      const revision = nextLiveObservationRevision();
+      setLiveSchedulerState(prev => {
+        const statuses = applySchedulerEventToMap(prev.statuses, decoded);
+        if (statuses === prev.statuses) return prev;
+        return {
+          statuses,
+          observedAt: eventNodeId
+            ? { ...prev.observedAt, [eventNodeId]: revision }
+            : prev.observedAt,
+        };
+      });
     }
 
-    const notification = notificationForEvent(decoded, {
-      appliedConfigVersions: appliedConfigVersionsRef.current,
-    });
+    const notificationOptions = { appliedConfigVersions: appliedConfigVersionsRef.current };
+    const notification = notificationForEvent(decoded, notificationOptions);
     if (notification) {
       dispatchToast({
         type: 'notify',
@@ -359,8 +404,13 @@ export function AppProvider({ children }) {
         now: Date.now(),
         random: Math.random(),
       });
+    } else {
+      const clearGroupKey = suppressedRuntimeConfigFailureGroup(decoded, notificationOptions);
+      if (clearGroupKey) {
+        dispatchToast({ type: 'clearGroup', groupKey: clearGroupKey });
+      }
     }
-  }, []);
+  }, [nextLiveObservationRevision]);
 
   const liveUpdatesDisconnected = useEventStream({
     enabled: isAuthenticated && !!jwtToken,
@@ -434,7 +484,10 @@ export function AppProvider({ children }) {
     resumeToast,
     liveSnapshot,
     liveSchedulerStatuses,
+    liveSchedulerObservedAt,
     liveNodes,
+    liveNodeObservedAt,
+    getLiveObservationRevision,
     resourceChanges,
     liveUpdatesDisconnected,
     isConfigVersionAppliedByThisTab,

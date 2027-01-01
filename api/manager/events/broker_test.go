@@ -692,3 +692,264 @@ func startSSEOnServer(t *testing.T, server *httptest.Server) *sseStream {
 	t.Cleanup(stream.close)
 	return stream
 }
+
+func TestBrokerOverlappingStopRelaunchesWithCurrentGeneration(t *testing.T) {
+	source := &fakeSource{}
+	source.setData(PollData{NodesKnown: true, SchedulerKnown: true})
+	broker := NewBroker(source, Options{
+		PollInterval:      time.Hour,
+		HeartbeatInterval: time.Hour,
+		RecheckInterval:   time.Hour,
+		MaxStreamDuration: time.Hour,
+		PollTimeout:       time.Second,
+	})
+	t.Cleanup(broker.Close)
+
+	// Put the broker in the running state with a controllable poller done
+	// channel so two stop transitions overlap deterministically.
+	broker.pollerMu.Lock()
+	broker.resetStateLocked()
+	done := make(chan struct{})
+	broker.running = true
+	broker.cancel = func() {}
+	broker.done = done
+	broker.pollerMu.Unlock()
+
+	var stops sync.WaitGroup
+	stops.Add(2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			defer stops.Done()
+			broker.stopPoller()
+		}()
+	}
+	require.True(t, waitFor(t, time.Second, func() bool {
+		broker.stateMu.RLock()
+		defer broker.stateMu.RUnlock()
+		return broker.generation >= 2
+	}))
+	// Give the second stop call time to overlap the first one.
+	time.Sleep(25 * time.Millisecond)
+
+	c := newClient(4, nil)
+	added := make(chan bool, 1)
+	go func() { added <- broker.addClient(c) }()
+	require.True(t, waitFor(t, time.Second, broker.hasClients))
+	close(done)
+	require.True(t, <-added)
+	stops.Wait()
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	data, err := broker.waitForSnapshot(ctx, c)
+	require.NoError(t, err)
+	assert.True(t, data.NodesKnown)
+	assert.True(t, data.SchedulerKnown)
+	assert.Greater(t, source.polls.Load(), int64(0))
+
+	broker.stateMu.RLock()
+	generation := broker.generation
+	broker.stateMu.RUnlock()
+	assert.Equal(t, uint64(2), generation, "overlapping stops must not reset the generation twice")
+}
+
+func TestBrokerResetWakesSnapshotWaiters(t *testing.T) {
+	broker := NewBroker(&fakeSource{}, Options{
+		PollInterval: time.Hour,
+		PollTimeout:  time.Second,
+	})
+	t.Cleanup(broker.Close)
+
+	broker.pollerMu.Lock()
+	broker.resetStateLocked()
+	broker.pollerMu.Unlock()
+
+	c := newClient(4, nil)
+	type snapshotResult struct {
+		data PollData
+		err  error
+	}
+	results := make(chan snapshotResult, 1)
+	go func() {
+		data, err := broker.waitForSnapshot(context.Background(), c)
+		results <- snapshotResult{data: data, err: err}
+	}()
+	// Let the waiter capture the current ready channel before it is replaced.
+	time.Sleep(25 * time.Millisecond)
+
+	broker.pollerMu.Lock()
+	generation := broker.resetStateLocked()
+	broker.pollerMu.Unlock()
+	time.Sleep(25 * time.Millisecond)
+	broker.applyPollData(generation, PollData{NodesKnown: true, SchedulerKnown: true})
+
+	select {
+	case result := <-results:
+		require.NoError(t, result.err)
+		assert.True(t, result.data.NodesKnown)
+	case <-time.After(time.Second):
+		t.Fatal("snapshot waiter did not wake after readyCh replacement")
+	}
+}
+
+func TestBrokerRecheckContextIsBoundedAndCanceledOnShutdown(t *testing.T) {
+	t.Run("timeout", func(t *testing.T) {
+		source := &fakeSource{}
+		source.setData(PollData{})
+		broker := NewBroker(source, Options{
+			PollInterval:      time.Hour,
+			HeartbeatInterval: time.Hour,
+			RecheckInterval:   10 * time.Millisecond,
+			RecheckTimeout:    40 * time.Millisecond,
+			MaxStreamDuration: time.Hour,
+			PollTimeout:       time.Second,
+		})
+		t.Cleanup(broker.Close)
+
+		started := make(chan struct{})
+		var once sync.Once
+		recheckErr := make(chan error, 1)
+		stream := startSSEStream(t, broker, Session{
+			Recheck: func(ctx context.Context) (RecheckResult, error) {
+				if _, ok := ctx.Deadline(); !ok {
+					recheckErr <- context.DeadlineExceeded
+					return RecheckResult{}, context.DeadlineExceeded
+				}
+				once.Do(func() { close(started) })
+				<-ctx.Done()
+				recheckErr <- ctx.Err()
+				return RecheckResult{}, ctx.Err()
+			},
+		})
+		require.NotNil(t, stream.nextFrame(time.Second))
+		select {
+		case <-started:
+		case <-time.After(time.Second):
+			t.Fatal("recheck did not start")
+		}
+		select {
+		case err := <-recheckErr:
+			assert.ErrorIs(t, err, context.DeadlineExceeded)
+		case <-time.After(time.Second):
+			t.Fatal("recheck context was not bounded by RecheckTimeout")
+		}
+		start := time.Now()
+		require.True(t, stream.waitClosed(time.Second))
+		assert.Less(t, time.Since(start), time.Second)
+	})
+
+	t.Run("shutdown", func(t *testing.T) {
+		source := &fakeSource{}
+		source.setData(PollData{})
+		broker := NewBroker(source, Options{
+			PollInterval:      time.Hour,
+			HeartbeatInterval: time.Hour,
+			RecheckInterval:   10 * time.Millisecond,
+			RecheckTimeout:    time.Hour,
+			MaxStreamDuration: time.Hour,
+			PollTimeout:       time.Second,
+		})
+		t.Cleanup(broker.Close)
+
+		started := make(chan struct{})
+		var once sync.Once
+		canceled := make(chan error, 1)
+		stream := startSSEStream(t, broker, Session{
+			Recheck: func(ctx context.Context) (RecheckResult, error) {
+				once.Do(func() { close(started) })
+				<-ctx.Done()
+				canceled <- ctx.Err()
+				return RecheckResult{}, ctx.Err()
+			},
+		})
+		require.NotNil(t, stream.nextFrame(time.Second))
+		select {
+		case <-started:
+		case <-time.After(time.Second):
+			t.Fatal("recheck did not start")
+		}
+		broker.Close()
+		select {
+		case err := <-canceled:
+			assert.ErrorIs(t, err, context.Canceled)
+		case <-time.After(time.Second):
+			t.Fatal("broker shutdown did not cancel the recheck context")
+		}
+		require.True(t, stream.waitClosed(time.Second))
+	})
+}
+
+func TestBrokerPreSnapshotOverflowCancelsSnapshotWait(t *testing.T) {
+	source := &fakeSource{pollDelay: time.Hour}
+	broker := NewBroker(source, Options{
+		PollInterval:      time.Hour,
+		HeartbeatInterval: time.Hour,
+		RecheckInterval:   time.Hour,
+		MaxStreamDuration: time.Hour,
+		PollTimeout:       time.Hour,
+		WriteTimeout:      time.Second,
+		QueueSize:         1,
+	})
+	t.Cleanup(broker.Close)
+
+	writer := newBlockingWriter()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = broker.Serve(context.Background(), writer, Session{
+			Permissions: map[domain.PermissionKey]bool{domain.SchedulerConfigRead: true},
+		})
+	}()
+	require.True(t, waitFor(t, time.Second, broker.hasClients))
+
+	event := Event{
+		Type:       EventSchedulerRestarted,
+		Severity:   SeverityWarning,
+		NodeID:     "node-a",
+		Permission: domain.SchedulerConfigRead,
+		Data:       SchedulerRestartedData{RestartCount: 1},
+	}
+	broker.Publish(event)
+	broker.Publish(event)
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("pre-snapshot overflow did not cancel waitForSnapshot")
+	}
+	assert.Equal(t, int64(0), writer.written.Load(), "overflowed client must not receive a snapshot")
+}
+
+func TestBrokerMaxDurationCancelsStalledRecheck(t *testing.T) {
+	source := &fakeSource{}
+	source.setData(PollData{})
+	broker := NewBroker(source, Options{
+		PollInterval:      time.Hour,
+		HeartbeatInterval: time.Hour,
+		RecheckInterval:   5 * time.Millisecond,
+		RecheckTimeout:    time.Hour,
+		MaxStreamDuration: 40 * time.Millisecond,
+		PollTimeout:       time.Second,
+	})
+	t.Cleanup(broker.Close)
+
+	canceled := make(chan error, 1)
+	stream := startSSEStream(t, broker, Session{
+		Recheck: func(ctx context.Context) (RecheckResult, error) {
+			<-ctx.Done()
+			select {
+			case canceled <- ctx.Err():
+			default:
+			}
+			return RecheckResult{}, ctx.Err()
+		},
+	})
+	require.NotNil(t, stream.nextFrame(time.Second))
+	select {
+	case err := <-canceled:
+		assert.ErrorIs(t, err, context.Canceled)
+	case <-time.After(time.Second):
+		t.Fatal("maximum stream duration did not cancel the recheck context")
+	}
+	require.True(t, stream.waitClosed(time.Second))
+}

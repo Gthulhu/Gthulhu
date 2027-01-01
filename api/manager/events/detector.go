@@ -14,6 +14,9 @@ type SchedulerObservation struct {
 	Result   domain.RuntimeConfigApplyResult
 	DMOnline *bool
 	DMError  string
+	// StatusFailed marks a synthetic result produced when the node's runtime
+	// status query failed. It must not reset the last-known scheduler baseline.
+	StatusFailed bool
 }
 
 // PollData is the result of one poll. A section is marked known only when the
@@ -49,20 +52,23 @@ func (d PollData) SnapshotFor(permissions map[domain.PermissionKey]bool) Snapsho
 
 // NodeObservation combines all state observed for one node in a poll.
 type NodeObservation struct {
-	NodeID     string
-	Scheduler  *domain.RuntimeConfigApplyResult
-	DMOnline   *bool
-	DMError    string
-	NodeStatus *string
+	NodeID       string
+	Scheduler    *domain.RuntimeConfigApplyResult
+	DMOnline     *bool
+	DMError      string
+	StatusFailed bool
+	NodeStatus   *string
 }
 
 type nodeState struct {
 	hasResult bool
 	result    domain.RuntimeConfigApplyResult
 
-	unavailable   bool
-	fallbackKnown bool
-	fallbackValue bool
+	unavailable             bool
+	schedulerBaselineKnown  bool
+	schedulerBaselineResult domain.RuntimeConfigApplyResult
+	fallbackKnown           bool
+	fallbackValue           bool
 
 	dmKnown  bool
 	dmOnline bool
@@ -103,6 +109,9 @@ func (t *Tracker) Update(observations []NodeObservation) []Event {
 		}
 		if obs.Scheduler != nil {
 			existing.Scheduler = obs.Scheduler
+			existing.StatusFailed = obs.StatusFailed
+		} else if obs.StatusFailed {
+			existing.StatusFailed = true
 		}
 		if obs.DMOnline != nil {
 			existing.DMOnline = obs.DMOnline
@@ -136,12 +145,17 @@ func (t *Tracker) Update(observations []NodeObservation) []Event {
 
 func (t *Tracker) baseline(state *nodeState, obs *NodeObservation) {
 	if obs.Scheduler != nil {
+		result := *obs.Scheduler
 		state.hasResult = true
-		state.result = *obs.Scheduler
-		state.unavailable = isSchedulerUnavailable(*obs.Scheduler)
-		if obs.Scheduler.ForcedEEVDFFallback != nil {
-			state.fallbackKnown = true
-			state.fallbackValue = *obs.Scheduler.ForcedEEVDFFallback
+		state.result = result
+		if !statusQueryFailed(obs) {
+			state.schedulerBaselineKnown = true
+			state.schedulerBaselineResult = result
+			state.unavailable = isSchedulerUnavailable(result)
+			if result.ForcedEEVDFFallback != nil {
+				state.fallbackKnown = true
+				state.fallbackValue = *result.ForcedEEVDFFallback
+			}
 		}
 	}
 	if obs.DMOnline != nil {
@@ -159,20 +173,22 @@ func (t *Tracker) updateNode(state *nodeState, obs *NodeObservation) []Event {
 
 	if obs.Scheduler != nil {
 		result := *obs.Scheduler
+		failed := statusQueryFailed(obs)
 		if !state.hasResult {
 			state.hasResult = true
 			state.result = result
-			state.unavailable = isSchedulerUnavailable(result)
-			if result.ForcedEEVDFFallback != nil {
-				state.fallbackKnown = true
-				state.fallbackValue = *result.ForcedEEVDFFallback
+			if !failed {
+				state.schedulerBaselineKnown = true
+				state.schedulerBaselineResult = result
+				state.unavailable = isSchedulerUnavailable(result)
+				if result.ForcedEEVDFFallback != nil {
+					state.fallbackKnown = true
+					state.fallbackValue = *result.ForcedEEVDFFallback
+				}
 			}
 		} else {
 			previous := state.result
 			changed := schedulerResultChanged(previous, result)
-			restarted := result.RestartCount > state.result.RestartCount
-			newlyUnavailable := !state.unavailable && isSchedulerUnavailable(result)
-
 			if changed {
 				events = append(events, Event{
 					Type:       EventSchedulerStatus,
@@ -182,68 +198,88 @@ func (t *Tracker) updateNode(state *nodeState, obs *NodeObservation) []Event {
 					Data:       result,
 				})
 			}
-			if restarted {
-				events = append(events, Event{
-					Type:       EventSchedulerRestarted,
-					Severity:   SeverityWarning,
-					NodeID:     obs.NodeID,
-					Permission: domain.SchedulerConfigRead,
-					Data: SchedulerRestartedData{
-						RestartCount: result.RestartCount,
-						LastError:    result.LastError,
-					},
-				})
-			}
-			if newlyUnavailable {
-				lastError := result.LastError
-				if lastError == "" {
-					lastError = result.Error
-				}
-				events = append(events, Event{
-					Type:       EventSchedulerUnavailable,
-					Severity:   SeverityError,
-					NodeID:     obs.NodeID,
-					Permission: domain.SchedulerConfigRead,
-					Data:       SchedulerUnavailableData{LastError: lastError},
-				})
-			}
-			state.unavailable = isSchedulerUnavailable(result)
-			state.result = result
+			// A failed status query yields a synthetic result (zero restart
+			// count and no scheduler error). Publish its full status, but keep
+			// the last-known scheduler baselines so recovery does not report a
+			// false restart or unavailability transition.
+			if !failed {
+				if !state.schedulerBaselineKnown {
+					state.schedulerBaselineKnown = true
+					state.schedulerBaselineResult = result
+					state.unavailable = isSchedulerUnavailable(result)
+					if result.ForcedEEVDFFallback != nil {
+						state.fallbackKnown = true
+						state.fallbackValue = *result.ForcedEEVDFFallback
+					}
+				} else {
+					restarted := result.RestartCount > state.schedulerBaselineResult.RestartCount
+					newlyUnavailable := !state.unavailable && isSchedulerUnavailable(result)
 
-			if result.ForcedEEVDFFallback != nil {
-				active := *result.ForcedEEVDFFallback
-				emitFallback := false
-				if !state.fallbackKnown {
-					state.fallbackKnown = true
-					state.fallbackValue = active
-					// The value was previously unknown. Entering fallback is a
-					// problem and should be announced; an explicit false just
-					// establishes the baseline.
-					emitFallback = active
-				} else if active != state.fallbackValue {
-					emitFallback = true
-					state.fallbackValue = active
-				}
-				if emitFallback {
-					reason := result.LastError
-					if reason == "" {
-						reason = result.Error
+					if restarted {
+						events = append(events, Event{
+							Type:       EventSchedulerRestarted,
+							Severity:   SeverityWarning,
+							NodeID:     obs.NodeID,
+							Permission: domain.SchedulerConfigRead,
+							Data: SchedulerRestartedData{
+								RestartCount: result.RestartCount,
+								LastError:    result.LastError,
+							},
+						})
 					}
-					severity := SeveritySuccess
-					if active {
-						severity = SeverityError
+					if newlyUnavailable {
+						lastError := result.LastError
+						if lastError == "" {
+							lastError = result.Error
+						}
+						events = append(events, Event{
+							Type:       EventSchedulerUnavailable,
+							Severity:   SeverityError,
+							NodeID:     obs.NodeID,
+							Permission: domain.SchedulerConfigRead,
+							Data:       SchedulerUnavailableData{LastError: lastError},
+						})
 					}
-					events = append(events, Event{
-						Type:       EventSchedulerFallback,
-						Severity:   severity,
-						NodeID:     obs.NodeID,
-						Permission: domain.SchedulerConfigRead,
-						Data:       SchedulerFallbackData{Active: active, Reason: reason},
-					})
+					state.unavailable = isSchedulerUnavailable(result)
+					state.schedulerBaselineResult = result
+
+					if result.ForcedEEVDFFallback != nil {
+						active := *result.ForcedEEVDFFallback
+						emitFallback := false
+						if !state.fallbackKnown {
+							state.fallbackKnown = true
+							state.fallbackValue = active
+							// The value was previously unknown. Entering fallback is a
+							// problem and should be announced; an explicit false just
+							// establishes the baseline.
+							emitFallback = active
+						} else if active != state.fallbackValue {
+							emitFallback = true
+							state.fallbackValue = active
+						}
+						if emitFallback {
+							reason := result.LastError
+							if reason == "" {
+								reason = result.Error
+							}
+							severity := SeveritySuccess
+							if active {
+								severity = SeverityError
+							}
+							events = append(events, Event{
+								Type:       EventSchedulerFallback,
+								Severity:   severity,
+								NodeID:     obs.NodeID,
+								Permission: domain.SchedulerConfigRead,
+								Data:       SchedulerFallbackData{Active: active, Reason: reason},
+							})
+						}
+					}
+					// An absent forcedEEVDFFallback means unknown: leave the
+					// remembered value untouched and emit nothing.
 				}
 			}
-			// An absent forcedEEVDFFallback means unknown: leave the
-			// remembered value untouched and emit nothing.
+			state.result = result
 		}
 	}
 
@@ -292,6 +328,16 @@ func (t *Tracker) updateNode(state *nodeState, obs *NodeObservation) []Event {
 	}
 
 	return events
+}
+
+func statusQueryFailed(obs *NodeObservation) bool {
+	if obs == nil {
+		return false
+	}
+	if obs.StatusFailed {
+		return true
+	}
+	return obs.DMOnline != nil && !*obs.DMOnline
 }
 
 func isSchedulerUnavailable(result domain.RuntimeConfigApplyResult) bool {

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import SchedulerStatusBadge, { SchedulerError } from '../components/SchedulerStatusBadge';
-import { mergeSchedulerStatuses } from '../components/schedulerHealth.js';
+import { mergeNodeStatus, mergeSchedulerStatuses } from '../components/schedulerHealth.js';
 import {
   Server,
   RefreshCw,
@@ -41,12 +41,16 @@ export default function NodesPage() {
     applyRuntimeConfig,
     getRuntimeConfigStatus,
     liveSchedulerStatuses,
+    liveSchedulerObservedAt,
     liveNodes,
+    liveNodeObservedAt,
+    getLiveObservationRevision,
   } = useApp();
   const navigate = useNavigate();
 
   // Nodes
   const [nodes, setNodes] = useState([]);
+  const [nodesObservedAt, setNodesObservedAt] = useState(0);
   const [loadingNodes, setLoadingNodes] = useState(false);
 
   // Health
@@ -69,6 +73,7 @@ export default function NodesPage() {
     builtinIdle: false,
   });
   const [nodeStatuses, setNodeStatuses] = useState([]);
+  const [nodeStatusesObservedAt, setNodeStatusesObservedAt] = useState(0);
   const [applying, setApplying] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [expandedConfigNodes, setExpandedConfigNodes] = useState(new Set());
@@ -79,18 +84,21 @@ export default function NodesPage() {
     try {
       const response = await makeAuthenticatedRequest('/api/v1/nodes');
       const data = await response.json();
+      const observedAt = getLiveObservationRevision();
       if (data.success && data.data?.nodes) {
         setNodes(data.data.nodes);
       } else {
         setNodes([]);
       }
+      setNodesObservedAt(observedAt);
     } catch (err) {
       showToast('error', 'Failed to fetch nodes: ' + err.message);
       setNodes([]);
+      setNodesObservedAt(getLiveObservationRevision());
     } finally {
       setLoadingNodes(false);
     }
-  }, [isAuthenticated, makeAuthenticatedRequest, showToast]);
+  }, [isAuthenticated, makeAuthenticatedRequest, showToast, getLiveObservationRevision]);
 
   const checkHealth = useCallback(async () => {
     try {
@@ -123,13 +131,15 @@ export default function NodesPage() {
     setLoadingStatus(true);
     try {
       const results = await getRuntimeConfigStatus();
+      const observedAt = getLiveObservationRevision();
       setNodeStatuses(results);
+      setNodeStatusesObservedAt(observedAt);
     } catch (err) {
       showToast('error', err.message);
     } finally {
       setLoadingStatus(false);
     }
-  }, [isAuthenticated, getRuntimeConfigStatus, showToast]);
+  }, [isAuthenticated, getRuntimeConfigStatus, showToast, getLiveObservationRevision]);
 
   const handleApplyRuntimeConfig = async () => {
     setApplying(true);
@@ -152,13 +162,16 @@ export default function NodesPage() {
         ? { nodeId: result.nodeId, host: result.host }
         : result);
       setNodeStatuses(pending);
+      setNodeStatusesObservedAt(getLiveObservationRevision());
       if (results.some(result => result.success)) {
         const statuses = await getRuntimeConfigStatus();
+        const observedAt = getLiveObservationRevision();
         const byNode = new Map(statuses.map(status => [status.nodeId, status]));
         for (const node of pending) {
           if (node.success === false || !byNode.has(node.nodeId)) byNode.set(node.nodeId, node);
         }
         setNodeStatuses([...byNode.values()]);
+        setNodeStatusesObservedAt(observedAt);
       }
       if (results.some(result => !result.success)) {
         showToast('error', 'Runtime config failed on one or more nodes');
@@ -197,10 +210,16 @@ export default function NodesPage() {
   const healthyCount = healthHistory.filter((h) => h.healthy).length;
   const totalChecks = healthHistory.length;
   const mergedNodeStatuses = useMemo(
-    () => mergeSchedulerStatuses(nodeStatuses, liveSchedulerStatuses),
-    [nodeStatuses, liveSchedulerStatuses]
+    () => mergeSchedulerStatuses(nodeStatuses, liveSchedulerStatuses, {
+      restObservedAt: nodeStatusesObservedAt,
+      liveObservedAt: liveSchedulerObservedAt,
+    }),
+    [nodeStatuses, liveSchedulerStatuses, nodeStatusesObservedAt, liveSchedulerObservedAt]
   );
-  const nodeStatus = (node) => liveNodes[node.name] || node.status;
+  const nodeStatus = (node) => mergeNodeStatus(node.status, liveNodes[node.name], {
+    restObservedAt: nodesObservedAt,
+    liveObservedAt: liveNodeObservedAt?.[node.name],
+  });
 
   return (
     <div>

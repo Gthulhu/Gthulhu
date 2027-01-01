@@ -48,14 +48,44 @@ function nodeLabel(nodeId) {
   return nodeId ? ` on ${nodeId}` : '';
 }
 
-function makeNotification(type, message, eventType, nodeId) {
+function makeNotification(type, message, eventType, nodeId, groupKey) {
   return {
     type,
     message,
     eventType,
     nodeId: nodeId || null,
-    groupKey: `${eventType}|${nodeId || ''}`,
+    groupKey: groupKey || `${eventType}|${nodeId || ''}`,
   };
+}
+
+export function runtimeConfigOutcomeGroupKey(nodeId) {
+  return `runtime_config|${nodeId || ''}`;
+}
+
+/**
+ * When this tab receives an acknowledgement for its own runtime-config apply,
+ * the success toast is suppressed, but any matching failure toast from another
+ * tab or an earlier attempt must still be cleared.
+ */
+export function suppressedRuntimeConfigFailureGroup(decoded, options = {}) {
+  if (!decoded || decoded.type !== 'runtime_config.applied') return null;
+  const configVersion = decoded.data?.configVersion;
+  if (!wasAppliedByThisTab(options.appliedConfigVersions, configVersion)) return null;
+  return runtimeConfigOutcomeGroupKey(decoded.nodeId);
+}
+
+const RESOURCE_CHANGED_SET = new Set(RESOURCE_CHANGED_TYPES);
+
+/**
+ * A reconnect snapshot has no event replay, so every resource page must
+ * refetch once even if no resource.changed event arrived while offline.
+ */
+export function invalidateResourceChanges(previous = {}) {
+  const next = { ...(previous || {}) };
+  for (const resource of RESOURCE_CHANGED_SET) {
+    next[resource] = (next[resource] || 0) + 1;
+  }
+  return next;
 }
 
 /**
@@ -112,12 +142,17 @@ export function notificationForEvent(decoded, options = {}) {
 
     case 'decision_maker.connection': {
       if (data.online) {
-        return makeNotification('success', 'Decision Maker is back online', type, nodeId);
+        return makeNotification(
+          'success',
+          `Decision Maker${label} is back online`,
+          type,
+          nodeId
+        );
       }
       const errorText = data.error ? `: ${data.error}` : '';
       return makeNotification(
         'warning',
-        `Decision Maker offline${errorText}`,
+        `Decision Maker${label} offline${errorText}`,
         type,
         nodeId
       );
@@ -140,7 +175,8 @@ export function notificationForEvent(decoded, options = {}) {
         'info',
         `Runtime config${versionText} applied${label}`,
         type,
-        nodeId
+        nodeId,
+        runtimeConfigOutcomeGroupKey(nodeId)
       );
     }
 
@@ -152,7 +188,8 @@ export function notificationForEvent(decoded, options = {}) {
         'error',
         `Runtime config${versionText} failed${label}${errorText}`,
         type,
-        nodeId
+        nodeId,
+        runtimeConfigOutcomeGroupKey(nodeId)
       );
     }
 
@@ -184,10 +221,12 @@ export function applySchedulerEventToMap(statuses, decoded) {
         ...previous,
         ...status,
         // Go omits empty fields, so a full status event that clears an error
-        // must explicitly overwrite the previous value instead of preserving it.
+        // or drift must explicitly overwrite the previous value instead of
+        // preserving it.
         lastError: status?.lastError ?? '',
         error: status?.error ?? '',
         restartCount: status?.restartCount ?? 0,
+        drift: status?.drift ?? false,
         nodeId: id,
       },
     };
@@ -237,5 +276,6 @@ export function normalizeSchedulerStatus(status) {
     lastError: status.lastError ?? '',
     error: status.error ?? '',
     restartCount: status.restartCount ?? 0,
+    drift: status.drift ?? false,
   };
 }

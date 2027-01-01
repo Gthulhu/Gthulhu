@@ -172,11 +172,16 @@ func containsString(values []string, target string) bool {
 
 type fakeRuntimeConfigK8S struct {
 	domain.K8SAdapter
-	dms []*domain.DecisionMakerPod
+	dms   []*domain.DecisionMakerPod
+	nodes []*domain.Node
 }
 
 func (k *fakeRuntimeConfigK8S) QueryDecisionMakerPods(context.Context, *domain.QueryDecisionMakerPodsOptions) ([]*domain.DecisionMakerPod, error) {
 	return k.dms, nil
+}
+
+func (k *fakeRuntimeConfigK8S) ListNodes(context.Context) ([]*domain.Node, error) {
+	return k.nodes, nil
 }
 
 type fakeRuntimeConfigDM struct {
@@ -184,6 +189,7 @@ type fakeRuntimeConfigDM struct {
 	mu       sync.Mutex
 	applyErr map[string]error
 	status   map[string]domain.RuntimeConfigApplyResult
+	statusFn func(ctx context.Context, dm *domain.DecisionMakerPod) (domain.RuntimeConfigApplyResult, error)
 }
 
 func (d *fakeRuntimeConfigDM) ApplyRuntimeConfig(_ context.Context, dm *domain.DecisionMakerPod, _ domain.RuntimeSchedulerConfig) error {
@@ -192,7 +198,10 @@ func (d *fakeRuntimeConfigDM) ApplyRuntimeConfig(_ context.Context, dm *domain.D
 	return d.applyErr[dm.NodeID]
 }
 
-func (d *fakeRuntimeConfigDM) GetRuntimeConfigStatus(_ context.Context, dm *domain.DecisionMakerPod) (domain.RuntimeConfigApplyResult, error) {
+func (d *fakeRuntimeConfigDM) GetRuntimeConfigStatus(ctx context.Context, dm *domain.DecisionMakerPod) (domain.RuntimeConfigApplyResult, error) {
+	if d.statusFn != nil {
+		return d.statusFn(ctx, dm)
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if result, ok := d.status[dm.NodeID]; ok {
