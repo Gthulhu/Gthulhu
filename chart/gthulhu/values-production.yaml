@@ -185,6 +185,24 @@ manager:
       cpu: 50m
       memory: 64Mi
 
+# Credentials of this installation
+#
+# The chart generates them on the first install and keeps them on upgrades. Tools that only render
+# the chart, such as Argo CD or "helm template", can't look up the stored ones and would generate new
+# ones each time. With those, create both Secrets yourself; see "Credentials" in the chart's README.
+auth:
+  manager:
+    # Secret with the keys session.key, manager.key, admin-email and admin-password
+    existingSecret: ""
+  node:
+    # Secret with the keys manager.pub, scheduler.key and scheduler.pub
+    existingSecret: ""
+  # The first admin account of the Manager. An empty password is generated. After the account exists,
+  # change its password in the web GUI: changing it here has no effect.
+  admin:
+    email: admin@example.com
+    password: ""
+
 # MongoDB Configuration
 mongodb:
   enabled: true

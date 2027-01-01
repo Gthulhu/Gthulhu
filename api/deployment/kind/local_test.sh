@@ -3,7 +3,7 @@ set -euo pipefail
 
 BASE_URL="http://localhost:8080"
 USERNAME="admin@example.com"
-PASSWORD="your-password-here"
+PASSWORD="$(kubectl get secret -n gthulhu-api-local manager-auth -o jsonpath='{.data.admin-password}' | base64 -d)"
 
 echo "[1] Login..."
 

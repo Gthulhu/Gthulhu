@@ -36,7 +36,7 @@ Key files and concepts
 - `qumun/main.bpf.c`: ringbuffers, DSQs (per-CPU, SHARED_DSQ, SCHED_DSQ), priority path and maps (`priority_tasks`, `running_task`), idle CPU picking, heartbeat timer.
 - `main.go`: config loading (`internal/config/config.go`, YAML `config/config.yaml`), plugin selection (simple|gthulhu), strategy fetcher + metrics, topology init via `qumun/util`.
 - `qumun/intf.h`: exact fields for task structs; keep these in sync with Go models in the plugin layer.
-- `api/main.go`: endpoints `/api/v1/scheduling/strategies`, `/api/v1/metrics`, JWT token `/api/v1/auth/token`; Kubernetes label-to-PID mapping.
+- `api/main.go`: endpoints `/api/v1/scheduling/strategies`, `/api/v1/metrics`, callers sign their own tokens (`api/pkg/dmauth`); Kubernetes label-to-PID mapping.
 
 Build, run, test (Makefile-backed)
 - Prereqs: Linux 6.12+ with CONFIG_SCHED_CLASS_EXT, clang/LLVM 17+, Go 1.22+, root (CAP_SYS_ADMIN).
@@ -52,10 +52,10 @@ Scheduling policy patterns (what “priority” means here)
 
 Configuration
 - Primary YAML: `config/config.yaml` (overridable via `-config`). Fallbacks in `internal/config/config.go`.
-- Notable keys: `scheduler.slice_ns_default`, `scheduler.slice_ns_min`, `scheduler.mode` ("simple" or default), `api.{enabled,url,interval,public_key_path}`, `debug`, `early_processing`, `builtin_idle`.
+- Notable keys: `scheduler.slice_ns_default`, `scheduler.slice_ns_min`, `scheduler.mode` ("simple" or default), `api.{enabled,url,interval,private_key_path}`, `debug`, `early_processing`, `builtin_idle`.
 
 API integration (JWT-protected)
-- Obtain token: POST `/api/v1/auth/token` with your PEM public key; include `Authorization: Bearer <token>` for subsequent calls (enforced except for token/health/static).
+- Each caller (Manager, scheduler) signs short-lived tokens with its own private key and sends `Authorization: Bearer <token>`; see `api/pkg/dmauth`.
 - Get/Set strategies: `/api/v1/scheduling/strategies` (GET/POST). Example POST payload snippet:
     {"strategies":[{"priority":true,"execution_time":20000000,"selectors":[{"key":"nf","value":"upf"}],"command_regex":".*"}]}
 - Metrics: POST `/api/v1/metrics`; current metrics: GET `/api/v1/metrics`. Pod→PID map: GET `/api/v1/pods/pids` (Kubernetes lookup with caching; falls back to mock on failure).

@@ -177,7 +177,6 @@ sched_ext/BPF write path.
 | `/health` | GET | Health check |
 | `/version` | GET | Version information |
 | `/metrics` | GET | Prometheus metrics |
-| `/api/v1/auth/token` | POST | Get authentication token |
 | `/api/v1/intents` | POST | Receive scheduling intents |
 | `/api/v1/scheduling/strategies` | GET | Get scheduling strategies |
 | `/api/v1/metrics` | POST | Update metrics data |
@@ -293,13 +292,13 @@ kube_config_path = "/path/to/.kube/config"
 in_cluster = false
 
 [key]
-rsa_private_key_pem = "..."
-dm_public_key_pem = "..."
+rsa_private_key_pem = "..."  # signs user sessions
+dm_private_key_pem = "..."   # signs requests to Decision Makers
 client_id = "your-client-id"
 
 [account]
 admin_email = "admin@example.com"
-admin_password = "your-password"
+admin_password = "..."      # required; used to create the first admin account
 
 # mTLS for Manager → Decision Maker communication (optional, default: disabled)
 [mtls]
@@ -318,8 +317,8 @@ host = ":8080"
 level = "info"
 
 [token]
-rsa_private_key_pem = "..."
-token_duration_hr = 24
+manager_public_key_pem = "..."    # required; belongs to the Manager's dm_private_key_pem
+scheduler_public_key_pem = "..."  # belongs to the scheduler's api.private_key_path
 
 # mTLS server for Manager → Decision Maker communication (optional, default: disabled)
 [mtls]
@@ -328,6 +327,26 @@ cert_pem = "..."   # Decision Maker's server certificate (signed by private CA)
 key_pem  = "..."   # Decision Maker's server private key
 ca_pem   = "..."   # Private CA certificate (to verify Manager's client cert)
 ```
+
+#### Keys
+
+Neither service starts without its own keys. Create a key pair for each caller of the Decision Maker and one
+key for user sessions:
+
+```bash
+openssl genrsa -out session.key 2048
+for caller in manager scheduler; do
+  openssl genrsa -out $caller.key 2048
+  openssl rsa -in $caller.key -pubout -out $caller.pub
+done
+```
+
+Each caller signs its own tokens, which last five minutes and work for one node. The Decision Maker holds only
+the public keys. The clocks of the nodes must agree to within a minute. The scheduler may only read strategies
+and report metrics.
+
+Any value can also come from the environment, for example `DM_TOKEN_MANAGER_PUBLIC_KEY_PEM` or
+`MANAGER_KEY_DM_PRIVATE_KEY_PEM`.
 
 ### 3. Start Services
 

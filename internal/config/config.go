@@ -81,12 +81,12 @@ type MTLSConfig struct {
 
 // ApiConfig represents API-specific configuration
 type ApiConfig struct {
-	Url           string     `yaml:"url" description:"Base URL of the Gthulhu API server"`
-	Interval      int        `yaml:"interval" description:"Interval in seconds for fetching strategies and sending metrics"`
-	PublicKeyPath string     `yaml:"public_key_path" description:"Path to JWT public key for API authentication"`
-	Enabled       bool       `yaml:"enabled,omitempty" description:"Enable communication with the API server"`
-	AuthEnabled   bool       `yaml:"auth_enabled,omitempty" description:"Enable JWT authentication for API requests"`
-	MTLS          MTLSConfig `yaml:"mtls,omitempty" description:"Mutual TLS configuration for API communication"`
+	Url            string     `yaml:"url" description:"Base URL of the Gthulhu API server"`
+	Interval       int        `yaml:"interval" description:"Interval in seconds for fetching strategies and sending metrics"`
+	PrivateKeyPath string     `yaml:"private_key_path" description:"Path to the RSA private key that signs API requests (required when auth_enabled is true)"`
+	Enabled        bool       `yaml:"enabled,omitempty" description:"Enable communication with the API server"`
+	AuthEnabled    bool       `yaml:"auth_enabled,omitempty" description:"Enable JWT authentication for API requests"`
+	MTLS           MTLSConfig `yaml:"mtls,omitempty" description:"Mutual TLS configuration for API communication"`
 }
 
 // Config represents the application configuration

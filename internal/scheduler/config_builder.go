@@ -29,19 +29,8 @@ func buildPluginConfig(cfg *config.Config) *plugin.SchedConfig {
 			SliceNsDefault: cfg.Scheduler.SliceNsDefault,
 			SliceNsMin:     cfg.Scheduler.SliceNsMin,
 		},
-		APIConfig: plugin.APIConfig{
-			BaseURL:       cfg.Api.Url,
-			Interval:      cfg.Api.Interval,
-			PublicKeyPath: cfg.Api.PublicKeyPath,
-			Enabled:       cfg.Api.Enabled,
-			AuthEnabled:   cfg.Api.AuthEnabled,
-			MTLS: plugin.MTLSConfig{
-				Enable:  cfg.Api.MTLS.Enable,
-				CertPem: cfg.Api.MTLS.CertPem,
-				KeyPem:  cfg.Api.MTLS.KeyPem,
-				CAPem:   cfg.Api.MTLS.CAPem,
-			},
-		},
+		// APIConfig stays disabled: the scheduler calls the Decision Maker
+		// itself, see dm_client.go.
 	}
 	if pluginConfig.Mode == "" {
 		pluginConfig.Mode = "gthulhu"

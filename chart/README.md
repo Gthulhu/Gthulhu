@@ -9,9 +9,10 @@ The Gthulhu requires prometheus and grafana to be installed in your kubernetes c
 $  helm install  kube-prometheus-stack kube-prometheus-stack
 ```
 
-To deploy Gthulhu using Helm charts, follow these steps:
+To deploy Gthulhu using Helm charts, generate mTLS certificates for your installation, then install the chart:
 ```bash
 $ cd gthulhu
+$ ./gen-mtls-certs.sh certs
 $ helm install gthulhu . -f ./values-production.yaml --set mtls.enabled=true --set-file mtls.ca.cert=certs/ca.crt --set-file mtls.dm.cert=certs/dm.crt --set-file mtls.dm.key=certs/dm.key --set-file mtls.manager.cert=certs/manager.crt --set-file mtls.manager.key=certs/manager.key
 ```
 
@@ -29,11 +30,16 @@ To access the Gthulhu API, you can set up port forwarding using kubectl:
 $ kubectl port-forward svc/gthulhu-manager 8080:8080
 ```
 
+The chart generates the password of the first admin account. To read it:
+```bash
+$ kubectl get secret gthulhu-manager-auth -o jsonpath='{.data.admin-password}' | base64 -d
+```
+
 After deploying Gthulhu, you can test the API by sending a login request using curl:
 ```bash
 $ curl -X POST http://localhost:8080/api/v1/auth/login   -H "Content-Type: application/json"   -d '{
     "username": "admin@example.com",
-    "password": "your-password-here"
+    "password": "<PASSWORD>"
   }'
 {"success":true,"data":{"token":"<TOKEN>"},"timestamp":"2025-12-30T13:09:10Z"}
 ```
@@ -86,21 +92,6 @@ You can delete an intent by its ID using the following command:
 curl -X DELETE http://localhost:8080/api/v1/intents   -H "Content-Type: application/json"   -H "Authorization: Bearer <TOKEN>"   -d '{
     "intentIds": ["696f3a16b12be8ecfe9a6dc7"]
   }'
-```
-
-### List all intents from decision maker
-
-```bash
-$ curl -X POST http://127.0.0.1:8080/api/v1/auth/token \
-  -H "Content-Type: application/json" \
-  -d '{
-    "public_key": "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAny28YMC2/+yYj3T29lz6\n0uryNz8gNVrqD7lTJuHQ3DMTE6ADqnERy8VgHve0tWzhJc5ZBZ1Hduvj+z/kNqbc\nU81YGhmfOrQ3iFNYBlSAseIHdAw39HGyC6OKzTXI4HRpc8CwcF6hKExkyWlkALr5\ni+IQDfimvarjjZ6Nm368L0Rthv3KOkI5CqRZ6bsVwwBug7GcdkvFs3LiRSKlMBpH\n2tCkZ5ZZE8VyuK7VnlwV7n6EHzN5BqaHq8HVLw2KzvibSi+/5wIZV2Yx33tViLbh\nOsZqLt6qQCGGgKzNX4TGwRLGAiVV1NCpgQhimZ4YP2thqSsqbaISOuvFlYq+QGP1\nbcvcHB7UhT1ZnHSDYcbT2qiD3VoqytXVKLB1X5XCD99YLSP9B32f1lvZD4MhDtE4\nIhAuqn15MGB5ct4yj/uMldFScs9KhqnWcwS4K6Qx3IfdB+ZxT5hEOWJLEcGqe/CS\nXITNG7oS9mrSAJJvHSLz++4R/Sh1MnT2YWjyDk6qeeqAwut0w5iDKWt7qsGEcHFP\nIVVlos+xLfrPDtgHQk8upjslUcMyMDTf21Y3RdJ3k1gTR9KHEwzKeiNlLjen9ekF\nWupF8jik1aYRWL6h54ZyGxwKEyMYi9o18G2pXPzvVaPYtU+TGXdO4QwiES72TNCD\nbNaGj75Gj0sN+LfjjQ4A898CAwEAAQ==\n-----END PUBLIC KEY-----",
-    "client_id": "gthulhu-scheduler",
-    "expired_at": 1736899200
-  }'
-
-$ curl 127.0.0.1:8080/api/v1/scheduling/strategies -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <TOKEN>"
 ```
 
 ### View Scheduler Sidecar (decision maker) Logs

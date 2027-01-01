@@ -3,14 +3,13 @@ package service
 import (
 	"context"
 	"crypto/rsa"
-	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/Gthulhu/api/config"
 	"github.com/Gthulhu/api/manager/domain"
+	"github.com/Gthulhu/api/pkg/dmauth"
 	"go.uber.org/fx"
 )
 
@@ -24,9 +23,12 @@ type Params struct {
 }
 
 func NewService(params Params) (domain.Service, error) {
-	jwtPrivateKey, err := initRSAPrivateKey(string(params.KeyConfig.RsaPrivateKeyPem))
+	jwtPrivateKey, err := dmauth.ParsePrivateKey(params.KeyConfig.RsaPrivateKeyPem.Value())
 	if err != nil {
-		return nil, fmt.Errorf("initialize RSA private key: %w", err)
+		return nil, fmt.Errorf("key.rsa_private_key_pem: %w", err)
+	}
+	if err := checkAdminAccount(params.AccountConfig); err != nil {
+		return nil, err
 	}
 
 	svc := &Service{
@@ -37,8 +39,12 @@ func NewService(params Params) (domain.Service, error) {
 		planApprovals: &planApprovals{},
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+	err = svc.replaceSampleAdminPassword(ctx, params.AccountConfig)
+	if err != nil {
+		return nil, fmt.Errorf("replace sample admin password: %w", err)
+	}
 	err = svc.CreateAdminUserIfNotExists(ctx, params.AccountConfig.AdminEmail, params.AccountConfig.AdminPassword.Value())
 	if err != nil {
 		return nil, fmt.Errorf("create admin user if not exists: %w", err)
@@ -56,28 +62,6 @@ type Service struct {
 	// planApprovals remembers execution-plan fingerprints served through
 	// preview, per node (see execution_policy_preview.go).
 	planApprovals *planApprovals
-}
-
-func initRSAPrivateKey(pemStr string) (*rsa.PrivateKey, error) {
-	block, _ := pem.Decode([]byte(pemStr))
-	if block == nil {
-		return nil, fmt.Errorf("failed to decode PEM block containing private key")
-	}
-
-	key, err := x509.ParsePKCS1PrivateKey(block.Bytes)
-	if err != nil {
-		// Try PKCS8 format
-		keyInterface, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse private key: %v", err)
-		}
-		var ok bool
-		key, ok = keyInterface.(*rsa.PrivateKey)
-		if !ok {
-			return nil, fmt.Errorf("private key is not RSA")
-		}
-	}
-	return key, nil
 }
 
 func (svc Service) ListAuditLogs(ctx context.Context, opt *domain.QueryAuditLogOptions) error {

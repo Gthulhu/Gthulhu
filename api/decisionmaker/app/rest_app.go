@@ -9,6 +9,7 @@ import (
 
 	"github.com/Gthulhu/api/config"
 	"github.com/Gthulhu/api/decisionmaker/rest"
+	"github.com/Gthulhu/api/pkg/dmauth"
 	"github.com/Gthulhu/api/pkg/logger"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/fx"
@@ -40,6 +41,11 @@ func StartRestApp(lc fx.Lifecycle, cfg config.ServerConfig, mtlsCfg config.MTLSC
 	engine := echo.New()
 	if err := handler.SetupRoutes(engine); err != nil {
 		return err
+	}
+	if mtlsCfg.Enable {
+		if err := dmauth.CheckCA(mtlsCfg.CAPem.Value()); err != nil {
+			return err
+		}
 	}
 
 	lc.Append(fx.Hook{

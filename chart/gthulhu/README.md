@@ -80,6 +80,52 @@ The following table lists the configurable parameters and their default values:
 | `api.healthCheck.enabled` | Enable health checks | `true` |
 | `api.autoscaling.enabled` | Enable HPA | `false` |
 
+### Credentials
+
+The chart creates the credentials of an installation on the first install and keeps them on upgrades:
+
+| Secret | Used by | Contents |
+|--------|---------|----------|
+| `<release>-manager-auth` | Manager | `session.key`, `manager.key`, `manager.pub`, `admin-email`, `admin-password` |
+| `<release>-node-auth` | Scheduler pods | `manager.pub`, `scheduler.key`, `scheduler.pub` |
+
+If the release name doesn't contain `gthulhu`, the names start with `<release>-gthulhu`.
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `auth.admin.email` | First admin account of the Manager | `admin@example.com` |
+| `auth.admin.password` | Its password; generated when empty | `""` |
+| `auth.manager.existingSecret` | Your own Secret for the Manager | `""` |
+| `auth.node.existingSecret` | Your own Secret for the scheduler pods | `""` |
+
+To read the admin password:
+
+```bash
+kubectl get secret gthulhu-manager-auth -o jsonpath='{.data.admin-password}' | base64 -d
+```
+
+To replace the keys, delete both Secrets, run `helm upgrade`, then restart both workloads. This signs users out.
+It doesn't change the password of an existing admin account, so pass the current one with
+`--set auth.admin.password=...`.
+
+**Argo CD or `helm template`:** tools that only render the chart can't read the stored
+credentials, so they would generate new ones each time. Create the Secrets yourself and set both
+`existingSecret` values:
+
+```bash
+openssl genrsa -out session.key 2048
+for caller in manager scheduler; do
+  openssl genrsa -out $caller.key 2048
+  openssl rsa -in $caller.key -pubout -out $caller.pub
+done
+kubectl create secret generic my-manager-auth \
+  --from-file=session.key --from-file=manager.key \
+  --from-literal=admin-email=admin@example.com \
+  --from-literal=admin-password="$(openssl rand -hex 16)"
+kubectl create secret generic my-node-auth \
+  --from-file=manager.pub --from-file=scheduler.key --from-file=scheduler.pub
+```
+
 ### Monitoring Configuration
 
 | Parameter | Description | Default |
@@ -339,18 +385,17 @@ helm install gthulhu ./gthulhu \
 
 ### Certificate Rotation
 
-Because the ConfigMap and the scheduler mTLS config Secret are created with
-`immutable: true`, you must use `helm upgrade --force` (which deletes and
-recreates immutable resources) when rotating certificates:
+Run `helm upgrade` with the new files, then restart the pods so that they read them:
 
 ```bash
-helm upgrade gthulhu ./gthulhu --force \
+helm upgrade gthulhu ./gthulhu \
   --set mtls.enabled=true \
   --set-file mtls.ca.cert=new-ca.crt \
   --set-file mtls.dm.cert=new-dm.crt \
   --set-file mtls.dm.key=new-dm.key \
   --set-file mtls.manager.cert=new-manager.crt \
   --set-file mtls.manager.key=new-manager.key
+kubectl rollout restart daemonset/gthulhu-scheduler deployment/gthulhu-manager
 ```
 
 ### mTLS Configuration Reference
