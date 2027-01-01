@@ -37,6 +37,10 @@ jobs:
         with:
           node-version: '22'
       
+      - name: Run scheduler status tests
+        working-directory: api/web
+        run: npm test
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
