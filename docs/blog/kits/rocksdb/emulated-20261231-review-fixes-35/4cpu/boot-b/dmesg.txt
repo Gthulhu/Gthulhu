@@ -1,0 +1,56 @@
+[    3.570217] 9pnet: Installing 9P2000 support
+[    3.611613] 9p: Installing v9fs 9p2000 file system support
+[   64.626357] sched_ext: BPF scheduler "goland" enabled
+[  213.008566] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[  233.737913] sched_ext: BPF scheduler "goland" enabled
+[  365.656776] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[  522.835606] sched_ext: BPF scheduler "goland" enabled
+[  655.402753] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[  674.048145] sched_ext: BPF scheduler "goland" enabled
+[  805.869924] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[  828.028573] sched_ext: BPF scheduler "goland" enabled
+[  960.662819] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[  981.469734] sched_ext: BPF scheduler "goland" enabled
+[ 1113.423398] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1133.663480] sched_ext: BPF scheduler "goland" enabled
+[ 1265.486643] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1289.984941] sched_ext: BPF scheduler "goland" enabled
+[ 1422.099532] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1444.895720] sched_ext: BPF scheduler "goland" enabled
+[ 1577.507725] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1729.212566] sched_ext: BPF scheduler "goland" enabled
+[ 1861.606558] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1882.961115] sched_ext: BPF scheduler "goland" enabled
+[ 2014.956469] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2036.330027] sched_ext: BPF scheduler "goland" enabled
+[ 2168.535009] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2191.111775] sched_ext: BPF scheduler "goland" enabled
+[ 2323.169907] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2344.396621] sched_ext: BPF scheduler "goland" enabled
+[ 2476.971937] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2497.889611] sched_ext: BPF scheduler "goland" enabled
+[ 2630.503799] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2651.369450] sched_ext: BPF scheduler "goland" enabled
+[ 2783.341859] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2804.889422] sched_ext: BPF scheduler "goland" enabled
+[ 2937.463795] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2958.473534] sched_ext: BPF scheduler "goland" enabled
+[ 3090.417860] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3113.135245] sched_ext: BPF scheduler "goland" enabled
+[ 3245.757175] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3266.778224] sched_ext: BPF scheduler "goland" enabled
+[ 3398.863301] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3419.129203] sched_ext: BPF scheduler "goland" enabled
+[ 3551.220628] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3573.273313] sched_ext: BPF scheduler "goland" enabled
+[ 3705.191771] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3724.590770] sched_ext: BPF scheduler "goland" enabled
+[ 3856.673458] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3876.023810] sched_ext: BPF scheduler "goland" enabled
+[ 4007.966313] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 4029.579139] sched_ext: BPF scheduler "goland" enabled
+[ 4161.445624] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 4183.421731] sched_ext: BPF scheduler "goland" enabled
+[ 4316.054780] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 4470.603797] sched_ext: BPF scheduler "goland" enabled
+[ 4603.229821] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
