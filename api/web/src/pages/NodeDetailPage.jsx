@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import SchedulerStatusBadge, { SchedulerError } from '../components/SchedulerStatusBadge';
+import { mergeSchedulerStatus } from '../components/schedulerHealth.js';
 import {
   ArrowLeft,
   RefreshCw,
@@ -50,7 +51,14 @@ function truncateText(text, maxLen) {
 export default function NodeDetailPage() {
   const { nodeId } = useParams();
   const location = useLocation();
-  const { isAuthenticated, makeAuthenticatedRequest, showToast, getRuntimeConfigStatus, applyRuntimeConfig } = useApp();
+  const {
+    isAuthenticated,
+    makeAuthenticatedRequest,
+    showToast,
+    getRuntimeConfigStatus,
+    applyRuntimeConfig,
+    liveSchedulerStatuses,
+  } = useApp();
 
   const [pods, setPods] = useState([]);
   const [nodeName, setNodeName] = useState('--');
@@ -67,6 +75,11 @@ export default function NodeDetailPage() {
   const [editing, setEditing] = useState(false);
   const [applying, setApplying] = useState(false);
   const [form, setForm] = useState(DEFAULT_RUNTIME_CONFIG);
+  const liveNodeStatus = nodeId ? liveSchedulerStatuses?.[nodeId] : null;
+  const mergedNodeConfig = useMemo(
+    () => mergeSchedulerStatus(nodeConfig, liveNodeStatus),
+    [nodeConfig, liveNodeStatus]
+  );
 
   // Open editor automatically when navigated with ?edit=1 query param.
   useEffect(() => {
@@ -126,7 +139,7 @@ export default function NodeDetailPage() {
   // Seed edit form from the latest nodeConfig whenever it changes (and not actively editing).
   useEffect(() => {
     if (editing) return;
-    const cfg = nodeConfig?.config || nodeConfig?.desiredConfig;
+    const cfg = mergedNodeConfig?.config || mergedNodeConfig?.desiredConfig;
     if (cfg) {
       setForm({
         schedulerEnabled: cfg.schedulerEnabled ?? true,
@@ -143,7 +156,7 @@ export default function NodeDetailPage() {
     } else {
       setForm(DEFAULT_RUNTIME_CONFIG);
     }
-  }, [nodeConfig, editing]);
+  }, [mergedNodeConfig, editing]);
 
   const updateForm = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
@@ -178,7 +191,7 @@ export default function NodeDetailPage() {
   const cancelEdit = () => {
     setEditing(false);
     // Re-seed form by triggering the effect via a no-op state change.
-    const cfg = nodeConfig?.config || nodeConfig?.desiredConfig;
+    const cfg = mergedNodeConfig?.config || mergedNodeConfig?.desiredConfig;
     if (cfg) {
       setForm({
         schedulerEnabled: cfg.schedulerEnabled ?? true,
@@ -413,17 +426,17 @@ export default function NodeDetailPage() {
                 </button>
               </div>
             </div>
-          ) : nodeConfig ? (
+          ) : mergedNodeConfig ? (
             <div>
               {/* Status banner */}
               <div style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-                <SchedulerStatusBadge status={nodeConfig} />
-                {nodeConfig.configVersion && (
+                <SchedulerStatusBadge status={mergedNodeConfig} />
+                {mergedNodeConfig.configVersion && (
                   <span style={{ fontSize: 12, color: 'var(--color-text-secondary)', fontFamily: 'monospace' }}>
-                    v{nodeConfig.configVersion}
+                    v{mergedNodeConfig.configVersion}
                   </span>
                 )}
-                {nodeConfig.drift && (
+                {mergedNodeConfig.drift && (
                   <span className="badge badge-warning" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <AlertCircle size={12} /> Drift
                   </span>
@@ -432,49 +445,49 @@ export default function NodeDetailPage() {
 
               {/* Config details grid */}
               <div className="detail-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
-                {nodeConfig.config ? (
+                {mergedNodeConfig.config ? (
                   <>
                     <div className="detail-item">
                       <span className="detail-label">Mode</span>
-                      <span className="detail-value">{nodeConfig.config.mode || '—'}</span>
+                      <span className="detail-value">{mergedNodeConfig.config.mode || '—'}</span>
                     </div>
-                    {nodeConfig.config.schedulerName && (
+                    {mergedNodeConfig.config.schedulerName && (
                       <div className="detail-item">
                         <span className="detail-label">Scheduler</span>
-                        <span className="detail-value">{nodeConfig.config.schedulerName}</span>
+                        <span className="detail-value">{mergedNodeConfig.config.schedulerName}</span>
                       </div>
                     )}
                     <div className="detail-item">
                       <span className="detail-label">Scheduler Enabled</span>
-                      <span className="detail-value">{nodeConfig.config.schedulerEnabled ? 'Yes' : 'No'}</span>
+                      <span className="detail-value">{mergedNodeConfig.config.schedulerEnabled ? 'Yes' : 'No'}</span>
                     </div>
                     <div className="detail-item">
                       <span className="detail-label">Monitoring Enabled</span>
-                      <span className="detail-value">{nodeConfig.config.monitoringEnabled ? 'Yes' : 'No'}</span>
+                      <span className="detail-value">{mergedNodeConfig.config.monitoringEnabled ? 'Yes' : 'No'}</span>
                     </div>
                     <div className="detail-item">
                       <span className="detail-label">Default Slice (ns)</span>
-                      <span className="detail-value" style={{ fontFamily: 'monospace' }}>{nodeConfig.config.sliceNsDefault?.toLocaleString() || '—'}</span>
+                      <span className="detail-value" style={{ fontFamily: 'monospace' }}>{mergedNodeConfig.config.sliceNsDefault?.toLocaleString() || '—'}</span>
                     </div>
                     <div className="detail-item">
                       <span className="detail-label">Min Slice (ns)</span>
-                      <span className="detail-value" style={{ fontFamily: 'monospace' }}>{nodeConfig.config.sliceNsMin?.toLocaleString() || '—'}</span>
+                      <span className="detail-value" style={{ fontFamily: 'monospace' }}>{mergedNodeConfig.config.sliceNsMin?.toLocaleString() || '—'}</span>
                     </div>
                     <div className="detail-item">
                       <span className="detail-label">Kernel Mode</span>
-                      <span className="detail-value">{nodeConfig.config.kernelMode ? 'Yes' : 'No'}</span>
+                      <span className="detail-value">{mergedNodeConfig.config.kernelMode ? 'Yes' : 'No'}</span>
                     </div>
                     <div className="detail-item">
                       <span className="detail-label">Max-Time Watchdog</span>
-                      <span className="detail-value">{nodeConfig.config.maxTimeWatchdog ? 'Yes' : 'No'}</span>
+                      <span className="detail-value">{mergedNodeConfig.config.maxTimeWatchdog ? 'Yes' : 'No'}</span>
                     </div>
                     <div className="detail-item">
                       <span className="detail-label">Early Processing</span>
-                      <span className="detail-value">{nodeConfig.config.earlyProcessing ? 'Yes' : 'No'}</span>
+                      <span className="detail-value">{mergedNodeConfig.config.earlyProcessing ? 'Yes' : 'No'}</span>
                     </div>
                     <div className="detail-item">
                       <span className="detail-label">Built-in Idle</span>
-                      <span className="detail-value">{nodeConfig.config.builtinIdle ? 'Yes' : 'No'}</span>
+                      <span className="detail-value">{mergedNodeConfig.config.builtinIdle ? 'Yes' : 'No'}</span>
                     </div>
                   </>
                 ) : (
@@ -483,19 +496,19 @@ export default function NodeDetailPage() {
                       No config has been applied to this node yet. Apply a config from the <a href="#/nodes" style={{ color: 'var(--color-primary)' }}>Nodes & Health</a> page.
                     </p>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
-                      {nodeConfig.host && (
+                      {mergedNodeConfig.host && (
                         <div className="detail-item">
                           <span className="detail-label">Host</span>
-                          <span className="detail-value">{nodeConfig.host}</span>
+                          <span className="detail-value">{mergedNodeConfig.host}</span>
                         </div>
                       )}
                       <div className="detail-item">
                         <span className="detail-label">Applied At</span>
-                        <span className="detail-value">{nodeConfig.appliedAt ? new Date(nodeConfig.appliedAt).toLocaleString() : '—'}</span>
+                        <span className="detail-value">{mergedNodeConfig.appliedAt ? new Date(mergedNodeConfig.appliedAt).toLocaleString() : '—'}</span>
                       </div>
                       <div className="detail-item">
                         <span className="detail-label">Restarts</span>
-                        <span className="detail-value">{nodeConfig.restartCount ?? '—'}</span>
+                        <span className="detail-value">{mergedNodeConfig.restartCount ?? '—'}</span>
                       </div>
                     </div>
                   </div>
@@ -503,21 +516,21 @@ export default function NodeDetailPage() {
               </div>
 
               {/* Meta info row */}
-              {nodeConfig.config && (
+              {mergedNodeConfig.config && (
                 <div style={{ marginTop: 16, display: 'flex', gap: 24, fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                  {nodeConfig.host && <span>Host: {nodeConfig.host}</span>}
-                  {nodeConfig.appliedAt && <span>Applied: {new Date(nodeConfig.appliedAt).toLocaleString()}</span>}
-                  {nodeConfig.restartCount != null && <span>Restarts: {nodeConfig.restartCount}</span>}
+                  {mergedNodeConfig.host && <span>Host: {mergedNodeConfig.host}</span>}
+                  {mergedNodeConfig.appliedAt && <span>Applied: {new Date(mergedNodeConfig.appliedAt).toLocaleString()}</span>}
+                  {mergedNodeConfig.restartCount != null && <span>Restarts: {mergedNodeConfig.restartCount}</span>}
                 </div>
               )}
 
-              {nodeConfig.desiredConfig && (
+              {mergedNodeConfig.desiredConfig && (
                 <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                  Desired: {nodeConfig.desiredConfig.mode || '—'}{nodeConfig.desiredConfig.schedulerName ? ` / ${nodeConfig.desiredConfig.schedulerName}` : ''}
+                  Desired: {mergedNodeConfig.desiredConfig.mode || '—'}{mergedNodeConfig.desiredConfig.schedulerName ? ` / ${mergedNodeConfig.desiredConfig.schedulerName}` : ''}
                 </div>
               )}
 
-              <SchedulerError status={nodeConfig} />
+              <SchedulerError status={mergedNodeConfig} />
             </div>
           ) : (
             <div className="empty-state">

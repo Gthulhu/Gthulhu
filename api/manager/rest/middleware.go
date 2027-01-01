@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/Gthulhu/api/manager/domain"
@@ -93,6 +94,7 @@ type responseWriter struct {
 	http.ResponseWriter
 	responseBody bytes.Buffer
 	statusCode   int
+	streaming    bool
 }
 
 func NewResponseWriter(w http.ResponseWriter) *responseWriter {
@@ -103,10 +105,43 @@ func NewResponseWriter(w http.ResponseWriter) *responseWriter {
 
 func (rw *responseWriter) WriteHeader(code int) {
 	rw.statusCode = code
+	if isEventStreamHeader(rw.Header().Get("Content-Type")) {
+		rw.streaming = true
+		rw.responseBody.Reset()
+	}
 	rw.ResponseWriter.WriteHeader(code)
 }
 
 func (rw *responseWriter) Write(b []byte) (int, error) {
-	rw.responseBody.Write(b)
+	if rw.statusCode == 0 {
+		rw.statusCode = http.StatusOK
+	}
+	if rw.streaming || isEventStreamHeader(rw.Header().Get("Content-Type")) {
+		rw.streaming = true
+		rw.responseBody.Reset()
+	} else {
+		rw.responseBody.Write(b)
+	}
 	return rw.ResponseWriter.Write(b)
+}
+
+// Flush forwards to the underlying writer and stops buffering the body once a
+// response starts streaming.
+func (rw *responseWriter) Flush() {
+	rw.streaming = true
+	rw.responseBody.Reset()
+	if flusher, ok := rw.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+		return
+	}
+	_ = http.NewResponseController(rw.ResponseWriter).Flush()
+}
+
+// Unwrap exposes the underlying writer to http.ResponseController.
+func (rw *responseWriter) Unwrap() http.ResponseWriter {
+	return rw.ResponseWriter
+}
+
+func isEventStreamHeader(contentType string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(contentType)), "text/event-stream")
 }

@@ -138,6 +138,61 @@ sched_ext/BPF write path.
 | `/health` | GET | Health check |
 | `/version` | GET | Version information |
 | `/swagger/*` | GET | Swagger documentation |
+| `/api/v1/events` | GET | Live dashboard events (Server-Sent Events) |
+
+#### Live Dashboard Events (SSE)
+
+`GET /api/v1/events` opens a persistent Server-Sent Events stream for the
+dashboard. It uses the same `Authorization: Bearer <access token>` header as
+other Manager endpoints (the token is never accepted in the URL). Any signed-in
+user may connect, and every event is filtered by the read permission required
+by its REST counterpart. The response has `Content-Type: text/event-stream`,
+`Cache-Control: no-store` and `X-Accel-Buffering: no`.
+
+Each frame has an event ID, an event type and one JSON data line:
+
+```text
+id: 01J...-42
+event: scheduler.restarted
+data: {"v":1,"time":"2026-12-31T01:00:00Z","severity":"warning","nodeId":"node-a","data":{"restartCount":7,"lastError":"exit status 1"}}
+```
+
+`v` is always `1`, `time` is RFC3339 UTC, `severity` is one of `info`,
+`success`, `warning` or `error`, and `nodeId` is present for node events.
+`snapshot` is always the first event on a connection. Clients must ignore event
+types they do not know.
+
+| Event type | `data` | Permission | UI behavior |
+|---|---|---|---|
+| `snapshot` | `{"nodes":[...],"scheduler":[...]}` — current node readiness and per-node `RuntimeConfigApplyResult` entries; a section is omitted when the user lacks its read permission | `pod_pid_mapping.read` for `nodes`, `scheduler_config.read` for `scheduler` | Silent; replaces state and never creates a toast |
+| `scheduler.status` | Full per-node status, same shape as one runtime-config status result | `scheduler_config.read` | Silent live status update |
+| `scheduler.restarted` | `restartCount`, `lastError` | `scheduler_config.read` | Warning toast, grouped |
+| `scheduler.unavailable` | `lastError` | `scheduler_config.read` | Error toast |
+| `scheduler.fallback` | `active`, `reason` | `scheduler_config.read` | Error toast when active, success toast when cleared |
+| `decision_maker.connection` | `online`, `error` | `scheduler_config.read` | Warning toast when offline, success toast when back |
+| `node.readiness` | `status` | `pod_pid_mapping.read` | Warning toast when not Ready, success toast when Ready |
+| `runtime_config.applied` | `configVersion` | `scheduler_config.read` | Info toast, except in the tab that sent that version |
+| `runtime_config.failed` | `configVersion`, `error` | `scheduler_config.read` | Error toast |
+| `resource.changed` | `resource` (`strategies`, `intents`, `node-scheduling-policies`, `node-scheduling-intents`, `pod-scheduling-metrics`) | Matching read permission | Silent; open pages refetch |
+
+A single shared poller queries nodes in parallel with a per-node timeout every
+5 seconds only while at least one client is connected. Events are emitted on
+changes only: a restart count increase produces one `scheduler.restarted`
+event with the latest count and error, a node first seen after the poller
+started establishes a baseline without toast events, and an absent
+`forcedEEVDFFallback` means unknown and neither emits nor clears the remembered
+fallback state. Runtime config apply results are published directly by the
+service layer; an unchanged reconcile result is not announced again.
+
+The server sends a `: ping` comment every 15 seconds. A client should reconnect
+if it receives nothing for 45 seconds. There is no replay: `Last-Event-ID` is
+ignored and reconnecting clients receive a fresh `snapshot`. Each connection has
+a bounded event queue; a slow client that overflows it is disconnected and gets
+a new snapshot when it reconnects. Every stream is closed after 30 minutes.
+The Manager re-checks the user's token version and roles every 60 seconds and
+closes the stream if access was revoked (for example logout-all) or the user no
+longer exists; role changes update the permission filter. Closing the Manager
+closes all open streams before `engine.Shutdown()` waits for requests.
 
 #### Authentication Endpoints
 | Endpoint | Method | Description |

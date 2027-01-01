@@ -8,6 +8,7 @@ import (
 
 	"github.com/Gthulhu/api/manager/domain"
 	"github.com/Gthulhu/api/manager/errs"
+	"github.com/Gthulhu/api/manager/events"
 	"github.com/Gthulhu/api/pkg/logger"
 	"github.com/pkg/errors"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -50,6 +51,7 @@ func (svc *Service) CreateScheduleStrategy(ctx context.Context, operator *domain
 	if err != nil {
 		return fmt.Errorf("insert strategy and intents into repository: %w", err)
 	}
+	svc.publishResourceChanged(events.ResourceStrategies)
 
 	dmLabel := domain.LabelSelector{
 		Key:   "app",
@@ -183,6 +185,7 @@ func (svc *Service) UpdateScheduleStrategy(ctx context.Context, operator *domain
 	if err := svc.Repo.InsertIntents(ctx, intents); err != nil {
 		return fmt.Errorf("insert intents into repository: %w", err)
 	}
+	svc.publishResourceChanged(events.ResourceStrategies)
 
 	// Notify decision makers to remove old intents
 	if len(oldIntentQuery.Result) > 0 {
@@ -329,6 +332,7 @@ func (svc *Service) DeleteScheduleStrategy(ctx context.Context, operator *domain
 	if err != nil {
 		return fmt.Errorf("delete strategy: %w", err)
 	}
+	svc.publishResourceChanged(events.ResourceStrategies)
 
 	// Notify decision makers to remove intents from their in-memory cache
 	if len(nodeIDs) > 0 && len(podIDs) > 0 {
@@ -438,6 +442,7 @@ func (svc *Service) DeleteScheduleIntents(ctx context.Context, operator *domain.
 	if err != nil {
 		return fmt.Errorf("delete intents: %w", err)
 	}
+	svc.publishResourceChanged(events.ResourceIntents)
 
 	// Notify decision makers to remove intents from their in-memory cache
 	if len(nodeIDs) > 0 && len(podIDs) > 0 {

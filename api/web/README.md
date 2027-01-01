@@ -79,6 +79,28 @@ count is still positive. **Drift** tracks configuration differences separately.
 From `api/web`, run `npm test` to check the status rules or
 `VITE_USE_MOCK=true npm run dev` to view all five scenarios locally.
 
+## Live updates
+
+The dashboard opens `GET /api/v1/events` with `fetch()` and an
+`Authorization: Bearer <token>` header (never a token in the URL), using a
+small SSE parser that handles heartbeats, multi-line data and chunk
+boundaries. The stream reconnects with exponential backoff (1 s to 30 s with
+jitter) and resets after 45 s without any received data. A small indicator in
+the top bar shows when live updates are disconnected.
+
+- Important changes appear as toasts (info/success 5 s, warning 10 s, errors
+  stay until dismissed). At most three are visible at once; all stay in the
+  notification drawer with their time and grouping count, up to 50 entries.
+- `snapshot` and `scheduler.status` update live node states silently. A
+  `resource.changed` event tells open pages to refetch; it never shows a toast.
+- Repeats for the same event type and node update one toast with a counter.
+  Recoveries (fallback cleared, Decision Maker online, node Ready) replace the
+  matching problem toast.
+
+With `VITE_USE_MOCK=true npm run dev`, the mock event stream sends a snapshot
+first and then periodic sample events (scheduler restart, readiness, Decision
+Maker, EEVDF fallback recovery, config apply and resource changes) every 4 s.
+
 ## Compatibility with Original Version
 
 This React version maintains full compatibility with the original HTML/JS version:

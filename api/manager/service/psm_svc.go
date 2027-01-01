@@ -6,6 +6,7 @@ import (
 
 	"github.com/Gthulhu/api/manager/domain"
 	"github.com/Gthulhu/api/manager/errs"
+	"github.com/Gthulhu/api/manager/events"
 	"github.com/Gthulhu/api/pkg/logger"
 	"github.com/pkg/errors"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -32,6 +33,7 @@ func (svc *Service) CreatePodSchedulingMetrics(ctx context.Context, operator *do
 	if err := svc.Repo.CreatePSM(ctx, psm); err != nil {
 		return err
 	}
+	svc.publishResourceChanged(events.ResourcePodSchedulingMetrics)
 
 	logger.Logger(ctx).Info().Msgf("created PodSchedulingMetrics %s", psm.ID.Hex())
 	return nil
@@ -72,6 +74,7 @@ func (svc *Service) UpdatePodSchedulingMetrics(ctx context.Context, operator *do
 	if err := svc.Repo.UpdatePSM(ctx, psm); err != nil {
 		return err
 	}
+	svc.publishResourceChanged(events.ResourcePodSchedulingMetrics)
 
 	logger.Logger(ctx).Info().Msgf("updated PodSchedulingMetrics %s", name)
 	return nil
@@ -92,6 +95,7 @@ func (svc *Service) DeletePodSchedulingMetrics(ctx context.Context, operator *do
 	if err := svc.Repo.DeletePSM(ctx, name); err != nil {
 		return err
 	}
+	svc.publishResourceChanged(events.ResourcePodSchedulingMetrics)
 
 	logger.Logger(ctx).Info().Msgf("deleted PodSchedulingMetrics %s", name)
 	return nil

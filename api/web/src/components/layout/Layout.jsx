@@ -4,6 +4,7 @@ import { useApp } from '../../context/AppContext';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 import NotificationCenter from '../NotificationCenter';
+import ToastContainer from '../ToastContainer';
 
 export default function Layout() {
   const { isAuthenticated, toasts } = useApp();
@@ -31,6 +32,7 @@ export default function Layout() {
         open={showNotifications}
         onClose={() => setShowNotifications(false)}
       />
+      <ToastContainer />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import { Bell } from 'lucide-react';
+import { useApp } from '../../context/AppContext';
 
 const routeTitles = {
   '/nodes': 'Nodes & Health',
@@ -30,6 +31,7 @@ function getBreadcrumb(pathname) {
 export default function TopBar({ onToggleNotifications, unreadCount = 0 }) {
   const location = useLocation();
   const crumbs = getBreadcrumb(location.pathname);
+  const { liveUpdatesDisconnected } = useApp();
 
   return (
     <header className="topbar">
@@ -46,6 +48,16 @@ export default function TopBar({ onToggleNotifications, unreadCount = 0 }) {
         ))}
       </div>
       <div className="topbar-right">
+        {liveUpdatesDisconnected && (
+          <span
+            className="live-updates-indicator disconnected"
+            role="status"
+            title="Live updates disconnected. Reconnecting..."
+          >
+            <span className="live-updates-dot" />
+            Live updates disconnected
+          </span>
+        )}
         <button
           className="topbar-icon-btn"
           onClick={onToggleNotifications}

@@ -1302,6 +1302,29 @@ paths:
       summary: Get adaptive classification for a pod
       tags:
       - PodSchedulingMetrics
+  /api/v1/events:
+    get:
+      description: "Opens a Server-Sent Events stream. The first event is always snapshot with the current status of all nodes the user may read, followed by change events and : ping heartbeats every 15 seconds. The stream is filtered by the user's read permissions and closed when access is revoked or after 30 minutes. The Last-Event-ID header is ignored; reconnect to receive a fresh snapshot."
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: "SSE stream of event types: snapshot, scheduler.status, scheduler.restarted, scheduler.unavailable, scheduler.fallback, decision_maker.connection, node.readiness, runtime_config.applied, runtime_config.failed, resource.changed"
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/github_com_Gthulhu_api_manager_rest.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_Gthulhu_api_manager_rest.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: "Stream live dashboard events (SSE)"
+      tags:
+      - Events
   /api/v1/intents:
     delete:
       consumes:

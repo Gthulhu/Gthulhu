@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"sync"
 	"time"
 
 	"github.com/Gthulhu/api/manager/domain"
@@ -62,6 +63,7 @@ func (svc *Service) ApplyRuntimeConfig(ctx context.Context, operator *domain.Cla
 				result := persistUnreachableRuntimeConfig(ctx, repo, nodeID, opt.Config, updatedBy, now, "decision maker is not discovered")
 				results = append(results, result)
 			}
+			svc.publishApplyResults(results, opt.Config.ConfigVersion)
 			return results, nil
 		}
 		return nil, errs.NewHTTPStatusError(http.StatusNotFound, "no decision maker pods found", nil)
@@ -124,6 +126,7 @@ func (svc *Service) ApplyRuntimeConfig(ctx context.Context, operator *domain.Cla
 			results = append(results, result)
 		}
 	}
+	svc.publishApplyResults(results, opt.Config.ConfigVersion)
 	return results, nil
 }
 
@@ -151,6 +154,18 @@ func persistUnreachableRuntimeConfig(ctx context.Context, repo runtimeConfigRepo
 }
 
 func (svc *Service) GetRuntimeConfigStatus(ctx context.Context, nodeIDs []string) ([]domain.RuntimeConfigApplyResult, error) {
+	observations, err := svc.collectRuntimeConfigStatus(ctx, nodeIDs)
+	if err != nil {
+		return nil, err
+	}
+	results := make([]domain.RuntimeConfigApplyResult, 0, len(observations))
+	for _, observation := range observations {
+		results = append(results, observation.Result)
+	}
+	return results, nil
+}
+
+func (svc *Service) collectRuntimeConfigStatus(ctx context.Context, nodeIDs []string) ([]runtimeConfigPollObservation, error) {
 	if svc.K8SAdapter == nil {
 		return nil, domain.ErrNoClient
 	}
@@ -176,15 +191,23 @@ func (svc *Service) GetRuntimeConfigStatus(ctx context.Context, nodeIDs []string
 			return nil, err
 		}
 		for _, desired := range queryOpt.Result {
+			if desired == nil {
+				continue
+			}
 			desiredByNode[desired.NodeID] = desired
 		}
 	}
 
-	results := make([]domain.RuntimeConfigApplyResult, 0, len(dms))
-	seenNodes := map[string]struct{}{}
+	observations := make([]runtimeConfigPollObservation, 0, len(dms)+len(desiredByNode))
+	seenNodes := make(map[string]struct{}, len(dms))
 	for _, dm := range dms {
 		seenNodes[dm.NodeID] = struct{}{}
+	}
+
+	var mu sync.Mutex
+	forEachDM(ctx, dms, runtimeConfigStatusTimeout, func(callCtx context.Context, dm *domain.DecisionMakerPod) {
 		desired := desiredByNode[dm.NodeID]
+		var observation runtimeConfigPollObservation
 		if dm.State != domain.NodeStateOnline {
 			result := domain.RuntimeConfigApplyResult{
 				NodeID:  dm.NodeID,
@@ -193,31 +216,47 @@ func (svc *Service) GetRuntimeConfigStatus(ctx context.Context, nodeIDs []string
 				Error:   "decision maker is offline",
 			}
 			attachDesiredRuntimeConfig(&result, desired)
-			results = append(results, result)
-			continue
-		}
-
-		result, err := dmAdapter.GetRuntimeConfigStatus(ctx, dm)
-		if err != nil {
-			result := domain.RuntimeConfigApplyResult{
-				NodeID:  dm.NodeID,
-				Host:    dm.Host,
-				Success: false,
-				Error:   err.Error(),
+			offline := false
+			observation = runtimeConfigPollObservation{
+				Result:   result,
+				DMOnline: &offline,
+				DMError:  result.Error,
 			}
-			attachDesiredRuntimeConfig(&result, desired)
-			results = append(results, result)
-			continue
+		} else {
+			result, err := dmAdapter.GetRuntimeConfigStatus(callCtx, dm)
+			if err != nil {
+				result := domain.RuntimeConfigApplyResult{
+					NodeID:  dm.NodeID,
+					Host:    dm.Host,
+					Success: false,
+					Error:   err.Error(),
+				}
+				attachDesiredRuntimeConfig(&result, desired)
+				offline := false
+				observation = runtimeConfigPollObservation{
+					Result:   result,
+					DMOnline: &offline,
+					DMError:  result.Error,
+				}
+			} else {
+				if result.NodeID == "" {
+					result.NodeID = dm.NodeID
+				}
+				if result.Host == "" {
+					result.Host = dm.Host
+				}
+				attachDesiredRuntimeConfig(&result, desired)
+				online := true
+				observation = runtimeConfigPollObservation{
+					Result:   result,
+					DMOnline: &online,
+				}
+			}
 		}
-		if result.NodeID == "" {
-			result.NodeID = dm.NodeID
-		}
-		if result.Host == "" {
-			result.Host = dm.Host
-		}
-		attachDesiredRuntimeConfig(&result, desired)
-		results = append(results, result)
-	}
+		mu.Lock()
+		observations = append(observations, observation)
+		mu.Unlock()
+	})
 
 	for nodeID, desired := range desiredByNode {
 		if _, ok := seenNodes[nodeID]; ok {
@@ -229,10 +268,16 @@ func (svc *Service) GetRuntimeConfigStatus(ctx context.Context, nodeIDs []string
 			Error:   "decision maker is not discovered",
 		}
 		attachDesiredRuntimeConfig(&result, desired)
-		results = append(results, result)
+		offline := false
+		observations = append(observations, runtimeConfigPollObservation{
+			Result:   result,
+			DMOnline: &offline,
+			DMError:  result.Error,
+		})
 	}
 
-	return results, nil
+	sortRuntimeConfigObservations(observations)
+	return observations, nil
 }
 
 func attachDesiredRuntimeConfig(result *domain.RuntimeConfigApplyResult, desired *domain.NodeRuntimeConfig) {
