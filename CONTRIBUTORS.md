@@ -1,8 +1,10 @@
 # Contributors
 
-This document lists the maintainers and contributors of Gthulhu project.
+This document lists the maintainers and contributors of the Gthulhu project.
 
 ## Current Maintainers
+
+See [MAINTAINERS.md](MAINTAINERS.md) for affiliations.
 
 | Name | Email | GitHub | Role |
 |------|-------|--------|------|
@@ -11,6 +13,7 @@ This document lists the maintainers and contributors of Gthulhu project.
 | Vic Xu | -- | [@vx416](https://github.com/vx416) | Maintainer |
 | Yanun Yang | yanun0323@gmail.com | [@yanun0323](https://github.com/yanun0323) | Maintainer |
 | Pranav Ray | raypranav718@gmail.com | [@pranav718](https://github.com/pranav718) | Maintainer |
+| Ahmad Ateya | -- | [@ahmadateya](https://github.com/ahmadateya) | Maintainer |
 
 ## Contributors
 
