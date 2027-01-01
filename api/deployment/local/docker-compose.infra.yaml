@@ -5,11 +5,15 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: test
       MONGO_INITDB_ROOT_PASSWORD: test
-    volumes:
-      - ./mongo-keyfile:/etc/mongo-keyfile:ro
     ports:
       - 27017:27017
-    command: ["mongod", "--auth", "--replSet", "rs0", "--bind_ip_all", "--keyFile", "/etc/mongo-keyfile"]
+    # A replica set needs a keyfile. This one has a single member, so it can use a new one on each start.
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        head -c 756 /dev/urandom | base64 > /tmp/keyfile
+        chmod 400 /tmp/keyfile && chown mongodb:mongodb /tmp/keyfile
+        exec docker-entrypoint.sh mongod --auth --replSet rs0 --bind_ip_all --keyFile /tmp/keyfile
     networks:
       - mongo_cluster
     healthcheck:
@@ -23,8 +27,6 @@ services:
     network_mode: host
     depends_on:
       - mongo
-    volumes:
-      - ./mongo-keyfile:/etc/mongo-keyfile:ro
     entrypoint: [
       "/bin/sh",
       "-c",

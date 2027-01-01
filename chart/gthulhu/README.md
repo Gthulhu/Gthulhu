@@ -88,8 +88,10 @@ The chart creates the credentials of an installation on the first install and ke
 |--------|---------|----------|
 | `<release>-manager-auth` | Manager | `session.key`, `manager.key`, `manager.pub`, `admin-email`, `admin-password` |
 | `<release>-node-auth` | Scheduler pods | `manager.pub`, `scheduler.key`, `scheduler.pub` |
+| `<release>-mongodb-auth` | MongoDB, Manager | `MONGO_INITDB_ROOT_USERNAME`, `MONGO_INITDB_ROOT_PASSWORD` |
+| `<release>-mongodb-keyfile` | MongoDB | `keyfile` |
 
-If the release name doesn't contain `gthulhu`, the names start with `<release>-gthulhu`.
+If the release name doesn't contain `gthulhu`, the first two names start with `<release>-gthulhu`.
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
@@ -97,6 +99,10 @@ If the release name doesn't contain `gthulhu`, the names start with `<release>-g
 | `auth.admin.password` | Its password; generated when empty | `""` |
 | `auth.manager.existingSecret` | Your own Secret for the Manager | `""` |
 | `auth.node.existingSecret` | Your own Secret for the scheduler pods | `""` |
+| `mongodb.auth.rootUsername` | Root account of MongoDB | `admin` |
+| `mongodb.auth.rootPassword` | Its password; generated when empty | `""` |
+| `mongodb.auth.existingSecret` | Your own Secret with the root account | `""` |
+| `mongodb.auth.existingKeyfileSecret` | Your own Secret with the keyfile | `""` |
 
 To read the admin password:
 
@@ -104,13 +110,22 @@ To read the admin password:
 kubectl get secret gthulhu-manager-auth -o jsonpath='{.data.admin-password}' | base64 -d
 ```
 
-To replace the keys, delete both Secrets, run `helm upgrade`, then restart both workloads. This signs users out.
+To replace the keys, delete the Secrets `<release>-manager-auth` and `<release>-node-auth`, run `helm upgrade`, then restart both workloads. This signs users out.
 It doesn't change the password of an existing admin account, so pass the current one with
 `--set auth.admin.password=...`.
 
+To change the MongoDB password, run `helm upgrade` with the new `mongodb.auth.rootPassword`, or change your own
+Secret. Then restart MongoDB, which takes over the password from the Secret, and the Manager:
+
+```bash
+kubectl rollout restart statefulset/gthulhu-mongodb deployment/gthulhu-manager
+```
+
+The MongoDB username and password can't contain `/`, `:`, `@` or `%`.
+
 **Argo CD or `helm template`:** tools that only render the chart can't read the stored
-credentials, so they would generate new ones each time. Create the Secrets yourself and set both
-`existingSecret` values:
+credentials, so they would generate new ones each time. Create the Secrets yourself and set the
+four `existing...Secret` values:
 
 ```bash
 openssl genrsa -out session.key 2048
@@ -124,6 +139,10 @@ kubectl create secret generic my-manager-auth \
   --from-literal=admin-password="$(openssl rand -hex 16)"
 kubectl create secret generic my-node-auth \
   --from-file=manager.pub --from-file=scheduler.key --from-file=scheduler.pub
+kubectl create secret generic my-mongodb-auth \
+  --from-literal=MONGO_INITDB_ROOT_USERNAME=admin \
+  --from-literal=MONGO_INITDB_ROOT_PASSWORD="$(openssl rand -hex 16)"
+kubectl create secret generic my-mongodb-keyfile --from-literal=keyfile="$(openssl rand -base64 756)"
 ```
 
 ### Monitoring Configuration

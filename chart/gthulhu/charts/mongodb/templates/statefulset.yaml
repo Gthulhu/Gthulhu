@@ -20,6 +20,8 @@ spec:
       labels:
         {{- include "mongodb.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: mongodb
+      annotations:
+        checksum/setup: {{ .Files.Get "files/setup.js" | sha256sum }}
     spec:
       terminationGracePeriodSeconds: 30
 
@@ -60,7 +62,7 @@ spec:
             - name: mongo
               containerPort: 27017
 
-          # Replica set initialization via postStart lifecycle hook
+          # Sets up the replica set and the root account, see files/setup.js
           lifecycle:
             postStart:
               exec:
@@ -70,76 +72,16 @@ spec:
                   - |
                     set -e
 
-                    # Only initialize on the first pod (mongo-0)
-                    HOSTNAME=$(hostname)
-                    if [ "$HOSTNAME" != "{{ include "mongodb.fullname" . }}-0" ]; then
-                      echo "[postStart] Not the primary pod, skip init"
+                    # "kubectl logs" shows the output, if the container lets us write there.
+                    if (: >/proc/1/fd/1) 2>/dev/null; then exec >/proc/1/fd/1 2>&1; fi
+
+                    if [ "$(hostname)" != "{{ include "mongodb.fullname" . }}-0" ]; then
                       exit 0
                     fi
-
-                    echo "[postStart] Waiting for mongod to be ready..."
-                    until mongosh --host localhost:27017 --quiet --eval 'db.adminCommand({ ping: 1 })' >/dev/null 2>&1; do
+                    until mongosh --quiet --eval 'db.adminCommand({ ping: 1 })' >/dev/null 2>&1; do
                       sleep 2
                     done
-
-                    # Check if we can connect with authentication (existing data)
-                    if mongosh --host localhost:27017 -u "$MONGO_ROOT_USERNAME" -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --quiet --eval 'db.adminCommand({ ping: 1 })' >/dev/null 2>&1; then
-                      echo "[postStart] MongoDB already initialized with auth, checking replica set..."
-                      mongosh --host localhost:27017 -u "$MONGO_ROOT_USERNAME" -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --quiet --eval '
-                        try {
-                          const status = rs.status();
-                          print("Replica set status: " + status.ok);
-                          print("MongoDB already configured, skipping initialization");
-                        } catch (e) {
-                          print("Error checking replica set: " + e.message);
-                        }
-                      '
-                      echo "[postStart] MongoDB initialization complete (existing data)"
-                      exit 0
-                    fi
-
-                    echo "[postStart] Fresh install detected, initializing replica set..."
-                    mongosh --host localhost:27017 --quiet --eval '
-                      try {
-                        rs.status();
-                        print("Replica set already initialized");
-                      } catch (e) {
-                        rs.initiate({
-                          _id: "{{ .Values.replicaSet.name }}",
-                          members: [
-                            { _id: 0, host: "{{ include "mongodb.fullname" . }}-0.{{ include "mongodb.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:27017" }
-                          ]
-                        });
-                        print("Replica set initiated");
-                      }
-
-                      // Wait for primary election
-                      print("Waiting for primary election...");
-                      while (true) {
-                        const hello = db.hello();
-                        if (hello.isWritablePrimary) {
-                          print("Primary is ready");
-                          break;
-                        }
-                        sleep(1000);
-                      }
-
-                      // Create admin user if not exists
-                      db = db.getSiblingDB("admin");
-                      try {
-                        db.getUser("'"$MONGO_ROOT_USERNAME"'");
-                        print("Admin user already exists");
-                      } catch (e) {
-                        db.createUser({
-                          user: "'"$MONGO_ROOT_USERNAME"'",
-                          pwd: "'"$MONGO_ROOT_PASSWORD"'",
-                          roles: [{ role: "root", db: "admin" }]
-                        });
-                        print("Admin user created");
-                      }
-                    '
-
-                    echo "[postStart] MongoDB initialization complete"
+                    mongosh --nodb --quiet /etc/mongo-setup/setup.js
 
           readinessProbe:
             tcpSocket:
@@ -159,8 +101,15 @@ spec:
             - name: mongo-keyfile-processed
               mountPath: /etc/mongo-keyfile
               readOnly: true
+            - name: setup
+              mountPath: /etc/mongo-setup
+              readOnly: true
 
           env:
+            - name: MONGO_REPLICA_SET
+              value: {{ .Values.replicaSet.name | quote }}
+            - name: MONGO_MEMBER_HOST
+              value: "{{ include "mongodb.host" . }}:27017"
             - name: MONGO_ROOT_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -181,8 +130,11 @@ spec:
       volumes:
         - name: keyfile-source
           secret:
-            secretName: {{ include "mongodb.fullname" . }}-keyfile
+            secretName: {{ include "mongodb.keyfileSecretName" . }}
             defaultMode: 0400
+        - name: setup
+          configMap:
+            name: {{ include "mongodb.fullname" . }}-setup
         - name: mongo-keyfile-processed
           emptyDir: {}
 
