@@ -156,7 +156,7 @@ support this chart's credentials.
 {{- end }}
 {{- range $image := list .Values.scheduler.image .Values.scheduler.sidecar.image .Values.manager.image }}
 {{- $tag := toString $image.tag }}
-{{- if and (hasPrefix "ghcr.io/gthulhu/" $image.repository) (regexMatch "^v?[0-9]+\\.[0-9]+(\\.[0-9]+)?$" $tag) }}
+{{- if and (hasPrefix "ghcr.io/gthulhu/" $image.repository) (regexMatch "^v?[0-9]+(\\.[0-9]+){0,2}$" $tag) }}
 {{- if semverCompare "<=2.1.0" $tag }}
 {{- fail (printf "%s:%s is too old for this chart, which needs images newer than 2.1.0. If you didn't set this tag: %s" $image.repository $tag $upgradeHelp) }}
 {{- end }}
