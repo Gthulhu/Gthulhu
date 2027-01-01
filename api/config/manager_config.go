@@ -66,9 +66,11 @@ func (mc MongoDBConfig) GetURI() string {
 }
 
 type KeyConfig struct {
+	// RsaPrivateKeyPem signs the sessions of Manager users.
 	RsaPrivateKeyPem SecretValue `mapstructure:"rsa_private_key_pem"`
-	DMPublicKeyPem   SecretValue `mapstructure:"dm_public_key_pem"`
-	ClientID         string      `mapstructure:"client_id"`
+	// DMPrivateKeyPem signs the Manager's requests to Decision Makers.
+	DMPrivateKeyPem SecretValue `mapstructure:"dm_private_key_pem"`
+	ClientID        string      `mapstructure:"client_id"`
 }
 
 type AccountConfig struct {
@@ -102,6 +104,11 @@ func InitManagerConfig(configName string, configPath string) (ManageConfig, erro
 	viper.SetEnvPrefix("MANAGER")
 	viper.AutomaticEnv()
 	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	// Unmarshal reads an environment variable only for a key that viper knows,
+	// so a config file without these keys would hide them.
+	for _, key := range []string{"key.rsa_private_key_pem", "key.dm_private_key_pem", "account.admin_email", "account.admin_password"} {
+		viper.SetDefault(key, "")
+	}
 	err := viper.ReadInConfig()
 	if err != nil {
 		return cfg, err

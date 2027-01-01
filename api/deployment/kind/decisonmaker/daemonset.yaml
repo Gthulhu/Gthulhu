@@ -59,6 +59,11 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: spec.nodeName
+            - name: DM_TOKEN_MANAGER_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: dm-auth
+                  key: manager.pub
             - name: DM_SERVER_HOST
               value: ":8080"
             - name: DM_LOGGING_LEVEL

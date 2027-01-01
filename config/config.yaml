@@ -38,7 +38,9 @@ simple_scheduler:
 api:
   url: http://127.0.0.1:8080
   interval: 5
-  public_key_path: ./api/config/jwt_public_key.pem
+  # RSA private key that signs API requests. The Decision Maker needs the
+  # matching public key (see api/README.md).
+  private_key_path: ""
   enabled: false
   auth_enabled: true
   mtls:

@@ -2,6 +2,58 @@
 
 Steps for releases that need action from users. `scripts/release.sh notes` puts a version's section at the top of its release notes.
 
+## v3.0.0
+
+### New credentials for the Manager and the Decision Maker
+
+**Who is affected:** everyone. We recommend upgrading soon. Helm users need to check how they pass values. Everyone who runs the services without the chart, or calls the Decision Maker directly, needs to change their configuration.
+
+**What changed:**
+
+- Every installation now has its own keys. The sample keys, mTLS certificates and admin password from earlier releases are no longer accepted.
+- The Manager and the scheduler sign their requests to the Decision Maker with their own private keys. `POST /api/v1/auth/token` on the Decision Maker is gone.
+- The admin account of the Manager can be set with `auth.admin.email` and `auth.admin.password`.
+
+**With Helm:**
+
+1. Upgrade the chart and the images together, with your values file:
+
+   ```bash
+   helm upgrade gthulhu <chart> -f my-values.yaml
+   ```
+
+   - **Don't use `--reuse-values`.** It keeps the old images, so the chart stops with an error and changes nothing. Use `--reset-then-reuse-values` (Helm 3.14 or newer) instead.
+   - If you set image tags yourself, change them to this release. The chart rejects Gthulhu images up to 2.1.0. It can't check images from your own registry or tags such as `latest`.
+   - If you use Argo CD or another tool that only renders the chart, [create the Secrets yourself](chart/gthulhu/README.md#credentials) first.
+
+2. If you use mTLS with the certificates from the repository's `chart/gthulhu/certs`, generate your own with `gen-mtls-certs.sh` and pass them in the same upgrade. The services don't start with the old CA.
+3. Sign in again. If your admin account still had the sample password, it now has the generated one:
+
+   ```bash
+   kubectl get secret gthulhu-manager-auth -o jsonpath='{.data.admin-password}' | base64 -d
+   ```
+
+   An admin password that you changed stays as it is.
+
+Until the rollout finishes, the Manager can't reach nodes that still run the old version. It sends their strategies again once they are updated. New images with an old chart don't start, because the old chart doesn't provide the keys.
+
+**Without Helm:** generate keys as described in [api/README.md](api/README.md#keys), then change these settings:
+
+| Where | Old | New |
+|---|---|---|
+| Manager | `key.dm_public_key_pem` | `key.dm_private_key_pem` |
+| Manager | `key.rsa_private_key_pem`, `account.admin_password` | same names, but your own values are required |
+| Decision Maker | `token.rsa_private_key_pem`, `token.token_duration_hr` | `token.manager_public_key_pem`, `token.scheduler_public_key_pem` |
+| Scheduler | `api.public_key_path` | `api.private_key_path` |
+
+**If you call the Decision Maker directly:** use the Manager's API instead. The Manager's own login hasn't changed.
+
+To check that every node runs the new version:
+
+```bash
+kubectl get pods -l app=decisionmaker -o jsonpath='{range .items[*]}{.spec.nodeName}{" "}{.spec.containers[*].image}{"\n"}{end}'
+```
+
 ## v2.1.0
 
 ### Control API listens on localhost by default (#226)

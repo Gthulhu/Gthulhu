@@ -109,35 +109,22 @@ func Run(args []string) error {
 	slog.Info("Scheduler configuration", "SliceNsDefault", sliceNsDefault, "SliceNsMin", sliceNsMin)
 	cfg.Api.Interval = policy.NormalizeAPIInterval(cfg.Api.Interval, cfg.Api.Enabled)
 	pluginConfig := buildPluginConfig(cfg)
-	var strategyClient *gthulhu.JWTClient
-	if cfg.Scheduler.KernelMode && pluginConfig.Mode == "gthulhu" {
-		// The pinned plugin's API conversion drops node-policy provenance.
-		// Own the kernel-mode fetch, but keep the plugin's metrics behavior.
-		apiConfig := pluginConfig.APIConfig
-		pluginConfig.APIConfig.Enabled = false
-		if apiConfig.Enabled && apiConfig.PublicKeyPath != "" && apiConfig.BaseURL != "" {
-			strategyClient, err = gthulhu.NewJWTClient(apiConfig.PublicKeyPath, apiConfig.BaseURL, apiConfig.AuthEnabled, apiConfig.MTLS)
-			if err != nil {
-				return fmt.Errorf("failed to create kernel strategies client: %w", err)
-			}
+	var apiClient *dmClient
+	if pluginConfig.Mode == "gthulhu" {
+		if apiClient, err = newDMClient(cfg.Api); err != nil {
+			return fmt.Errorf("failed to create Decision Maker client: %w", err)
 		}
 	}
 	p, err = pluginFactory.New(ctx, pluginConfig)
 	if err != nil {
 		return fmt.Errorf("failed to create plugin: %w", err)
 	}
-	if strategyClient != nil {
-		// The JWT client holds mutable token state, so give metrics its own.
+	if apiClient != nil && !cfg.Scheduler.KernelMode {
 		g, ok := p.(*gthulhu.GthulhuPlugin)
 		if !ok {
-			return fmt.Errorf("expected Gthulhu plugin for kernel strategies, got %T", p)
+			return fmt.Errorf("expected Gthulhu plugin for strategies, got %T", p)
 		}
-		if err := g.InitJWTClient(cfg.Api.PublicKeyPath, cfg.Api.Url, cfg.Api.AuthEnabled, pluginConfig.APIConfig.MTLS); err != nil {
-			return fmt.Errorf("failed to create metrics JWT client: %w", err)
-		}
-		if err := g.InitMetricsClient(cfg.Api.Url); err != nil {
-			return fmt.Errorf("failed to create metrics client: %w", err)
-		}
+		go pollPluginStrategies(ctx, apiClient, cfg.Api.Url, time.Duration(cfg.Api.Interval)*time.Second, g.UpdateStrategyMap)
 	}
 
 	bpfModule := core.LoadSched("main.bpf.o")
@@ -252,7 +239,7 @@ func Run(args []string) error {
 						slog.Warn("json.Marshal failed", "error", err)
 					} else {
 						slog.Info("bss data", "data", string(b))
-						if cfg.Api.Enabled {
+						if apiClient != nil {
 							metricsData := gthulhu.BssData{
 								UserschedLastRunAt: bss.Usersched_last_run_at,
 								NrQueued:           bss.Nr_queued,
@@ -266,7 +253,9 @@ func Run(args []string) error {
 								NrFailedDispatches: bss.Nr_failed_dispatches,
 								NrSchedCongested:   bss.Nr_sched_congested,
 							}
-							p.SendMetrics(metricsData)
+							if err := apiClient.sendMetrics(cfg.Api.Url, metricsData); err != nil {
+								slog.Warn("Failed to send metrics", "error", err)
+							}
 						}
 					}
 				}
@@ -293,15 +282,15 @@ func Run(args []string) error {
 
 	if cfg.Scheduler.KernelMode {
 		var latest atomic.Pointer[kernelSnapshot]
-		if strategyClient != nil {
-			go pollKernelStrategies(ctx, strategyClient, cfg.Api.Url, time.Duration(cfg.Api.Interval)*time.Second, &latest)
+		if apiClient != nil {
+			go pollKernelStrategies(ctx, apiClient, cfg.Api.Url, time.Duration(cfg.Api.Interval)*time.Second, &latest)
 		}
 		priorities := kernelPriorityTasks{writer: bpfModule, lookup: readPriorityTask, startTime: readTaskStartTime, logger: slog.Default()}
 		// An unverifiable rollback ends the scheduler: detaching sched_ext
 		// returns every task to the default scheduler.
 		priorities.forceFallback = cancel
 		var audit *mapAuditor
-		if strategyClient != nil {
+		if apiClient != nil {
 			// Only the snapshot path tracks the full desired state; with the
 			// plugin path every entry would look unexplained.
 			audit = &mapAuditor{
@@ -312,7 +301,7 @@ func Run(args []string) error {
 			}
 		}
 		for {
-			if strategyClient != nil {
+			if apiClient != nil {
 				if snapshot := latest.Swap(nil); snapshot != nil {
 					priorities.removals = snapshot.removals
 					priorities.reconcile(snapshot.strategies)

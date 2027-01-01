@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -16,25 +17,26 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	cache "github.com/Code-Hex/go-generics-cache"
 	"github.com/Gthulhu/api/config"
 	dmdomain "github.com/Gthulhu/api/decisionmaker/domain"
 	"github.com/Gthulhu/api/manager/domain"
+	"github.com/Gthulhu/api/pkg/dmauth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 func TestNodePolicyPreviewAndPushSendGeneration(t *testing.T) {
-	const cachedToken = "cached-token"
 	id := bson.NewObjectID()
 	want := dmdomain.NodePolicy{PolicyID: id.Hex(), Node: "node-a", NodeID: "node-a", Generation: 15, CommandRegex: "^worker$"}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "Bearer "+cachedToken, r.Header.Get("Authorization"))
+		assertManagerToken(t, r)
 		assert.Equal(t, "application/json", r.Header.Get("Content-Type"))
 		switch r.URL.Path {
 		case "/api/v1/node-scheduling-policies/preview":
@@ -56,7 +58,7 @@ func TestNodePolicyPreviewAndPushSendGeneration(t *testing.T) {
 	}))
 	defer server.Close()
 	dm := newDecisionMakerPodFromServerURL(t, server.URL)
-	client := newDecisionMakerClientWithCachedToken(dm.NodeID, cachedToken, server.Client())
+	client := newTestDecisionMakerClient(t, server.Client())
 	preview, err := client.PreviewNodeSchedulingPolicy(context.Background(), dm, dmdomain.NodePolicyPreviewRequest{Policy: &want})
 	require.NoError(t, err)
 	assert.Equal(t, []dmdomain.TaskInfo{{Node: "node-a", TID: 4, StartTime: 10}}, preview.MatchedTasks)
@@ -67,20 +69,19 @@ func TestNodePolicyPreviewAndPushSendGeneration(t *testing.T) {
 }
 
 func TestGetIntentMerkleRootSuccess(t *testing.T) {
-	const cachedToken = "cached-token"
 	const rootHash = "root-hash-123"
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodGet, r.Method)
 		assert.Equal(t, "/api/v1/intents/merkle", r.URL.Path)
-		assert.Equal(t, "Bearer "+cachedToken, r.Header.Get("Authorization"))
+		assertManagerToken(t, r)
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"success":true,"data":{"rootHash":"` + rootHash + `"},"timestamp":"2026-01-01T00:00:00Z"}`))
 	}))
 	defer server.Close()
 
 	dm := newDecisionMakerPodFromServerURL(t, server.URL)
-	client := newDecisionMakerClientWithCachedToken(dm.NodeID, cachedToken, server.Client())
+	client := newTestDecisionMakerClient(t, server.Client())
 
 	got, err := client.GetIntentMerkleRoot(context.Background(), dm)
 	require.NoError(t, err)
@@ -94,7 +95,7 @@ func TestGetIntentMerkleRootNonOKStatus(t *testing.T) {
 	defer server.Close()
 
 	dm := newDecisionMakerPodFromServerURL(t, server.URL)
-	client := newDecisionMakerClientWithCachedToken(dm.NodeID, "cached-token", server.Client())
+	client := newTestDecisionMakerClient(t, server.Client())
 
 	_, err := client.GetIntentMerkleRoot(context.Background(), dm)
 	require.Error(t, err)
@@ -109,7 +110,7 @@ func TestGetIntentMerkleRootEmptyData(t *testing.T) {
 	defer server.Close()
 
 	dm := newDecisionMakerPodFromServerURL(t, server.URL)
-	client := newDecisionMakerClientWithCachedToken(dm.NodeID, "cached-token", server.Client())
+	client := newTestDecisionMakerClient(t, server.Client())
 
 	_, err := client.GetIntentMerkleRoot(context.Background(), dm)
 	require.Error(t, err)
@@ -117,19 +118,18 @@ func TestGetIntentMerkleRootEmptyData(t *testing.T) {
 }
 
 func TestApplyRuntimeConfigSuccess(t *testing.T) {
-	const cachedToken = "cached-token"
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodPost, r.Method)
 		assert.Equal(t, "/api/v1/runtime-config", r.URL.Path)
-		assert.Equal(t, "Bearer "+cachedToken, r.Header.Get("Authorization"))
+		assertManagerToken(t, r)
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"success":true}`))
 	}))
 	defer server.Close()
 
 	dm := newDecisionMakerPodFromServerURL(t, server.URL)
-	client := newDecisionMakerClientWithCachedToken(dm.NodeID, cachedToken, server.Client())
+	client := newTestDecisionMakerClient(t, server.Client())
 
 	err := client.ApplyRuntimeConfig(context.Background(), dm, domain.RuntimeSchedulerConfig{
 		ConfigVersion:     "v1",
@@ -145,19 +145,18 @@ func TestApplyRuntimeConfigSuccess(t *testing.T) {
 }
 
 func TestGetRuntimeConfigStatusSuccess(t *testing.T) {
-	const cachedToken = "cached-token"
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodGet, r.Method)
 		assert.Equal(t, "/api/v1/runtime-config", r.URL.Path)
-		assert.Equal(t, "Bearer "+cachedToken, r.Header.Get("Authorization"))
+		assertManagerToken(t, r)
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"success":true,"data":{"configVersion":"v2","applied":true}}`))
 	}))
 	defer server.Close()
 
 	dm := newDecisionMakerPodFromServerURL(t, server.URL)
-	client := newDecisionMakerClientWithCachedToken(dm.NodeID, cachedToken, server.Client())
+	client := newTestDecisionMakerClient(t, server.Client())
 
 	result, err := client.GetRuntimeConfigStatus(context.Background(), dm)
 	require.NoError(t, err)
@@ -166,13 +165,48 @@ func TestGetRuntimeConfigStatusSuccess(t *testing.T) {
 	assert.True(t, result.Success)
 }
 
-func newDecisionMakerClientWithCachedToken(nodeID, token string, httpClient *http.Client) *DecisionMakerClient {
-	tokenCache := cache.New[string, string]()
-	tokenCache.Set(nodeID, token)
-	return &DecisionMakerClient{
-		Client:     httpClient,
-		tokenCache: tokenCache,
+var testKey = sync.OnceValue(func() *rsa.PrivateKey {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
 	}
+	return key
+})
+
+func testKeyConfig(t *testing.T) config.KeyConfig {
+	t.Helper()
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(testKey())})
+	return config.KeyConfig{DMPrivateKeyPem: config.SecretValue(keyPEM), ClientID: "test"}
+}
+
+// assertManagerToken checks the request the way the Decision Maker does.
+func assertManagerToken(t *testing.T, r *http.Request) {
+	t.Helper()
+	der, err := x509.MarshalPKIXPublicKey(&testKey().PublicKey)
+	if !assert.NoError(t, err) {
+		return
+	}
+	verifier, err := dmauth.NewVerifier("node-1", string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})), "")
+	if !assert.NoError(t, err) {
+		return
+	}
+	caller, _, err := verifier.Verify(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	assert.NoError(t, err)
+	assert.Equal(t, dmauth.Manager, caller)
+}
+
+func newTestDecisionMakerClient(t *testing.T, httpClient *http.Client) *DecisionMakerClient {
+	t.Helper()
+	c, err := NewDecisionMakerClient(testKeyConfig(t), config.MTLSConfig{})
+	require.NoError(t, err)
+	client := c.(*DecisionMakerClient)
+	client.Client = httpClient
+	return client
+}
+
+func TestNewDecisionMakerClientRequiresKey(t *testing.T) {
+	_, err := NewDecisionMakerClient(config.KeyConfig{}, config.MTLSConfig{})
+	assert.ErrorContains(t, err, "dm_private_key_pem")
 }
 
 func newDecisionMakerPodFromServerURL(t *testing.T, rawURL string) *domain.DecisionMakerPod {
@@ -192,7 +226,7 @@ func newDecisionMakerPodFromServerURL(t *testing.T, rawURL string) *domain.Decis
 }
 
 func TestNewDecisionMakerClientMTLSDisabled(t *testing.T) {
-	keyConfig := config.KeyConfig{}
+	keyConfig := testKeyConfig(t)
 	mtlsCfg := config.MTLSConfig{Enable: false}
 
 	c, err := NewDecisionMakerClient(keyConfig, mtlsCfg)
@@ -211,7 +245,7 @@ func TestNewDecisionMakerClientMTLSBadCert(t *testing.T) {
 		KeyPem:  "not-valid-pem",
 		CAPem:   "not-valid-pem",
 	}
-	_, err := NewDecisionMakerClient(config.KeyConfig{}, mtlsCfg)
+	_, err := NewDecisionMakerClient(testKeyConfig(t), mtlsCfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "load mTLS client certificate")
 }
@@ -225,7 +259,7 @@ func TestNewDecisionMakerClientMTLSBadCA(t *testing.T) {
 		KeyPem:  config.SecretValue(certs.keyPEM),
 		CAPem:   config.SecretValue("not-a-valid-ca-pem"),
 	}
-	_, err := NewDecisionMakerClient(config.KeyConfig{}, mtlsCfg)
+	_, err := NewDecisionMakerClient(testKeyConfig(t), mtlsCfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "parse mTLS CA certificate")
 }
@@ -239,7 +273,7 @@ func TestDecisionMakerClientMTLSEnabled(t *testing.T) {
 		KeyPem:  config.SecretValue(certs.keyPEM),
 		CAPem:   config.SecretValue(certs.caPEM),
 	}
-	c, err := NewDecisionMakerClient(config.KeyConfig{}, mtlsCfg)
+	c, err := NewDecisionMakerClient(testKeyConfig(t), mtlsCfg)
 	require.NoError(t, err)
 	require.NotNil(t, c)
 
@@ -249,7 +283,6 @@ func TestDecisionMakerClientMTLSEnabled(t *testing.T) {
 }
 
 func TestDecisionMakerClientMTLSEndToEnd(t *testing.T) {
-	const cachedToken = "cached-token"
 	const rootHash = "mtls-root-hash"
 
 	certs := generateTestCerts(t)
@@ -280,16 +313,12 @@ func TestDecisionMakerClientMTLSEndToEnd(t *testing.T) {
 		KeyPem:  config.SecretValue(certs.keyPEM),
 		CAPem:   config.SecretValue(certs.caPEM),
 	}
-	c, err := NewDecisionMakerClient(config.KeyConfig{}, mtlsCfg)
+	c, err := NewDecisionMakerClient(testKeyConfig(t), mtlsCfg)
 	require.NoError(t, err)
 
 	dm := newDecisionMakerPodFromServerURL(t, server.URL)
 
-	// Inject cached token so GetIntentMerkleRoot skips GetToken
-	dc := c.(*DecisionMakerClient)
-	dc.tokenCache.Set(dm.NodeID, cachedToken)
-
-	got, err := dc.GetIntentMerkleRoot(context.Background(), dm)
+	got, err := c.GetIntentMerkleRoot(context.Background(), dm)
 	require.NoError(t, err)
 	assert.Equal(t, rootHash, got)
 }
@@ -420,7 +449,7 @@ func TestGetRuntimeConfigStatusDuringForcedFallback(t *testing.T) {
 	}))
 	defer server.Close()
 	dm := newDecisionMakerPodFromServerURL(t, server.URL)
-	client := newDecisionMakerClientWithCachedToken(dm.NodeID, "token", server.Client())
+	client := newTestDecisionMakerClient(t, server.Client())
 	got, err := client.GetRuntimeConfigStatus(context.Background(), dm)
 	require.NoError(t, err)
 	require.True(t, got.Success)

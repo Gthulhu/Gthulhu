@@ -16,7 +16,6 @@ import (
 	"github.com/Gthulhu/Gthulhu/internal/schedext"
 	"github.com/Gthulhu/Gthulhu/internal/scheduler/policy"
 	"github.com/Gthulhu/Gthulhu/internal/scx"
-	"github.com/Gthulhu/plugin/plugin/gthulhu"
 )
 
 const (
@@ -133,17 +132,11 @@ func runSCXScheduler(ctx context.Context, cfg *config.Config) error {
 
 	var latest atomic.Pointer[kernelSnapshot]
 	snapReady := make(chan struct{}, 1)
-	if scxAPIPollingEnabled(cfg.Api) {
-		pluginCfg := buildPluginConfig(cfg)
-		strategyClient, err := gthulhu.NewJWTClient(
-			pluginCfg.APIConfig.PublicKeyPath,
-			pluginCfg.APIConfig.BaseURL,
-			pluginCfg.APIConfig.AuthEnabled,
-			pluginCfg.APIConfig.MTLS,
-		)
-		if err != nil {
-			return fmt.Errorf("create strategy client for scx_layered: %w", err)
-		}
+	strategyClient, err := newDMClient(cfg.Api)
+	if err != nil {
+		return fmt.Errorf("create strategy client for scx_layered: %w", err)
+	}
+	if strategyClient != nil {
 		go pollSCXStrategies(runCtx, strategyClient, cfg.Api.Url, interval, &latest, snapReady)
 	} else {
 		slog.Info("scx_layered running without Decision Maker API polling (api disabled or incomplete)")
@@ -192,16 +185,6 @@ func runSCXScheduler(ctx context.Context, cfg *config.Config) error {
 		case <-ticker.C:
 		}
 	}
-}
-
-func scxAPIPollingEnabled(api config.ApiConfig) bool {
-	if !api.Enabled || strings.TrimSpace(api.Url) == "" {
-		return false
-	}
-	if api.AuthEnabled && strings.TrimSpace(api.PublicKeyPath) == "" {
-		return false
-	}
-	return true
 }
 
 func pollSCXStrategies(ctx context.Context, client strategyHTTPClient, baseURL string, interval time.Duration, latest *atomic.Pointer[kernelSnapshot], notify chan<- struct{}) {

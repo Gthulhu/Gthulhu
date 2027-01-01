@@ -29,7 +29,7 @@ func TestExplainConfigContainsAllKeys(t *testing.T) {
 		"builtin_idle",
 		"api.url",
 		"api.interval",
-		"api.public_key_path",
+		"api.private_key_path",
 		"api.enabled",
 		"api.auth_enabled",
 		"api.mtls.enable",

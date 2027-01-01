@@ -1,107 +1,55 @@
 package rest
 
 import (
-	"crypto/rsa"
 	"encoding/json"
-	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/Gthulhu/api/config"
+	"github.com/Gthulhu/api/pkg/dmauth"
 	"github.com/Gthulhu/api/pkg/logger"
-	"github.com/Gthulhu/api/pkg/util"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func GetJwtAuthMiddleware(tokenConfig config.TokenConfig) (func(next http.Handler) http.Handler, error) {
-	rasKey, err := util.InitRSAPrivateKey(string(tokenConfig.RsaPrivateKeyPem))
+// authMiddleware returns a middleware that lets only the given callers through.
+type authMiddleware func(allowed ...dmauth.Caller) func(http.Handler) http.Handler
+
+func newAuthMiddleware(tokenConfig config.TokenConfig) (authMiddleware, error) {
+	verifier, err := dmauth.NewVerifier(os.Getenv("NODE_NAME"), tokenConfig.ManagerPublicKeyPem.Value(), tokenConfig.SchedulerPublicKeyPem.Value())
 	if err != nil {
 		return nil, err
 	}
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// Skip auth for OPTIONS requests, health check, root endpoint, token endpoint, and static files
-			if r.Method == "OPTIONS" ||
-				r.URL.Path == "/health" ||
-				r.URL.Path == "/" ||
-				r.URL.Path == "/api/v1/auth/token" ||
-				strings.HasPrefix(r.URL.Path, "/static/") {
-				next.ServeHTTP(w, r)
-				return
-			}
-
-			// Extract token from Authorization header
-			authHeader := r.Header.Get("Authorization")
-			if authHeader == "" {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusUnauthorized)
-				if err := json.NewEncoder(w).Encode(ErrorResponse{
-					Success: false,
-					Error:   "Authorization header is required",
-				}); err != nil {
-					logger.Logger(r.Context()).Error().Err(err).Msg("Failed to write unauthorized response")
+	return func(allowed ...dmauth.Caller) func(http.Handler) http.Handler {
+		return func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+				if !ok {
+					writeAuthError(w, r, http.StatusUnauthorized, "Authorization header must be 'Bearer <token>'")
+					return
 				}
-				return
-			}
-
-			// Check Bearer token format
-			const bearerSchema = "Bearer "
-			if !strings.HasPrefix(authHeader, bearerSchema) {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusUnauthorized)
-				if err := json.NewEncoder(w).Encode(ErrorResponse{
-					Success: false,
-					Error:   "Authorization header must start with 'Bearer '",
-				}); err != nil {
-					logger.Logger(r.Context()).Error().Err(err).Msg("Failed to write unauthorized response")
+				caller, claims, err := verifier.Verify(token)
+				if err != nil {
+					logger.Logger(r.Context()).Warn().Err(err).Msg("rejected Decision Maker token")
+					writeAuthError(w, r, http.StatusUnauthorized, "Invalid or expired token")
+					return
 				}
-				return
-			}
-
-			tokenString := authHeader[len(bearerSchema):]
-
-			// Validate JWT token
-			claims, err := validateJWT(rasKey, tokenString)
-			if err != nil {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusUnauthorized)
-				if err := json.NewEncoder(w).Encode(ErrorResponse{
-					Success: false,
-					Error:   "Invalid or expired token: " + err.Error(),
-				}); err != nil {
-					logger.Logger(r.Context()).Error().Err(err).Msg("Failed to write unauthorized response")
+				for _, c := range allowed {
+					if c == caller {
+						logger.Logger(r.Context()).Debug().Str("caller", string(caller)).Str("client_id", claims.ClientID).Msg("token verified")
+						next.ServeHTTP(w, r)
+						return
+					}
 				}
-				return
-			}
-
-			logger.Logger(r.Context()).Info().Str("client_id", claims.ClientID).Msg("JWT token validated successfully")
-			next.ServeHTTP(w, r)
-		})
+				writeAuthError(w, r, http.StatusForbidden, "This caller may not use this endpoint")
+			})
+		}
 	}, nil
 }
 
-// Claims represents JWT token claims
-type Claims struct {
-	ClientID string `json:"client_id"`
-	jwt.RegisteredClaims
-}
-
-// validateJWT validates a JWT token and returns the claims
-func validateJWT(rasKey *rsa.PrivateKey, tokenString string) (*Claims, error) {
-	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodRSA); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
-		}
-		return &rasKey.PublicKey, nil
-	})
-
-	if err != nil {
-		return nil, err
+func writeAuthError(w http.ResponseWriter, r *http.Request, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(ErrorResponse{Success: false, Error: message}); err != nil {
+		logger.Logger(r.Context()).Error().Err(err).Msg("Failed to write authentication error")
 	}
-
-	if claims, ok := token.Claims.(*Claims); ok && token.Valid {
-		return claims, nil
-	}
-
-	return nil, fmt.Errorf("invalid token")
 }

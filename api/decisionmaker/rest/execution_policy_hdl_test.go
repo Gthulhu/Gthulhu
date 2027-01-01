@@ -1,20 +1,13 @@
 package rest
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/Gthulhu/api/config"
-	"github.com/Gthulhu/api/decisionmaker/service"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/Gthulhu/api/pkg/dmauth"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,25 +34,11 @@ const (
 		"measure":{"backgroundBudgetNs":0,"feederWaitRatioBudget":0}}`
 )
 
-// newTestServer returns the real routes, including auth, and a valid token.
+// newTestServer returns the real routes, including auth, and a Manager token.
 func newTestServer(t *testing.T) (*echo.Echo, string) {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
-	h := &Handler{
-		Service:     &service.Service{},
-		TokenConfig: config.TokenConfig{RsaPrivateKeyPem: config.SecretValue(keyPEM)},
-	}
-	engine := echo.New()
-	require.NoError(t, h.SetupRoutes(engine))
-
-	token, err := jwt.NewWithClaims(jwt.SigningMethodRS256, Claims{
-		ClientID:         "test",
-		RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))},
-	}).SignedString(key)
-	require.NoError(t, err)
-	return engine, token
+	engine, keys := newAuthTestServer(t)
+	return engine, keys.token(t, dmauth.Manager, testNode)
 }
 
 // send returns the status code and the response's data field as raw JSON.

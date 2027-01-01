@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/rsa"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,21 +28,15 @@ import (
 
 type Params struct {
 	fx.In
-	TokenConfig  config.TokenConfig
 	DaemonConfig config.DaemonConfig
 }
 
 func NewService(params Params) (*Service, error) {
-	privateKey, err := util.InitRSAPrivateKey(string(params.TokenConfig.RsaPrivateKeyPem))
-	if err != nil {
-		return nil, fmt.Errorf("failed to initialize JWT private key: %v", err)
-	}
 	machineID := util.GetMachineID()
 	svc := &Service{
 		schedulingIntentsMap: util.NewGenericMap[string, []*domain.SchedulingIntents](),
 		metricCollector:      NewMetricCollector(machineID),
 		podSchedCollector:    NewPodSchedMetricCollector(machineID),
-		jwtPrivateKey:        privateKey,
 		daemonEndpoint:       strings.TrimRight(params.DaemonConfig.Endpoint, "/"),
 		daemonHTTPClient: &http.Client{
 			Timeout: time.Duration(max(params.DaemonConfig.TimeoutSec, 5)) * time.Second,
@@ -55,7 +48,7 @@ func NewService(params Params) (*Service, error) {
 		svc.daemonEndpoint = "http://127.0.0.1:18080"
 	}
 
-	err = prometheus.Register(svc.metricCollector)
+	err := prometheus.Register(svc.metricCollector)
 	if err != nil {
 		return nil, fmt.Errorf("failed to register metric collector: %v", err)
 	}
@@ -83,8 +76,6 @@ type Service struct {
 	schedulingIntentsMap *util.GenericMap[string, []*domain.SchedulingIntents]
 	metricCollector      *MetricCollector
 	podSchedCollector    *PodSchedMetricCollector
-	jwtPrivateKey        *rsa.PrivateKey
-	tokenConfig          config.TokenConfig
 	intentCacheMu        sync.RWMutex
 	intentCache          []*domain.Intent
 	intentMerkleRoot     *util.MerkleNode
