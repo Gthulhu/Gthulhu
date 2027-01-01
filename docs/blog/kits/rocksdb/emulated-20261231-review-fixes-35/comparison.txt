@@ -1,0 +1,62 @@
+QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements
+Median change; (n/m lower) counts repetitions. 3 = 3 vCPUs, 4 = 4 vCPUs
+
+gthulhu-kernel against eevdf-weighted
+  rocksdb/3: p99 -34.3% (10/10 lower), p99.9 -47.1%, helpers -, batch -1.2%
+  rocksdb/4: p99 -20.3% (10/10 lower), p99.9 -32.4%, helpers -, batch -4.9%
+    => BEATS
+
+gthulhu-kernel-boost against eevdf-weighted
+  rocksdb/3: p99 -49.8% (10/10 lower), p99.9 -53.9%, helpers -, batch +9.6%
+  rocksdb/4: p99 -18.9% (10/10 lower), p99.9 -29.5%, helpers -, batch -2.7%
+    => BEATS
+
+gthulhu-kernel against before
+  rocksdb/3: p99 -3.4% (7/10 lower), p99.9 -15.5%, helpers -, batch +0.2%
+  rocksdb/4: p99 -4.3% (7/10 lower), p99.9 -10.6%, helpers -, batch +0.1%
+    => TIE
+
+gthulhu-kernel-boost against before-boost
+  rocksdb/3: p99 -9.9% (9/10 lower), p99.9 -4.3%, helpers -, batch +15.4%
+  rocksdb/4: p99 -1.5% (6/10 lower), p99.9 +3.3%, helpers -, batch +7.3%
+    => TIE
+
+gthulhu-kernel against equal-only
+  rocksdb/3: p99 +5.7% (5/10 lower), p99.9 -0.1%, helpers -, batch +3.4%
+  rocksdb/4: p99 -1.4% (5/10 lower), p99.9 -1.7%, helpers -, batch -0.1%
+    => TIE
+
+equal-only against before
+  rocksdb/3: p99 -8.6% (7/10 lower), p99.9 -15.4%, helpers -, batch -3.1%
+  rocksdb/4: p99 -2.9% (6/10 lower), p99.9 -9.0%, helpers -, batch +0.2%
+    => TIE
+
+gthulhu-user against before-user
+  rocksdb/3: p99 -52.1% (10/10 lower), p99.9 -86.4%, helpers -, batch -14.1%
+  rocksdb/4: p99 -48.2% (10/10 lower), p99.9 -86.7%, helpers -, batch -20.9%
+    => BEATS
+
+gthulhu-user-boost against before-user-boost
+  rocksdb/3: p99 -22.3% (10/10 lower), p99.9 -73.3%, helpers -, batch -33.1%
+  rocksdb/4: p99 -34.0% (10/10 lower), p99.9 -83.0%, helpers -, batch -20.1%
+    => BEATS
+
+gthulhu-user against eevdf-weighted
+  rocksdb/3: p99 +17.2% (2/10 lower), p99.9 +6.7%, helpers -, batch -40.6%
+  rocksdb/4: p99 +22.4% (1/10 lower), p99.9 +14.1%, helpers -, batch -36.2%
+    => LOSES
+
+gthulhu-user-boost against eevdf-weighted
+  rocksdb/3: p99 +42.0% (0/10 lower), p99.9 +19.3%, helpers -, batch -49.4%
+  rocksdb/4: p99 +29.1% (0/10 lower), p99.9 +33.9%, helpers -, batch -34.2%
+    => LOSES
+
+gthulhu-user against gthulhu-kernel
+  rocksdb/3: p99 +78.3% (0/10 lower), p99.9 +101.6%, helpers -, batch -39.8%
+  rocksdb/4: p99 +53.6% (0/10 lower), p99.9 +68.8%, helpers -, batch -32.9%
+    => LOSES
+
+gthulhu-user-boost against gthulhu-kernel-boost
+  rocksdb/3: p99 +182.8% (0/10 lower), p99.9 +158.9%, helpers -, batch -53.8%
+  rocksdb/4: p99 +59.2% (0/10 lower), p99.9 +90.0%, helpers -, batch -32.4%
+    => LOSES

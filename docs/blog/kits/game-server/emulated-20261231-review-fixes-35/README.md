@@ -1,8 +1,47 @@
-# Fourth round, sessions for qumun#35
+# Game server: qumun#35 with the review fixes, fourth round
 
-> **QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements.**
-> QEMU 8.2.2, guest kernel 7.0.0-56-generic, 3 vCPUs (`3cpu`) or 4 vCPUs (`4cpu`).
+> **QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements**
 
-Raw data, saved as the sessions finish. The builds, arms, seeds and criteria are
-in the "Fourth round" part of [weight-plan.txt](../../weight-plan.txt), which was
-committed before the first run. The evaluation follows when all sessions are done.
+QEMU 8.2.2 (TCG), guest kernel `7.0.0-56-generic`, one guest with 3 and one with 4 vCPUs on a 4-CPU container.
+100 runs of 60 s, 5 repetitions per arm and guest, all valid, no ejections. The builds, arms, seeds and criteria are in the
+[plan](../../weight-plan.txt), committed before the first run. **[The results of all cases and what they mean are here](../../fourth-round.md).**
+They replace the [third round](../emulated-20261230-cpu-weight-3).
+
+`before*` is [Gthulhu/qumun#34](https://github.com/Gthulhu/qumun/pull/34) at `9516db2`, `gthulhu-*` is [Gthulhu/qumun#35](https://github.com/Gthulhu/qumun/pull/35) at
+`9e64f93`, and `equal-only` is the latter without gate A. Neither is merged. Every comparison is in [`comparison.txt`](comparison.txt).
+
+Median of the repetitions, [min, max].
+
+## 3 vCPUs
+
+*QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements*
+
+| arm | runs | tick_p50_us | tick_p99_us | tick_p999_us | overrun_pct | helper_units_per_s | batch_units_per_s | gthulhu_cpu_pct |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| eevdf-weighted | 5 | 6,642 [6,479, 7,413] | 29,898 [19,980, 47,856] | 61,998 [50,491, 121,538] | 5.443 [2.786, 10.96] | 1,294 [1,217, 1,389] | 1,182 [996.1, 1,300] | - |
+| before | 5 | 5,660 [5,284, 6,186] | 13,974 [12,393, 16,505] | 20,357 [18,352, 27,575] | 0.586 [0.299, 1.211] | 1,457 [1,396, 1,551] | 1,009 [846.5, 1,212] | 0.52 [0.45, 0.57] |
+| equal-only | 5 | 5,599 [5,049, 6,277] | 13,505 [10,587, 25,071] | 27,172 [13,042, 66,808] | 0.521 [0.013, 2.76] | 1,383 [1,261, 1,498] | 997.1 [755.3, 1,292] | 0.58 [0.48, 0.63] |
+| gthulhu-kernel | 5 | 5,324 [5,115, 5,455] | 12,708 [12,142, 13,678] | 18,434 [17,322, 22,581] | 0.339 [0.234, 0.378] | 1,377 [1,346, 1,417] | 1,162 [1,068, 1,266] | 0.55 [0.5, 0.58] |
+| before-boost | 5 | 4,903 [4,734, 5,929] | 12,000 [10,014, 14,035] | 19,410 [13,516, 22,361] | 0.26 [0.026, 0.469] | 1,481 [1,241, 1,535] | 1,125 [638.9, 1,240] | 3.18 [2.77, 4.05] |
+| gthulhu-kernel-boost | 5 | 5,205 [5,072, 5,778] | 13,260 [12,236, 14,954] | 17,266 [16,639, 26,861] | 0.26 [0.156, 0.703] | 1,279 [1,179, 1,303] | 1,057 [812.9, 1,108] | 3.48 [3.32, 3.8] |
+| before-user | 5 | 220,911 [42,196, 25,244,115] | 31,483,295 [8,988,821, 35,513,736] | 31,924,133 [9,413,701, 35,909,682] | 88.71 [83.61, 100] | 876.1 [818.8, 893.9] | 1,025 [934.7, 1,124] | 38.17 [36.93, 42.12] |
+| gthulhu-user | 5 | 8,473 [7,909, 8,829] | 35,961 [20,567, 47,134] | 54,984 [30,825, 81,237] | 9.987 [4.831, 13.09] | 1,097 [1,095, 1,165] | 733.4 [705.6, 923.2] | 33.63 [31.17, 35.63] |
+| before-user-boost | 5 | 9,695 [9,166, 9,962] | 22,415 [19,746, 23,746] | 31,909 [28,289, 38,938] | 9.167 [5.625, 10.44] | 771.8 [750.1, 858.9] | 825.4 [781.1, 1,164] | 40.73 [35.87, 42.3] |
+| gthulhu-user-boost | 5 | 8,478 [7,935, 10,091] | 20,633 [16,966, 23,949] | 26,462 [23,666, 37,776] | 4.648 [1.966, 11.35] | 1,085 [888.2, 1,159] | 661 [391.6, 826.3] | 40.75 [35.7, 44.32] |
+
+## 4 vCPUs
+
+*QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements*
+
+| arm | runs | tick_p50_us | tick_p99_us | tick_p999_us | overrun_pct | helper_units_per_s | batch_units_per_s | gthulhu_cpu_pct |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| eevdf-weighted | 5 | 7,281 [6,497, 7,609] | 28,532 [20,910, 38,498] | 60,193 [31,646, 66,333] | 6.458 [3.971, 11.45] | 1,774 [1,676, 1,839] | 1,722 [1,550, 1,799] | - |
+| before | 5 | 6,136 [5,480, 7,006] | 15,376 [12,016, 24,121] | 21,303 [15,474, 48,446] | 0.911 [0.078, 5.352] | 1,948 [1,770, 2,080] | 1,398 [1,040, 1,723] | 0.5 [0.48, 0.75] |
+| equal-only | 5 | 5,635 [5,508, 6,145] | 14,049 [12,450, 16,258] | 19,881 [16,300, 23,359] | 0.573 [0.156, 1.198] | 1,942 [1,828, 1,956] | 1,613 [1,353, 1,689] | 0.57 [0.53, 0.65] |
+| gthulhu-kernel | 5 | 6,078 [5,611, 6,174] | 15,480 [13,664, 17,244] | 21,930 [20,929, 27,830] | 0.938 [0.482, 1.654] | 1,762 [1,749, 1,865] | 1,427 [1,359, 1,656] | 0.62 [0.57, 0.67] |
+| before-boost | 5 | 5,532 [5,389, 6,115] | 13,349 [11,907, 16,163] | 17,570 [14,967, 22,495] | 0.352 [0.052, 1.302] | 1,988 [1,860, 2,052] | 1,542 [1,219, 1,667] | 3.27 [3.18, 3.6] |
+| gthulhu-kernel-boost | 5 | 5,734 [5,392, 5,916] | 13,833 [13,561, 15,947] | 21,060 [18,455, 32,673] | 0.482 [0.286, 1.159] | 1,755 [1,692, 1,779] | 1,638 [1,430, 1,737] | 3.6 [3.32, 3.75] |
+| before-user | 5 | 17,410 [12,808, 19,295,441] | 81,272 [48,376, 25,891,285] | 128,031 [84,686, 26,108,971] | 57.4 [34.62, 100] | 1,289 [1,188, 1,326] | 1,674 [1,492, 1,780] | 38.87 [38.15, 41.45] |
+| gthulhu-user | 5 | 8,181 [7,960, 9,383] | 23,431 [22,062, 48,370] | 40,793 [31,867, 81,116] | 6.562 [5.82, 17.84] | 1,595 [1,451, 1,613] | 1,218 [979.7, 1,251] | 37.98 [37.05, 40.85] |
+| before-user-boost | 5 | 9,012 [8,760, 9,314] | 22,146 [21,046, 25,067] | 32,257 [27,942, 66,435] | 8.516 [6.276, 10.78] | 1,223 [1,183, 1,269] | 1,592 [1,524, 1,709] | 39.77 [38.95, 42.18] |
+| gthulhu-user-boost | 5 | 8,464 [7,781, 8,596] | 20,865 [17,637, 26,602] | 26,994 [22,933, 61,749] | 5.638 [2.305, 7.747] | 1,543 [1,519, 1,637] | 1,139 [1,044, 1,279] | 42.23 [40.55, 43.12] |

@@ -4,6 +4,8 @@
 >
 > QEMU 8.2.2 (TCG), guest kernel 7.0.0-56-generic, one guest with 3 and one with 4 vCPUs on a 4-CPU container.
 > No bare-metal measurement exists.
+>
+> **Superseded.** The code changed after review. The current results are in [fourth-round.md](fourth-round.md).
 
 30 December 2026. 500 runs, all valid, no ejections. The builds, arms, seeds and criteria were committed in the
 [plan](weight-plan.txt) before the first run, and no code or parameter changed after that. "New" is qumun `1ae960b`,
@@ -130,9 +132,9 @@ There were no criteria for it. The same numbers, medians, 3 / 4 vCPUs:
 
 ## Not verified
 
-- **Open review findings.** The reviews of Gthulhu/qumun#33 and #34 found defects that every Gthulhu build measured here contains, among them
-  a race in the cgroup totals, an inverted weight for very light nested cgroups, and a gap in the starvation check. We expect little
-  effect with the flat cgroups of these kits, but have not shown it. The runs need repeating once they are fixed.
+- **Review findings.** The reviews of Gthulhu/qumun#33 and #34 found defects that every Gthulhu build measured here contains, among them
+  a race in the cgroup totals, an inverted weight for very light nested cgroups, and a gap in the starvation check. They are fixed since, and
+  the [fourth round](fourth-round.md) measured the fixed code.
 - **Bare metal:** nothing has been measured there.
 - `SCHED_FIFO` and `nice 19` were not arms in this round.
 - 15 ms is fitted to the helper bursts of these kits (17 to 22 ms). Other programs will differ.

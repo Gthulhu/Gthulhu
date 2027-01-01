@@ -2,6 +2,9 @@
 
 > **QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements**
 
+> **Superseded.** The code changed after review. The current results are in [emulated-20261231-review-fixes-35](../emulated-20261231-review-fixes-35/)
+> and [fourth-round.md](../../fourth-round.md).
+
 QEMU 8.2.2 (TCG), guest kernel `7.0.0-56-generic`, one guest with 3 and one with 4 vCPUs on a 4-CPU container.
 200 runs of 120 s, 10 repetitions per arm and guest, all valid, no ejections. The builds, arms, seeds and criteria are in the
 [plan](../../weight-plan.txt); **[the results of all cases and what they mean are here](../../third-round.md).**

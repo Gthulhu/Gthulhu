@@ -65,3 +65,5 @@ Labeled reference data, not for the bare-metal tables:
 [second round](emulated-20261228-cpu-weight-2) (the code of that pull request), a
 [third round](emulated-20261230-cpu-weight-3) with further rules and user mode ([results](../third-round.md)), and the
 [evidence for the cause](emulated-20261227-diagnosis).
+After review, all three
+pull requests were measured again in a [fourth round](../fourth-round.md), which replaces the earlier ones for them.
