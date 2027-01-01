@@ -125,12 +125,14 @@ api:
   {{- if .Values.mtls.enabled }}
   mtls:
     enable: true
+    {{- if not .Values.mtls.existingSecret }}
     cert_pem: |
       {{- .Values.mtls.manager.cert | nindent 6 }}
     key_pem: |
       {{- .Values.mtls.manager.key | nindent 6 }}
     ca_pem: |
       {{- .Values.mtls.ca.cert | nindent 6 }}
+    {{- end }}
   {{- end }}
 debug: false
 early_processing: false

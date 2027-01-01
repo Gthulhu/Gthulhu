@@ -1,6 +1,6 @@
 {{- if .Values.scheduler.enabled }}
 apiVersion: v1
-# With mTLS the configuration contains a private key.
+# With inline mTLS credentials the configuration contains a private key.
 kind: {{ ternary "Secret" "ConfigMap" .Values.mtls.enabled }}
 metadata:
   name: {{ include "gthulhu.schedulerConfigName" . }}
