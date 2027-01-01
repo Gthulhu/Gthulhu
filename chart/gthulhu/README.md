@@ -331,7 +331,7 @@ openssl ecparam -name prime256v1 -genkey -noout -out dm.key
 openssl req -new -key dm.key -out dm.csr \
   -subj "/CN=gthulhu-decisionmaker"
 
-openssl x509 -req -days 730 \
+openssl x509 -req -sha256 -days 730 \
   -in dm.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
   -extfile <(printf "subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:*.svc.cluster.local\nextendedKeyUsage=serverAuth,clientAuth") \
   -out dm.crt
@@ -348,7 +348,7 @@ openssl ecparam -name prime256v1 -genkey -noout -out manager.key
 openssl req -new -key manager.key -out manager.csr \
   -subj "/CN=gthulhu-manager"
 
-openssl x509 -req -days 730 \
+openssl x509 -req -sha256 -days 730 \
   -in manager.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
   -extfile <(printf "extendedKeyUsage=clientAuth") \
   -out manager.crt

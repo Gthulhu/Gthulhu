@@ -59,7 +59,7 @@ openssl req -new \
   -key "$OUT/dm.key" \
   -out "$OUT/dm.csr" \
   -subj "/CN=gthulhu-decisionmaker"
-openssl x509 -req -days "$LEAF_DAYS" \
+openssl x509 -req -sha256 -days "$LEAF_DAYS" \
   -in "$OUT/dm.csr" \
   -CA "$OUT/ca.crt" -CAkey "$OUT/ca.key" -CAcreateserial \
   -extfile <(printf "subjectAltName=${DM_SANS}\nextendedKeyUsage=serverAuth,clientAuth") \
@@ -71,7 +71,7 @@ openssl req -new \
   -key "$OUT/manager.key" \
   -out "$OUT/manager.csr" \
   -subj "/CN=gthulhu-manager"
-openssl x509 -req -days "$LEAF_DAYS" \
+openssl x509 -req -sha256 -days "$LEAF_DAYS" \
   -in "$OUT/manager.csr" \
   -CA "$OUT/ca.crt" -CAkey "$OUT/ca.key" -CAcreateserial \
   -extfile <(printf "extendedKeyUsage=clientAuth") \
