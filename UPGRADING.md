@@ -12,6 +12,7 @@ Steps for releases that need action from users. `scripts/release.sh notes` puts 
 
 - Every installation now has its own keys. The sample keys, mTLS certificates and admin password from earlier releases are no longer accepted.
 - The Manager and the scheduler sign their requests to the Decision Maker with their own private keys. `POST /api/v1/auth/token` on the Decision Maker is gone.
+- The chart's MongoDB has its own root password and keyfile. The sample ones are replaced during the upgrade, and your data stays.
 - The admin account of the Manager can be set with `auth.admin.email` and `auth.admin.password`.
 
 **With Helm:**
@@ -35,6 +36,8 @@ Steps for releases that need action from users. `scripts/release.sh notes` puts 
 
    An admin password that you changed stays as it is.
 
+The MongoDB part has [its own section](#new-credentials-for-mongodb), which also covers going back.
+
 Until the rollout finishes, the Manager can't reach nodes that still run the old version. It sends their strategies again once they are updated. New images with an old chart don't start, because the old chart doesn't provide the keys.
 
 **Without Helm:** generate keys as described in [api/README.md](api/README.md#keys), then change these settings:
@@ -53,6 +56,52 @@ To check that every node runs the new version:
 ```bash
 kubectl get pods -l app=decisionmaker -o jsonpath='{range .items[*]}{.spec.nodeName}{" "}{.spec.containers[*].image}{"\n"}{end}'
 ```
+
+### New credentials for MongoDB
+
+**Who is affected:** everyone who uses the MongoDB that comes with the chart (`mongodb.enabled`, the default).
+
+**What changed:** the chart generates the root password and the keyfile. The sample values from earlier charts are no longer accepted. When its pod starts, MongoDB now sets the root account to the password in the Secret, so an existing database follows the Secret.
+
+**What to do:**
+
+1. Back up the database, for example with a snapshot of its volume.
+2. If your values contain `mongodb.auth.rootPassword: changeme`, remove that line. The chart stops with an error if it is still there. A password of your own stays as it is.
+3. If you use `mongodb.auth.existingSecret` and it has the sample password, put your own password in it first.
+4. Upgrade as described above, **without `--atomic`** (see "Going back"). MongoDB restarts once. The Manager may restart a few times until the new password is set.
+5. Check that MongoDB is ready:
+
+   ```bash
+   kubectl rollout status statefulset/gthulhu-mongodb
+   ```
+
+   ```bash
+   kubectl logs gthulhu-mongodb-0 -c mongo | grep 'MongoDB is set up'
+   ```
+
+If other programs use this database, give them the new password:
+
+```bash
+kubectl get secret gthulhu-mongodb-auth -o jsonpath='{.data.MONGO_INITDB_ROOT_PASSWORD}' | base64 -d
+```
+
+**Going back to 2.x:** earlier charts can't change the password of an existing database, so pass them the current one. This also brings back the old keyfile, so upgrade again soon.
+
+```bash
+PASSWORD=$(kubectl get secret gthulhu-mongodb-auth -o jsonpath='{.data.MONGO_INITDB_ROOT_PASSWORD}' | base64 -d)
+```
+
+```bash
+helm upgrade gthulhu <old chart> -f my-values.yaml --set mongodb.auth.rootPassword="$PASSWORD"
+```
+
+**Don't use `helm rollback`,** or `--atomic`, which does the same when an upgrade fails. They restore the old password in the Secret but not in the database, so MongoDB and the Manager don't start. Your data is still there. To recover, upgrade to this release again, then restart the pod if Kubernetes doesn't replace it:
+
+```bash
+kubectl delete pod gthulhu-mongodb-0
+```
+
+**If you added replica set members yourself:** we haven't tested this upgrade with them. Back up first, and expect downtime while the members restart with the new keyfile.
 
 ## v2.1.0
 

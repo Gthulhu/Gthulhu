@@ -189,7 +189,7 @@ manager:
 #
 # The chart generates them on the first install and keeps them on upgrades. Tools that only render
 # the chart, such as Argo CD or "helm template", can't look up the stored ones and would generate new
-# ones each time. With those, create both Secrets yourself; see "Credentials" in the chart's README.
+# ones each time. With those, create the Secrets yourself; see "Credentials" in the chart's README.
 auth:
   manager:
     # Secret with the keys session.key, manager.key, admin-email and admin-password
@@ -221,9 +221,12 @@ mongodb:
   auth:
     # Existing secret name containing MONGO_INITDB_ROOT_USERNAME and MONGO_INITDB_ROOT_PASSWORD
     existingSecret: ""
-    # If existingSecret is not set, use these values
+    # If existingSecret is not set, use these values. An empty password is generated on the first
+    # install and kept on upgrades. The values can't contain / : @ or %
     rootUsername: admin
-    rootPassword: changeme
+    rootPassword: ""
+    # Existing secret with the key "keyfile", which replica set members share. Generated when empty.
+    existingKeyfileSecret: ""
   
   # Database name for manager
   database: manager

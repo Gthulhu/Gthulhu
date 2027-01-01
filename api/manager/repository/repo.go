@@ -42,11 +42,11 @@ func NewRepository(params Params) (domain.Repository, error) {
 
 	client, err := mongo.Connect(mongoOpts)
 	if err != nil {
-		return nil, fmt.Errorf("connect to mongodb: %w, uri:%s, tls:%+v", err, uri, params.MongoConfig.CAPemEnable)
+		return nil, fmt.Errorf("connect to mongodb: %w, host:%s, tls:%+v", err, params.MongoConfig.Host, params.MongoConfig.CAPemEnable)
 	}
 
 	if err := client.Ping(ctx, nil); err != nil {
-		return nil, fmt.Errorf("ping mongodb: %w, uri:%s, tls:%+v", err, uri, params.MongoConfig.CAPemEnable)
+		return nil, fmt.Errorf("ping mongodb: %w, host:%s, tls:%+v", err, params.MongoConfig.Host, params.MongoConfig.CAPemEnable)
 	}
 
 	dbName := params.MongoConfig.Database
