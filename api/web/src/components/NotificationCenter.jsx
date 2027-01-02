@@ -44,10 +44,22 @@ export default function NotificationCenter({ open, onClose }) {
                   className={`notification-item notification-${toast.type}`}
                 >
                   <Icon size={16} />
-                  <span className="notification-message">{toast.message}</span>
+                  <div className="notification-body">
+                    <div className="notification-message">
+                      {toast.message}
+                      {toast.count > 1 && (
+                        <span className="notification-count-inline"> ×{toast.count}</span>
+                      )}
+                    </div>
+                    <div className="notification-time">
+                      {toast.timestamp ? new Date(toast.timestamp).toLocaleTimeString() : ''}
+                    </div>
+                  </div>
                   <button
                     className="btn-icon"
                     onClick={() => removeToast(toast.id)}
+                    aria-label="Dismiss notification"
+                    title="Dismiss notification"
                   >
                     <X size={14} />
                   </button>

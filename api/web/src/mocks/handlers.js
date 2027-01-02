@@ -75,6 +75,151 @@ export const handlers = [
     HttpResponse.json({ status: 'healthy', version: '1.0.0-mock', uptime: 99999 })
   ),
 
+  // ── Live events (SSE demo stream) ───────────────────────────────────────
+  http.get('/api/v1/events', ({ request }) => {
+    const user = getCurrentUser(request);
+    if (!user) {
+      return errorResponse('Unauthorized', 401);
+    }
+
+    const encoder = new TextEncoder();
+    let cleanup = () => {};
+    const stream = new ReadableStream({
+      start(controller) {
+        let closed = false;
+        let seq = 0;
+        let sampleTimer = null;
+        let pingTimer = null;
+        let restartCount = 3;
+        let step = 0;
+
+        const stop = () => {
+          if (closed) return;
+          closed = true;
+          if (sampleTimer != null) clearInterval(sampleTimer);
+          if (pingTimer != null) clearInterval(pingTimer);
+          request.signal?.removeEventListener?.('abort', stop);
+          try {
+            controller.close();
+          } catch {
+            // already closed/cancelled
+          }
+        };
+        cleanup = stop;
+
+        const sendRaw = (text) => {
+          if (closed) return;
+          try {
+            controller.enqueue(encoder.encode(text));
+          } catch {
+            stop();
+          }
+        };
+        const sendEvent = (event, payload) => {
+          sendRaw(
+            `id: mock-${++seq}\nevent: ${event}\ndata: ${JSON.stringify(payload)}\n\n`
+          );
+        };
+        const envelope = (severity, data, nodeId) => ({
+          v: 1,
+          time: new Date().toISOString(),
+          severity,
+          ...(nodeId ? { nodeId } : {}),
+          data,
+        });
+
+        sendEvent('snapshot', envelope('info', {
+          nodes: state.nodes.map((node) => ({ ...node })),
+          scheduler: state.schedulerConfig.results.map((result) => ({ ...result })),
+        }));
+
+        const sampleEvent = () => {
+          const currentStep = step % 12;
+          step += 1;
+          switch (currentStep) {
+            case 0:
+              restartCount += 1;
+              sendEvent('scheduler.restarted', envelope('warning', {
+                restartCount,
+                lastError: 'scheduler child exited unexpectedly (exit status 1), retry in 4s',
+              }, 'node-2'));
+              break;
+            case 1:
+              sendEvent('resource.changed', envelope('info', { resource: 'strategies' }));
+              break;
+            case 2:
+              sendEvent('decision_maker.connection', envelope('warning', {
+                online: false,
+                error: 'connection refused',
+              }, 'node-2'));
+              break;
+            case 3:
+              sendEvent('decision_maker.connection', envelope('success', {
+                online: true,
+                error: '',
+              }, 'node-2'));
+              break;
+            case 4:
+              sendEvent('node.readiness', envelope('warning', { status: 'NotReady' }, 'node-3'));
+              break;
+            case 5:
+              sendEvent('node.readiness', envelope('success', { status: 'Ready' }, 'node-3'));
+              break;
+            case 6:
+              sendEvent('scheduler.fallback', envelope('error', {
+                active: true,
+                reason: 'sched_ext fallback (mock)',
+              }, 'node-4'));
+              break;
+            case 7:
+              sendEvent('scheduler.fallback', envelope('success', {
+                active: false,
+                reason: 'sched_ext fallback cleared (mock)',
+              }, 'node-4'));
+              break;
+            case 8:
+              sendEvent('runtime_config.applied', envelope('info', {
+                configVersion: `mock-${Date.now()}`,
+              }, 'node-1'));
+              break;
+            case 9:
+              sendEvent('resource.changed', envelope('info', { resource: 'intents' }));
+              break;
+            case 10:
+              sendEvent('resource.changed', envelope('info', {
+                resource: 'node-scheduling-policies',
+              }));
+              break;
+            default:
+              sendEvent('resource.changed', envelope('info', {
+                resource: 'pod-scheduling-metrics',
+              }));
+              break;
+          }
+        };
+
+        if (request.signal?.aborted) {
+          stop();
+          return;
+        }
+        sampleTimer = setInterval(sampleEvent, 4000);
+        pingTimer = setInterval(() => sendRaw(': ping\n\n'), 15000);
+        request.signal?.addEventListener?.('abort', stop);
+      },
+      cancel() {
+        cleanup();
+      },
+    });
+
+    return new HttpResponse(stream, {
+      headers: {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-store',
+        'X-Accel-Buffering': 'no',
+      },
+    });
+  }),
+
   // ── Auth ─────────────────────────────────────────────────────────────────
   http.post('/api/v1/auth/login', async ({ request }) => {
     const body = await request.json();

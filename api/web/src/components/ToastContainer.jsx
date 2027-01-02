@@ -1,89 +1,104 @@
-import React, { useMemo, useState } from 'react';
-import { Bell, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { AlertTriangle, CheckCircle, Info, X, XCircle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
-export default function ToastContainer() {
-  const { toasts, removeToast, clearToasts } = useApp();
-  const [isOpen, setIsOpen] = useState(true);
+const iconMap = {
+  success: CheckCircle,
+  warning: AlertTriangle,
+  error: XCircle,
+  info: Info,
+};
 
-  const icons = {
-    success: '✓',
-    error: '✕',
-    info: 'ℹ',
-    warning: '⚠'
+function ToastItem({ toast, onDismiss, onPause, onResume }) {
+  const hoverRef = useRef(false);
+  const focusRef = useRef(false);
+  const pausedRef = useRef(false);
+
+  // If the toast leaves the viewport while hovered/focused, release the pause
+  // so its timer can continue (or expire) in the background.
+  useEffect(() => () => {
+    if (pausedRef.current) {
+      pausedRef.current = false;
+      onResume(toast.id);
+    }
+  }, [onResume, toast.id]);
+
+  const syncPause = () => {
+    const shouldPause = hoverRef.current || focusRef.current;
+    if (shouldPause && !pausedRef.current) {
+      pausedRef.current = true;
+      onPause(toast.id);
+    } else if (!shouldPause && pausedRef.current) {
+      pausedRef.current = false;
+      onResume(toast.id);
+    }
   };
 
-  const unreadCount = toasts.length;
-  const emptyMessage = useMemo(() => {
-    return 'No notifications yet.';
-  }, []);
+  const Icon = iconMap[toast.type] || Info;
+  const role = toast.type === 'error' ? 'alert' : 'status';
 
   return (
-    <div className="notification-center" aria-live="polite">
-      <button
-        className="notification-toggle"
-        onClick={() => setIsOpen(prev => !prev)}
-        title={isOpen ? 'Hide notifications' : 'Show notifications'}
-        aria-expanded={isOpen}
-      >
-        <Bell size={16} />
-        <span>Notifications</span>
-        {unreadCount > 0 && (
-          <span className="notification-count">{unreadCount}</span>
+    <div
+      className={`toast toast-${toast.type}`}
+      role={role}
+      onMouseEnter={() => {
+        hoverRef.current = true;
+        syncPause();
+      }}
+      onMouseLeave={() => {
+        hoverRef.current = false;
+        syncPause();
+      }}
+      onFocus={() => {
+        focusRef.current = true;
+        syncPause();
+      }}
+      onBlur={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        focusRef.current = false;
+        syncPause();
+      }}
+    >
+      <span className="toast-icon" aria-hidden="true">
+        <Icon size={16} />
+      </span>
+      <div className="toast-body">
+        <div className="toast-message">{toast.message}</div>
+        {toast.count > 1 && (
+          <span className="toast-count" aria-label={`${toast.count} occurrences`}>
+            ×{toast.count}
+          </span>
         )}
+      </div>
+      <button
+        type="button"
+        className="toast-dismiss"
+        aria-label="Dismiss notification"
+        title="Dismiss notification"
+        onClick={() => onDismiss(toast.id)}
+      >
+        <X size={14} />
       </button>
+    </div>
+  );
+}
 
-      {isOpen && (
-        <div className="notification-panel">
-          <div className="notification-header">
-            <span className="notification-title">Notifications</span>
-            <div className="notification-actions">
-              <button
-                className="notification-clear"
-                onClick={clearToasts}
-                disabled={toasts.length === 0}
-                title="Clear all"
-              >
-                <Trash2 size={14} />
-              </button>
-              <button
-                className="notification-close"
-                onClick={() => setIsOpen(false)}
-                title="Close"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          </div>
+export default function ToastContainer() {
+  const { visibleToasts, removeToast, pauseToast, resumeToast } = useApp();
 
-          {toasts.length === 0 && (
-            <div className="notification-empty">{emptyMessage}</div>
-          )}
+  if (!visibleToasts.length) return null;
 
-          {toasts.length > 0 && (
-            <div className="notification-list">
-              {toasts.map(toast => (
-                <div key={toast.id} className={`notification-item ${toast.type}`}>
-                  <div className="notification-icon">{icons[toast.type] || 'ℹ'}</div>
-                  <div className="notification-body">
-                    <div className="notification-message">{toast.message}</div>
-                    <div className="notification-time">
-                      {toast.timestamp ? new Date(toast.timestamp).toLocaleTimeString() : ''}
-                    </div>
-                  </div>
-                  <button
-                    className="notification-dismiss"
-                    onClick={() => removeToast(toast.id)}
-                    title="Dismiss"
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+  return (
+    <div className="toast-viewport" aria-label="Notifications">
+      {visibleToasts.map((toast) => (
+        <ToastItem
+          key={toast.id}
+          toast={toast}
+          onDismiss={removeToast}
+          onPause={pauseToast}
+          onResume={resumeToast}
+        />
+      ))}
     </div>
   );
 }

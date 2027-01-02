@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import SchedulerStatusBadge, { SchedulerError } from '../components/SchedulerStatusBadge';
+import { mergeNodeStatus, mergeSchedulerStatuses } from '../components/schedulerHealth.js';
 import {
   Server,
   RefreshCw,
@@ -30,11 +31,26 @@ const SCX_SCHEDULERS = [
 ];
 
 export default function NodesPage() {
-  const { isAuthenticated, makeAuthenticatedRequest, getApiUrl, showToast, healthHistory, setHealthHistory, applyRuntimeConfig, getRuntimeConfigStatus } = useApp();
+  const {
+    isAuthenticated,
+    makeAuthenticatedRequest,
+    getApiUrl,
+    showToast,
+    healthHistory,
+    setHealthHistory,
+    applyRuntimeConfig,
+    getRuntimeConfigStatus,
+    liveSchedulerStatuses,
+    liveSchedulerObservedAt,
+    liveNodes,
+    liveNodeObservedAt,
+    getLiveObservationRevision,
+  } = useApp();
   const navigate = useNavigate();
 
   // Nodes
   const [nodes, setNodes] = useState([]);
+  const [nodesObservedAt, setNodesObservedAt] = useState(0);
   const [loadingNodes, setLoadingNodes] = useState(false);
 
   // Health
@@ -57,6 +73,7 @@ export default function NodesPage() {
     builtinIdle: false,
   });
   const [nodeStatuses, setNodeStatuses] = useState([]);
+  const [nodeStatusesObservedAt, setNodeStatusesObservedAt] = useState(0);
   const [applying, setApplying] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [expandedConfigNodes, setExpandedConfigNodes] = useState(new Set());
@@ -67,18 +84,21 @@ export default function NodesPage() {
     try {
       const response = await makeAuthenticatedRequest('/api/v1/nodes');
       const data = await response.json();
+      const observedAt = getLiveObservationRevision();
       if (data.success && data.data?.nodes) {
         setNodes(data.data.nodes);
       } else {
         setNodes([]);
       }
+      setNodesObservedAt(observedAt);
     } catch (err) {
       showToast('error', 'Failed to fetch nodes: ' + err.message);
       setNodes([]);
+      setNodesObservedAt(getLiveObservationRevision());
     } finally {
       setLoadingNodes(false);
     }
-  }, [isAuthenticated, makeAuthenticatedRequest, showToast]);
+  }, [isAuthenticated, makeAuthenticatedRequest, showToast, getLiveObservationRevision]);
 
   const checkHealth = useCallback(async () => {
     try {
@@ -111,13 +131,15 @@ export default function NodesPage() {
     setLoadingStatus(true);
     try {
       const results = await getRuntimeConfigStatus();
+      const observedAt = getLiveObservationRevision();
       setNodeStatuses(results);
+      setNodeStatusesObservedAt(observedAt);
     } catch (err) {
       showToast('error', err.message);
     } finally {
       setLoadingStatus(false);
     }
-  }, [isAuthenticated, getRuntimeConfigStatus, showToast]);
+  }, [isAuthenticated, getRuntimeConfigStatus, showToast, getLiveObservationRevision]);
 
   const handleApplyRuntimeConfig = async () => {
     setApplying(true);
@@ -140,13 +162,16 @@ export default function NodesPage() {
         ? { nodeId: result.nodeId, host: result.host }
         : result);
       setNodeStatuses(pending);
+      setNodeStatusesObservedAt(getLiveObservationRevision());
       if (results.some(result => result.success)) {
         const statuses = await getRuntimeConfigStatus();
+        const observedAt = getLiveObservationRevision();
         const byNode = new Map(statuses.map(status => [status.nodeId, status]));
         for (const node of pending) {
           if (node.success === false || !byNode.has(node.nodeId)) byNode.set(node.nodeId, node);
         }
         setNodeStatuses([...byNode.values()]);
+        setNodeStatusesObservedAt(observedAt);
       }
       if (results.some(result => !result.success)) {
         showToast('error', 'Runtime config failed on one or more nodes');
@@ -184,6 +209,17 @@ export default function NodesPage() {
 
   const healthyCount = healthHistory.filter((h) => h.healthy).length;
   const totalChecks = healthHistory.length;
+  const mergedNodeStatuses = useMemo(
+    () => mergeSchedulerStatuses(nodeStatuses, liveSchedulerStatuses, {
+      restObservedAt: nodeStatusesObservedAt,
+      liveObservedAt: liveSchedulerObservedAt,
+    }),
+    [nodeStatuses, liveSchedulerStatuses, nodeStatusesObservedAt, liveSchedulerObservedAt]
+  );
+  const nodeStatus = (node) => mergeNodeStatus(node.status, liveNodes[node.name], {
+    restObservedAt: nodesObservedAt,
+    liveObservedAt: liveNodeObservedAt?.[node.name],
+  });
 
   return (
     <div>
@@ -218,7 +254,7 @@ export default function NodesPage() {
         <div className="stat-card">
           <div className="stat-card-label">Ready Nodes</div>
           <div className="stat-card-value">
-            {loadingNodes ? '--' : nodes.filter((n) => n.status === 'Ready').length}
+            {loadingNodes ? '--' : nodes.filter((n) => nodeStatus(n) === 'Ready').length}
           </div>
         </div>
         <div className="stat-card">
@@ -301,34 +337,37 @@ export default function NodesPage() {
                 </tr>
               </thead>
               <tbody>
-                {nodes.map((node) => (
-                  <tr key={node.name}>
-                    <td style={{ fontWeight: 500 }}>{node.name}</td>
-                    <td>
-                      <span className={`badge ${node.status === 'Ready' ? 'badge-success' : 'badge-warning'}`}>
-                        {node.status === 'Ready' ? <CheckCircle size={12} /> : <XCircle size={12} />}
-                        {node.status}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => navigate(`/nodes/${encodeURIComponent(node.name)}`)}
-                      >
-                        <Eye size={14} />
-                        View Details
-                      </button>
-                      <button
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => navigate(`/nodes/${encodeURIComponent(node.name)}?edit=1`)}
-                        style={{ marginLeft: 4 }}
-                      >
-                        <Cpu size={14} />
-                        Edit Config
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {nodes.map((node) => {
+                  const status = nodeStatus(node);
+                  return (
+                    <tr key={node.name}>
+                      <td style={{ fontWeight: 500 }}>{node.name}</td>
+                      <td>
+                        <span className={`badge ${status === 'Ready' ? 'badge-success' : 'badge-warning'}`}>
+                          {status === 'Ready' ? <CheckCircle size={12} /> : <XCircle size={12} />}
+                          {status}
+                        </span>
+                      </td>
+                      <td>
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => navigate(`/nodes/${encodeURIComponent(node.name)}`)}
+                        >
+                          <Eye size={14} />
+                          View Details
+                        </button>
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => navigate(`/nodes/${encodeURIComponent(node.name)}?edit=1`)}
+                          style={{ marginLeft: 4 }}
+                        >
+                          <Cpu size={14} />
+                          Edit Config
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
@@ -453,9 +492,9 @@ export default function NodesPage() {
 
           {/* Per-node status list (expandable) */}
           <h4 style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 12 }}>Node Config Status</h4>
-          {nodeStatuses.length > 0 ? (
+          {mergedNodeStatuses.length > 0 ? (
             <div style={{ border: '1px solid var(--color-border)', borderRadius: 8, overflow: 'hidden' }}>
-              {nodeStatuses.map((n, i) => {
+              {mergedNodeStatuses.map((n, i) => {
                 const isExpanded = expandedConfigNodes.has(n.nodeId);
                 const toggleExpand = () => {
                   setExpandedConfigNodes(prev => {
@@ -465,7 +504,7 @@ export default function NodesPage() {
                   });
                 };
                 return (
-                  <div key={n.nodeId || n.host || i} style={{ borderBottom: i < nodeStatuses.length - 1 ? '1px solid var(--color-border)' : 'none' }}>
+                  <div key={n.nodeId || n.host || i} style={{ borderBottom: i < mergedNodeStatuses.length - 1 ? '1px solid var(--color-border)' : 'none' }}>
                     {/* Summary row */}
                     <div
                       onClick={toggleExpand}

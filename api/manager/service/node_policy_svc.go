@@ -7,6 +7,7 @@ import (
 
 	"github.com/Gthulhu/api/manager/domain"
 	"github.com/Gthulhu/api/manager/errs"
+	"github.com/Gthulhu/api/manager/events"
 	"github.com/Gthulhu/api/pkg/logger"
 	"github.com/pkg/errors"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -117,6 +118,8 @@ func (svc *Service) CreateNodeSchedulingPolicy(ctx context.Context, operator *do
 		}
 		return fmt.Errorf("insert node policy and intents into repository: %w", err)
 	}
+	svc.publishResourceChanged(events.ResourceNodeSchedulingPolicies)
+	svc.publishResourceChanged(events.ResourceNodeSchedulingIntents)
 
 	return svc.sendNodeIntentsToDMs(ctx, intents)
 }
@@ -247,6 +250,8 @@ func (svc *Service) UpdateNodeSchedulingPolicy(ctx context.Context, operator *do
 	if err := svc.Repo.InsertNodeIntents(ctx, intents); err != nil {
 		return fmt.Errorf("insert node intents into repository: %w", err)
 	}
+	svc.publishResourceChanged(events.ResourceNodeSchedulingPolicies)
+	svc.publishResourceChanged(events.ResourceNodeSchedulingIntents)
 
 	if len(oldIntentQuery.Result) > 0 {
 		svc.notifyDMsDeleteNodeIntents(ctx, oldIntentQuery.Result)
@@ -298,6 +303,8 @@ func (svc *Service) DeleteNodeSchedulingPolicy(ctx context.Context, operator *do
 	if err := svc.Repo.DeleteNodePolicy(ctx, policyObjID); err != nil {
 		return fmt.Errorf("delete node policy: %w", err)
 	}
+	svc.publishResourceChanged(events.ResourceNodeSchedulingPolicies)
+	svc.publishResourceChanged(events.ResourceNodeSchedulingIntents)
 
 	if len(intentQueryOpt.Result) > 0 {
 		svc.notifyDMsDeleteNodeIntents(ctx, intentQueryOpt.Result)
@@ -342,6 +349,7 @@ func (svc *Service) DeleteNodeSchedulingIntents(ctx context.Context, operator *d
 	if err := svc.Repo.DeleteNodeIntents(ctx, intentObjIDs); err != nil {
 		return fmt.Errorf("delete node intents: %w", err)
 	}
+	svc.publishResourceChanged(events.ResourceNodeSchedulingIntents)
 
 	svc.notifyDMsDeleteNodeIntents(ctx, queryOpt.Result)
 	return nil

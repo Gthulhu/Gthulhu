@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/Gthulhu/api/manager/domain"
@@ -62,6 +64,7 @@ func (svc *Service) ApplyRuntimeConfig(ctx context.Context, operator *domain.Cla
 				result := persistUnreachableRuntimeConfig(ctx, repo, nodeID, opt.Config, updatedBy, now, "decision maker is not discovered")
 				results = append(results, result)
 			}
+			svc.publishApplyResults(results, opt.Config.ConfigVersion)
 			return results, nil
 		}
 		return nil, errs.NewHTTPStatusError(http.StatusNotFound, "no decision maker pods found", nil)
@@ -124,6 +127,7 @@ func (svc *Service) ApplyRuntimeConfig(ctx context.Context, operator *domain.Cla
 			results = append(results, result)
 		}
 	}
+	svc.publishApplyResults(results, opt.Config.ConfigVersion)
 	return results, nil
 }
 
@@ -151,13 +155,46 @@ func persistUnreachableRuntimeConfig(ctx context.Context, repo runtimeConfigRepo
 }
 
 func (svc *Service) GetRuntimeConfigStatus(ctx context.Context, nodeIDs []string) ([]domain.RuntimeConfigApplyResult, error) {
-	if svc.K8SAdapter == nil {
-		return nil, domain.ErrNoClient
+	observations, err := svc.collectRuntimeConfigStatus(ctx, nodeIDs, false)
+	if err != nil {
+		return nil, err
 	}
+	results := make([]domain.RuntimeConfigApplyResult, 0, len(observations))
+	for _, observation := range observations {
+		results = append(results, observation.Result)
+	}
+	return results, nil
+}
 
-	dmAdapter, ok := svc.DMAdapter.(runtimeConfigDMAdapter)
-	if !ok {
-		return nil, errs.NewHTTPStatusError(http.StatusNotImplemented, "decision maker runtime config adapter is not enabled", nil)
+type runtimeConfigQuery struct {
+	nodeIDs       []string
+	dms           []*domain.DecisionMakerPod
+	desiredByNode map[string]*domain.NodeRuntimeConfig
+}
+
+func (svc *Service) collectRuntimeConfigStatus(ctx context.Context, nodeIDs []string, includeObserved bool) ([]runtimeConfigPollObservation, error) {
+	query, err := svc.queryRuntimeConfigs(ctx, nodeIDs)
+	if err != nil {
+		return nil, err
+	}
+	var nodes []*domain.Node
+	var inventoryKnown bool
+	if includeObserved {
+		listed, err := svc.K8SAdapter.ListNodes(ctx)
+		if err == nil {
+			nodes = listed
+			inventoryKnown = true
+		}
+	}
+	return svc.observeRuntimeConfigStatus(ctx, query, includeObserved, nodes, inventoryKnown)
+}
+
+func (svc *Service) queryRuntimeConfigs(ctx context.Context, nodeIDs []string) (runtimeConfigQuery, error) {
+	if svc.K8SAdapter == nil {
+		return runtimeConfigQuery{}, domain.ErrNoClient
+	}
+	if _, ok := svc.DMAdapter.(runtimeConfigDMAdapter); !ok {
+		return runtimeConfigQuery{}, errs.NewHTTPStatusError(http.StatusNotImplemented, "decision maker runtime config adapter is not enabled", nil)
 	}
 
 	dmQueryOpt := &domain.QueryDecisionMakerPodsOptions{
@@ -166,25 +203,60 @@ func (svc *Service) GetRuntimeConfigStatus(ctx context.Context, nodeIDs []string
 	}
 	dms, err := svc.K8SAdapter.QueryDecisionMakerPods(ctx, dmQueryOpt)
 	if err != nil {
-		return nil, err
+		return runtimeConfigQuery{}, err
 	}
 
 	desiredByNode := map[string]*domain.NodeRuntimeConfig{}
 	if repo, ok := svc.Repo.(runtimeConfigRepository); ok {
 		queryOpt := &domain.QueryNodeRuntimeConfigOptions{NodeIDs: nodeIDs}
 		if err := repo.QueryNodeRuntimeConfigs(ctx, queryOpt); err != nil {
-			return nil, err
+			return runtimeConfigQuery{}, err
 		}
 		for _, desired := range queryOpt.Result {
+			if desired == nil {
+				continue
+			}
 			desiredByNode[desired.NodeID] = desired
 		}
 	}
+	return runtimeConfigQuery{nodeIDs: nodeIDs, dms: dms, desiredByNode: desiredByNode}, nil
+}
 
-	results := make([]domain.RuntimeConfigApplyResult, 0, len(dms))
-	seenNodes := map[string]struct{}{}
-	for _, dm := range dms {
+func (svc *Service) observeRuntimeConfigStatus(ctx context.Context, query runtimeConfigQuery, includeObserved bool, nodes []*domain.Node, inventoryKnown bool) ([]runtimeConfigPollObservation, error) {
+	dmAdapter, ok := svc.DMAdapter.(runtimeConfigDMAdapter)
+	if !ok {
+		return nil, errs.NewHTTPStatusError(http.StatusNotImplemented, "decision maker runtime config adapter is not enabled", nil)
+	}
+
+	desiredByNode := query.desiredByNode
+	observations := make([]runtimeConfigPollObservation, 0, len(query.dms)+len(desiredByNode))
+	seenNodes := make(map[string]struct{}, len(query.dms))
+	observedNodeIDs := make([]string, 0, len(query.dms))
+	for _, dm := range query.dms {
+		if dm == nil || dm.NodeID == "" {
+			continue
+		}
 		seenNodes[dm.NodeID] = struct{}{}
+		observedNodeIDs = append(observedNodeIDs, dm.NodeID)
+	}
+	if includeObserved {
+		svc.rememberObservedRuntimeNodes(observedNodeIDs)
+		if inventoryKnown {
+			svc.pruneObservedRuntimeNodes(nodes)
+		}
+	}
+	var previouslyObserved map[string]struct{}
+	if includeObserved {
+		previouslyObserved = svc.snapshotObservedRuntimeNodes()
+	}
+
+	var mu sync.Mutex
+	forEachDM(ctx, query.dms, runtimeConfigStatusTimeout, func(callCtx context.Context, dm *domain.DecisionMakerPod) {
+		if dm == nil || dm.NodeID == "" {
+			return
+		}
 		desired := desiredByNode[dm.NodeID]
+		var observation runtimeConfigPollObservation
 		if dm.State != domain.NodeStateOnline {
 			result := domain.RuntimeConfigApplyResult{
 				NodeID:  dm.NodeID,
@@ -193,46 +265,142 @@ func (svc *Service) GetRuntimeConfigStatus(ctx context.Context, nodeIDs []string
 				Error:   "decision maker is offline",
 			}
 			attachDesiredRuntimeConfig(&result, desired)
-			results = append(results, result)
-			continue
-		}
-
-		result, err := dmAdapter.GetRuntimeConfigStatus(ctx, dm)
-		if err != nil {
-			result := domain.RuntimeConfigApplyResult{
-				NodeID:  dm.NodeID,
-				Host:    dm.Host,
-				Success: false,
-				Error:   err.Error(),
+			offline := false
+			observation = runtimeConfigPollObservation{
+				Result:       result,
+				DMOnline:     &offline,
+				DMError:      result.Error,
+				StatusFailed: true,
 			}
-			attachDesiredRuntimeConfig(&result, desired)
-			results = append(results, result)
-			continue
+		} else {
+			result, err := dmAdapter.GetRuntimeConfigStatus(callCtx, dm)
+			if err != nil {
+				if ctx.Err() != nil {
+					// The overall poll/request deadline expired; this is an
+					// unknown observation rather than a node failure.
+					return
+				}
+				result := domain.RuntimeConfigApplyResult{
+					NodeID:  dm.NodeID,
+					Host:    dm.Host,
+					Success: false,
+					Error:   err.Error(),
+				}
+				attachDesiredRuntimeConfig(&result, desired)
+				offline := false
+				observation = runtimeConfigPollObservation{
+					Result:       result,
+					DMOnline:     &offline,
+					DMError:      result.Error,
+					StatusFailed: true,
+				}
+			} else {
+				if result.NodeID == "" {
+					result.NodeID = dm.NodeID
+				}
+				if result.Host == "" {
+					result.Host = dm.Host
+				}
+				attachDesiredRuntimeConfig(&result, desired)
+				online := true
+				observation = runtimeConfigPollObservation{
+					Result:   result,
+					DMOnline: &online,
+				}
+			}
 		}
-		if result.NodeID == "" {
-			result.NodeID = dm.NodeID
-		}
-		if result.Host == "" {
-			result.Host = dm.Host
-		}
-		attachDesiredRuntimeConfig(&result, desired)
-		results = append(results, result)
+		mu.Lock()
+		observations = append(observations, observation)
+		mu.Unlock()
+	})
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
 
-	for nodeID, desired := range desiredByNode {
+	missingNodes := make(map[string]struct{}, len(desiredByNode)+len(previouslyObserved))
+	for nodeID := range desiredByNode {
+		missingNodes[nodeID] = struct{}{}
+	}
+	if includeObserved {
+		for nodeID := range previouslyObserved {
+			if len(query.nodeIDs) == 0 || slices.Contains(query.nodeIDs, nodeID) {
+				missingNodes[nodeID] = struct{}{}
+			}
+		}
+	}
+	for nodeID := range missingNodes {
 		if _, ok := seenNodes[nodeID]; ok {
 			continue
 		}
+		desired := desiredByNode[nodeID]
 		result := domain.RuntimeConfigApplyResult{
 			NodeID:  nodeID,
 			Success: false,
 			Error:   "decision maker is not discovered",
 		}
 		attachDesiredRuntimeConfig(&result, desired)
-		results = append(results, result)
+		offline := false
+		observations = append(observations, runtimeConfigPollObservation{
+			Result:       result,
+			DMOnline:     &offline,
+			DMError:      result.Error,
+			StatusFailed: true,
+		})
 	}
 
-	return results, nil
+	sortRuntimeConfigObservations(observations)
+	return observations, nil
+}
+
+func (svc *Service) pruneObservedRuntimeNodes(nodes []*domain.Node) {
+	if svc == nil {
+		return
+	}
+	current := make(map[string]struct{}, len(nodes))
+	for _, node := range nodes {
+		if node != nil && node.Name != "" {
+			current[node.Name] = struct{}{}
+		}
+	}
+	state := svc.eventStateRef()
+	state.observedRuntimeNodesMu.Lock()
+	defer state.observedRuntimeNodesMu.Unlock()
+	for nodeID := range state.observedRuntimeNodes {
+		if _, ok := current[nodeID]; !ok {
+			delete(state.observedRuntimeNodes, nodeID)
+		}
+	}
+}
+
+func (svc *Service) snapshotObservedRuntimeNodes() map[string]struct{} {
+	if svc == nil {
+		return nil
+	}
+	state := svc.eventStateRef()
+	state.observedRuntimeNodesMu.Lock()
+	defer state.observedRuntimeNodesMu.Unlock()
+	out := make(map[string]struct{}, len(state.observedRuntimeNodes))
+	for nodeID := range state.observedRuntimeNodes {
+		out[nodeID] = struct{}{}
+	}
+	return out
+}
+
+func (svc *Service) rememberObservedRuntimeNodes(nodeIDs []string) {
+	if svc == nil || len(nodeIDs) == 0 {
+		return
+	}
+	state := svc.eventStateRef()
+	state.observedRuntimeNodesMu.Lock()
+	defer state.observedRuntimeNodesMu.Unlock()
+	if state.observedRuntimeNodes == nil {
+		state.observedRuntimeNodes = map[string]struct{}{}
+	}
+	for _, nodeID := range nodeIDs {
+		if nodeID != "" {
+			state.observedRuntimeNodes[nodeID] = struct{}{}
+		}
+	}
 }
 
 func attachDesiredRuntimeConfig(result *domain.RuntimeConfigApplyResult, desired *domain.NodeRuntimeConfig) {

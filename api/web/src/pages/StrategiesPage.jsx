@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import SlidePanel from '../components/SlidePanel';
 import {
@@ -58,7 +58,7 @@ function blankForm() {
 }
 
 export default function StrategiesPage() {
-  const { isAuthenticated, makeAuthenticatedRequest, showToast } = useApp();
+  const { isAuthenticated, makeAuthenticatedRequest, showToast, resourceChanges } = useApp();
 
   /* ─── strategies state ─── */
   const [strategies, setStrategies] = useState([]);
@@ -138,6 +138,23 @@ export default function StrategiesPage() {
       window.removeEventListener('refreshIntents', h2);
     };
   }, [fetchStrategies, fetchIntents]);
+
+  const lastResourceRef = useRef({
+    strategies: resourceChanges?.strategies || 0,
+    intents: resourceChanges?.intents || 0,
+  });
+
+  useEffect(() => {
+    const strategiesVersion = resourceChanges?.strategies || 0;
+    const intentsVersion = resourceChanges?.intents || 0;
+    const last = lastResourceRef.current;
+    if (strategiesVersion > last.strategies || intentsVersion > last.intents) {
+      fetchStrategies();
+      fetchIntents();
+    }
+    last.strategies = strategiesVersion;
+    last.intents = intentsVersion;
+  }, [resourceChanges?.strategies, resourceChanges?.intents, fetchStrategies, fetchIntents]);
 
   /* ─── intents grouping ─── */
   const intentsByNode = useMemo(() => {

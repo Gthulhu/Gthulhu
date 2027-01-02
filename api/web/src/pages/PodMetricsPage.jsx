@@ -142,7 +142,7 @@ const metricFlags = [
 ];
 
 export default function PodMetricsPage() {
-  const { isAuthenticated, makeAuthenticatedRequest, showToast } = useApp();
+  const { isAuthenticated, makeAuthenticatedRequest, showToast, resourceChanges } = useApp();
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -161,6 +161,7 @@ export default function PodMetricsPage() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelMode, setPanelMode] = useState('create');
   const [form, setForm] = useState(blankForm());
+  const lastMetricsResourceRef = useRef(resourceChanges?.['pod-scheduling-metrics'] || 0);
 
   /* ─── load config items ─── */
   const loadItems = useCallback(async () => {
@@ -264,6 +265,14 @@ export default function PodMetricsPage() {
     const h = setTimeout(() => loadClassifications(classifyFilters), 200);
     return () => clearTimeout(h);
   }, [classifyFilters, isAuthenticated, loadClassifications]);
+
+  useEffect(() => {
+    const version = resourceChanges?.['pod-scheduling-metrics'] || 0;
+    if (version > lastMetricsResourceRef.current) {
+      refreshAll();
+    }
+    lastMetricsResourceRef.current = version;
+  }, [resourceChanges?.['pod-scheduling-metrics'], refreshAll]);
 
   /* ─── form helpers ─── */
   const uf = (field, value) => setForm((f) => ({ ...f, [field]: value }));

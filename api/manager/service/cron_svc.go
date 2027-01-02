@@ -105,10 +105,12 @@ func (svc *Service) resyncRuntimeConfigsToDMs(ctx context.Context) error {
 		} else {
 			result.Success = true
 		}
+		previous := desired.LastApplyResult
 		desired.LastApplyResult = result
 		if err := repo.UpsertNodeRuntimeConfig(ctx, desired); err != nil {
 			logger.Logger(ctx).Warn().Err(err).Msgf("failed to update runtime config apply result for node %s", desired.NodeID)
 		}
+		svc.publishApplyResultIfChanged(previous, result, desired.ConfigVersion)
 	}
 	return nil
 }

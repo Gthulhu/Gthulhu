@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Cpu, Inbox, Loader2, Pencil, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import SlidePanel from '../components/SlidePanel';
@@ -43,7 +43,7 @@ function PairRows({ label, rows, onChange, onAdd, onRemove }) {
 }
 
 export default function NodePoliciesPage() {
-  const { isAuthenticated, makeAuthenticatedRequest, showToast } = useApp();
+  const { isAuthenticated, makeAuthenticatedRequest, showToast, resourceChanges } = useApp();
   const [policies, setPolicies] = useState([]);
   const [intents, setIntents] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -76,6 +76,25 @@ export default function NodePoliciesPage() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  const lastResourceRef = useRef({
+    policies: resourceChanges?.['node-scheduling-policies'] || 0,
+    intents: resourceChanges?.['node-scheduling-intents'] || 0,
+  });
+
+  useEffect(() => {
+    const policiesVersion = resourceChanges?.['node-scheduling-policies'] || 0;
+    const intentsVersion = resourceChanges?.['node-scheduling-intents'] || 0;
+    const last = lastResourceRef.current;
+    const changed = policiesVersion > last.policies || intentsVersion > last.intents;
+    last.policies = policiesVersion;
+    last.intents = intentsVersion;
+    if (changed) fetchData();
+  }, [
+    resourceChanges?.['node-scheduling-policies'],
+    resourceChanges?.['node-scheduling-intents'],
+    fetchData,
+  ]);
 
   const openCreate = () => {
     setForm(blankForm());

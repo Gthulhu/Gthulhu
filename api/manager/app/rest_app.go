@@ -78,6 +78,9 @@ func StartRestApp(lc fx.Lifecycle, cfg config.ServerConfig, handler *rest.Handle
 		},
 		OnStop: func(ctx context.Context) error {
 			logger.Logger(ctx).Info().Msg("shutting down rest server")
+			// Close open SSE streams first: engine.Shutdown waits for active
+			// requests, and a stream would otherwise keep the server open.
+			handler.CloseEventStreams()
 			return engine.Shutdown(ctx)
 		},
 	})

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Gthulhu/api/config"
 	"github.com/Gthulhu/api/manager/domain"
+	"github.com/Gthulhu/api/manager/events"
 	"github.com/Gthulhu/api/pkg/dmauth"
 	"go.uber.org/fx"
 )
@@ -20,6 +21,7 @@ type Params struct {
 	AccountConfig config.AccountConfig
 	K8SAdapter    domain.K8SAdapter
 	DMAdapter     domain.DecisionMakerAdapter
+	Lifecycle     fx.Lifecycle
 }
 
 func NewService(params Params) (domain.Service, error) {
@@ -37,6 +39,15 @@ func NewService(params Params) (domain.Service, error) {
 		Repo:          params.Repo,
 		jwtPrivateKey: jwtPrivateKey,
 		planApprovals: &planApprovals{},
+		EventOptions:  events.DefaultOptions(),
+		eventState:    &serviceEventState{},
+	}
+	svc.eventState.broker = events.NewBroker(svc, svc.EventOptions)
+	if params.Lifecycle != nil {
+		params.Lifecycle.Append(fx.Hook{OnStop: func(context.Context) error {
+			svc.CloseEvents()
+			return nil
+		}})
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -62,6 +73,10 @@ type Service struct {
 	// planApprovals remembers execution-plan fingerprints served through
 	// preview, per node (see execution_policy_preview.go).
 	planApprovals *planApprovals
+
+	EventOptions events.Options
+
+	eventState *serviceEventState
 }
 
 func (svc Service) ListAuditLogs(ctx context.Context, opt *domain.QueryAuditLogOptions) error {

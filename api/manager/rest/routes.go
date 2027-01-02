@@ -77,6 +77,9 @@ func (h *Handler) SetupRoutes(engine *echo.Echo) {
 		// scheduler runtime config routes
 		apiV1.POST("/scheduler/runtime-config/apply", h.echoHandler(h.ApplyRuntimeConfig), echo.WrapMiddleware(h.GetAuthMiddleware(domain.SchedulerConfigUpdate)))
 		apiV1.GET("/scheduler/runtime-config/status", h.echoHandler(h.GetRuntimeConfigStatus), echo.WrapMiddleware(h.GetAuthMiddleware(domain.SchedulerConfigRead)))
+
+		// live dashboard events
+		apiV1.GET("/events", h.echoHandler(h.StreamEvents), echo.WrapMiddleware(h.GetAuthMiddleware("")))
 	}
 
 }
