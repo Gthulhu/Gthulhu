@@ -58,8 +58,7 @@ func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpoli
 		result.Warnings = append(result.Warnings, fmt.Sprintf("CPU-to-NUMA topology unknown: %v", err))
 	}
 
-	adapters := svc.WorkloadAdapters()
-	if len(adapters.Names()) == 0 {
+	if len(svc.WorkloadAdapters().Names()) == 0 {
 		result.Warnings = append(result.Warnings, "no workload adapters registered; plans have no task assignments")
 	}
 
@@ -92,11 +91,8 @@ func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpoli
 			plan.Warnings = append(plan.Warnings, fmt.Sprintf("allocated cpuset unknown: %v", cpuErr))
 		}
 		if plan.State == executionpolicy.PlanReady {
-			// Exposing a plan through preview is what requirePreview
-			// waits for before the same plan may be applied.
-			svc.executionPlans.markPreviewed(plan.Fingerprint())
 			podTasks := tasksOfPod(tasks, w.PodUID)
-			report, err := adapters.MatchAll(ctx, adapterInput(w, podTasks))
+			report, err := svc.matchRoles(ctx, w, podTasks)
 			if err != nil {
 				return result, fmt.Errorf("match workload roles: %w", err)
 			}
@@ -105,6 +101,12 @@ func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpoli
 		plans = append(plans, plan)
 	}
 	for _, plan := range plans {
+		if plan.State == executionpolicy.PlanReady {
+			// Exposing a plan through preview is what requirePreview waits
+			// for before the same plan may be applied. Nothing can fail from
+			// here on, so a plan is never approved without being returned.
+			svc.executionPlans.markPreviewed(plan.Fingerprint())
+		}
 		result.Plans = append(result.Plans, *plan)
 	}
 	return result, nil

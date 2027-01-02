@@ -199,7 +199,12 @@ func (svc *Service) executionPlanIntents(ctx context.Context) ([]*domain.Schedul
 	if err != nil {
 		return nil, fmt.Errorf("snapshot tasks: %w", err)
 	}
-	return svc.resolveExecutionPlanIntents(ctx, tasks, time.Now()), nil
+	intents := svc.resolveExecutionPlanIntents(ctx, tasks, time.Now())
+	// A cancelled request gives an incomplete result, not an empty one.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return intents, nil
 }
 
 // ExecutionPlans returns copies of the currently compiled plans, sorted by
@@ -254,7 +259,6 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 		cgroupsByPod[uid][t.CpusetCgroupPath] = struct{}{}
 	}
 	topology, _ := readCPUToNUMA(hostSysfsRoot())
-	adapters := svc.WorkloadAdapters()
 
 	var active []*executionpolicy.ExecutionPlan
 	workloads := make(map[types.UID]executionpolicy.PreviewWorkload)
@@ -343,9 +347,11 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 			continue
 		}
 		podTasks := tasksOfPod(tasks, plan.PodUID)
-		report, err := adapters.MatchAll(ctx, adapterInput(workloads[plan.PodUID], podTasks))
+		report, err := svc.matchRoles(ctx, workloads[plan.PodUID], podTasks)
 		if err != nil {
-			logger.Logger(ctx).Warn().Err(err).Msgf("workload adapters did not run for pod %s", plan.PodUID)
+			// The caller is gone. Stop before the strategies that are still
+			// published get recorded as removed.
+			return nil
 		}
 		for _, warning := range report.Warnings {
 			logger.Logger(ctx).Warn().Msgf("pod %s: %s", plan.PodUID, warning)

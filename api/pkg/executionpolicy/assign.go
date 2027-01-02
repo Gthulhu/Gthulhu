@@ -60,7 +60,8 @@ type AssignInput struct {
 	// Tasks is the node's task snapshot; only tasks of the plan's Pod are
 	// considered (by cgroup-derived Pod UID, never by name regex).
 	Tasks []dmdomain.TaskInfo
-	// Report holds the workload adapters' results for those tasks.
+	// Report holds the workload adapters' results for those tasks. It must
+	// come from a WorkloadAdapterRegistry, which verifies explicit matches.
 	Report dmdomain.MatchReport
 	// TaskCPUs maps a task's cpuset cgroup path (TaskInfo.CpusetCgroupPath)
 	// to that container's effective cpuset. A missing entry means unknown.
@@ -120,7 +121,7 @@ func AssignTasks(plan *ExecutionPlan, in AssignInput) {
 			stale++
 			continue
 		}
-		if m.EffectiveConfidence() != dmdomain.ConfidenceExplicit {
+		if m.Confidence != dmdomain.ConfidenceExplicit {
 			plan.PreviewOnlyMatches = append(plan.PreviewOnlyMatches, m)
 			continue
 		}

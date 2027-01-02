@@ -19,9 +19,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/netip"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Gthulhu/api/decisionmaker/domain"
@@ -93,7 +95,9 @@ func Load(path string) (*Fixture, error) {
 	return f, nil
 }
 
-// Parse decodes and checks a fixture.
+// Parse decodes and checks a fixture. Errors say where the problem is, by field
+// and index, but never contain a name or value from the file: the file may not
+// be redacted yet, and test logs are public.
 func Parse(data []byte) (*Fixture, error) {
 	var f Fixture
 	// Unknown fields are errors, so raw process data such as "environ" or
@@ -101,7 +105,7 @@ func Parse(data []byte) (*Fixture, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&f); err != nil {
-		return nil, err
+		return nil, decodeError(data, err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, errors.New("unexpected data after the fixture")
@@ -111,12 +115,28 @@ func Parse(data []byte) (*Fixture, error) {
 	}
 	var raw any
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return nil, err
+		return nil, decodeError(data, err)
 	}
 	if err := checkRedacted(raw, ""); err != nil {
 		return nil, err
 	}
 	return &f, nil
+}
+
+// decodeError replaces an error of encoding/json, which can quote the file.
+func decodeError(data []byte, err error) error {
+	line := func(offset int64) int {
+		return 1 + bytes.Count(data[:min(max(offset, 0), int64(len(data)))], []byte("\n"))
+	}
+	var syntaxErr *json.SyntaxError
+	var typeErr *json.UnmarshalTypeError
+	switch {
+	case errors.As(err, &syntaxErr):
+		return fmt.Errorf("invalid JSON near line %d", line(syntaxErr.Offset))
+	case errors.As(err, &typeErr):
+		return fmt.Errorf("value of the wrong type near line %d", line(typeErr.Offset))
+	}
+	return errors.New("invalid JSON, or a field that is not part of the fixture format")
 }
 
 func (f *Fixture) validate() error {
@@ -135,22 +155,22 @@ func (f *Fixture) validate() error {
 	}
 	for key := range f.Input.Pod.Annotations {
 		if !domain.IsHintAnnotation(key) {
-			return fmt.Errorf("annotation %q: only %s hints reach an adapter", key, domain.HintAnnotationDomain)
+			return fmt.Errorf("input.pod.annotations: only %s hints reach an adapter", domain.HintAnnotationDomain)
 		}
 	}
 	tids := make(map[int]bool)
-	for _, t := range f.Input.Tasks {
+	for i, t := range f.Input.Tasks {
 		if t.TGID <= 0 || t.TID <= 0 || tids[t.TID] {
-			return fmt.Errorf("task %d: TGID and TID must be positive, and each TID unique", t.TID)
+			return fmt.Errorf("input.tasks[%d]: TGID and TID must be positive, and each TID unique", i)
 		}
 		if t.Container != "" && !containers[t.Container] {
-			return fmt.Errorf("task %d: container %q is not in input.pod.containers", t.TID, t.Container)
+			return fmt.Errorf("input.tasks[%d].container is not in input.pod.containers", i)
 		}
 		tids[t.TID] = true
 	}
-	for _, m := range f.Expected.Matches {
+	for i, m := range f.Expected.Matches {
 		if !tids[m.TID] {
-			return fmt.Errorf("expected match: tid %d is not in input.tasks", m.TID)
+			return fmt.Errorf("expected.matches[%d].tid is not in input.tasks", i)
 		}
 	}
 	return nil
@@ -173,11 +193,20 @@ var unredacted = []struct {
 func checkRedacted(v any, path string) error {
 	switch v := v.(type) {
 	case map[string]any:
-		for key, value := range v {
-			if err := checkRedacted(key, path+" key"); err != nil {
-				return err
+		// The keys of these two come from the capture, so they are reported
+		// by their sorted position. All others are fields of the format.
+		// (encoding/json ignores the case of field names.)
+		parent := strings.ToLower(path)
+		captured := strings.HasSuffix(parent, ".labels") || strings.HasSuffix(parent, ".annotations")
+		for i, key := range slices.Sorted(maps.Keys(v)) {
+			name := path + "." + key
+			if captured {
+				name = fmt.Sprintf("%s[%d]", path, i)
+				if err := checkRedacted(key, name+" key"); err != nil {
+					return err
+				}
 			}
-			if err := checkRedacted(value, path+"."+key); err != nil {
+			if err := checkRedacted(v[key], name); err != nil {
 				return err
 			}
 		}
@@ -198,7 +227,6 @@ func checkRedacted(v any, path string) error {
 			what = "an IP address"
 		}
 		if what != "" {
-			// The value itself is left out: test logs are public too.
 			return fmt.Errorf("%s looks like it contains %s; redact it", strings.TrimPrefix(path, "."), what)
 		}
 	}

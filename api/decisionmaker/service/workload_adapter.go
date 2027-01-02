@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -23,7 +24,8 @@ import (
 //     or read /proc: Match runs on the scheduling path (invariant I10);
 //  3. return a domain.ConfidenceExplicit match only if the workload's owner
 //     declared both the role (AdapterPod.RoleHint, or a label) and the thread
-//     (a domain.ThreadRegistration), and list both as Evidence. Anything
+//     (a domain.ThreadRegistration), and list both as Evidence. The registry
+//     checks them against the input, see verifier. Anything
 //     derived from a thread name or behaviour is domain.ConfidenceInferred,
 //     which previews show but scheduling ignores;
 //  4. report what you recognize but can't decide as a domain.RoleIssue: a
@@ -87,11 +89,12 @@ func (r *WorkloadAdapterRegistry) Names() []string {
 // combined results in a deterministic order. It never applies anything to the
 // scheduler: callers decide how to act on the matches.
 //
-// Adapters are isolated from each other. If one fails, its results are
-// dropped and a warning is added, and the others still count. MatchAll also
-// enforces the contract: a match without the evidence for its confidence
-// becomes inferred. A task that an adapter calls ambiguous, or gives several
-// explicit roles, gets no role from that adapter. The only error is a
+// Adapters are isolated from each other. If one fails or panics, its results
+// are dropped and a warning is added, and the others still count. MatchAll
+// also enforces the contract. It checks the evidence of an explicit match
+// against the input, and the match becomes inferred if that fails. A task gets
+// no role at all if any adapter calls it ambiguous, or if its verified matches
+// and its container's hint name more than one role. The only error is a
 // cancelled context.
 func (r *WorkloadAdapterRegistry) MatchAll(ctx context.Context, in domain.AdapterInput) (domain.MatchReport, error) {
 	r.mu.RLock()
@@ -99,13 +102,15 @@ func (r *WorkloadAdapterRegistry) MatchAll(ctx context.Context, in domain.Adapte
 	r.mu.RUnlock()
 
 	var report domain.MatchReport
+	var results []namedResult
 	for _, name := range slices.Sorted(maps.Keys(adapters)) {
 		if err := ctx.Err(); err != nil {
 			return domain.MatchReport{}, err
 		}
 		// Each adapter gets its own copy: one that changes its input in
-		// place must not affect the next adapter or the caller.
-		found, err := adapters[name].Match(ctx, in.Clone())
+		// place must not affect the next adapter, the caller or the checks
+		// below.
+		found, err := runAdapter(ctx, adapters[name], in.Clone())
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return domain.MatchReport{}, ctxErr
 		}
@@ -113,93 +118,216 @@ func (r *WorkloadAdapterRegistry) MatchAll(ctx context.Context, in domain.Adapte
 			report.Warnings = append(report.Warnings, fmt.Sprintf("workload adapter %q failed, its matches are ignored: %v", name, err))
 			continue
 		}
-		addAdapterResult(&report, name, found)
+		results = append(results, namedResult{name, found})
 	}
+	combineResults(&report, results, newVerifier(in))
 	return report, nil
 }
 
-// addAdapterResult checks one adapter's result and appends it to the report,
-// ordered by TID. Provenance comes from the registry's own key, not from what
-// the adapter reports.
-func addAdapterResult(report *domain.MatchReport, name string, found domain.AdapterResult) {
-	type taskKey struct {
-		tid   int
-		start uint64
+// runAdapter turns a panic into an error. Otherwise one adapter's bug would
+// fail every strategies request, and so stop updates for the whole node.
+func runAdapter(ctx context.Context, adapter WorkloadAdapter, in domain.AdapterInput) (result domain.AdapterResult, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			result, err = domain.AdapterResult{}, fmt.Errorf("panic: %v", p)
+		}
+	}()
+	return adapter.Match(ctx, in)
+}
+
+type namedResult struct {
+	name string
+	domain.AdapterResult
+}
+
+// verifier checks explicit matches against the input that all adapters got. An
+// adapter's own word is never enough: one with a bug could reuse a registered
+// thread's evidence for its siblings.
+type verifier struct {
+	pod domain.AdapterPod
+	// The key of both maps is a thread's full identity.
+	live       map[domain.ThreadRegistration]domain.WorkloadTask
+	registered map[domain.ThreadRegistration]bool
+}
+
+func threadKey(id domain.TaskIdentity) domain.ThreadRegistration {
+	return domain.ThreadRegistration{TGID: id.TGID, TID: id.TID, StartTime: id.Starttime}
+}
+
+func newVerifier(in domain.AdapterInput) verifier {
+	v := verifier{
+		pod: in.Pod, live: make(map[domain.ThreadRegistration]domain.WorkloadTask, len(in.Tasks)),
+		registered: make(map[domain.ThreadRegistration]bool, len(in.Registrations)),
 	}
-	ambiguous := make(map[taskKey]bool)
-	issues := slices.Clone(found.Issues)
-	for i := range issues {
-		issues[i].Adapter = name
-		if id := issues[i].Identity; id != nil && issues[i].Kind == domain.RoleIssueAmbiguous {
-			ambiguous[taskKey{id.TID, id.Starttime}] = true
+	for _, t := range in.Tasks {
+		v.live[threadKey(t.TaskIdentity)] = t
+	}
+	for _, r := range in.Registrations {
+		v.registered[r] = true
+	}
+	return v
+}
+
+// verify returns "" if the input supports m as an explicit match, and
+// otherwise the reason. Every role and registration that m cites must be real,
+// so that a preview never shows false evidence for an explicit match.
+func (v verifier) verify(m domain.RoleMatch) string {
+	if m.Confidence != domain.ConfidenceExplicit {
+		return "unknown confidence"
+	}
+	key := threadKey(m.Identity)
+	task, ok := v.live[key]
+	if !ok {
+		return "the thread is not running in this Pod"
+	}
+	var role, thread bool
+	for _, e := range m.Evidence {
+		switch e.Source {
+		case domain.EvidenceThreadRegistration:
+			if !v.registered[key] || e.Key != "tid" || e.Value != strconv.Itoa(m.Identity.TID) {
+				return "the cited registration is not for this thread"
+			}
+			thread = true
+		case domain.EvidencePodAnnotation:
+			hint := v.pod.RoleHint(task.Container)
+			if e.Key != domain.RoleHintAnnotationPrefix+task.Container || !slices.Contains(hint, m.Role) ||
+				!slices.Equal(hint, domain.ParseRoleHint(e.Value)) {
+				return "the cited annotation does not give this thread's container the role"
+			}
+			role = true
+		case domain.EvidencePodLabel:
+			if value, ok := v.pod.Labels[e.Key]; !ok || value != e.Value || value != m.Role {
+				return "the cited label does not give this Pod the role"
+			}
+			role = true
+		}
+	}
+	if !role || !thread {
+		return "it needs both a role hint and a thread registration as evidence"
+	}
+	return ""
+}
+
+// combineResults checks the adapters' results and adds them to the report,
+// ordered by adapter and then TID. Provenance comes from the registry's own
+// key, not from what the adapter reports.
+func combineResults(report *domain.MatchReport, results []namedResult, v verifier) {
+	ambiguous := make(map[domain.ThreadRegistration]bool)
+	for _, r := range results {
+		for _, issue := range r.Issues {
+			issue.Adapter = r.name
+			if issue.Identity != nil && issue.Kind == domain.RoleIssueAmbiguous {
+				ambiguous[threadKey(*issue.Identity)] = true
+			}
+			report.Issues = append(report.Issues, issue)
 		}
 	}
 
-	// Conflicting hints are ambiguous even if the adapter doesn't say so.
-	// This must happen here: a policy may use only one of the roles, and
-	// would then see no conflict.
-	explicit := make(map[taskKey]*domain.RoleIssue)
-	for _, m := range found.Matches {
-		key := taskKey{m.Identity.TID, m.Identity.Starttime}
-		if ambiguous[key] || m.EffectiveConfidence() != domain.ConfidenceExplicit {
+	// Check evidence first: only verified roles count below.
+	var matches []domain.RoleMatch
+	for _, r := range results {
+		// One warning for each reason, as a Pod can have many threads and
+		// this runs on every poll.
+		unproven := make(map[string][]int)
+		for _, m := range r.Matches {
+			m.Adapter = r.name
+			if m.Confidence != domain.ConfidenceInferred {
+				if reason := v.verify(m); reason != "" {
+					m.Confidence = domain.ConfidenceInferred
+					unproven[reason] = append(unproven[reason], m.Identity.TID)
+				}
+			}
+			matches = append(matches, m)
+		}
+		for _, reason := range slices.Sorted(maps.Keys(unproven)) {
+			tids := unproven[reason]
+			report.Warnings = append(report.Warnings, fmt.Sprintf("workload adapter %q: %d match(es) are only inferred, such as tid %d: %s", r.name, len(tids), tids[0], reason))
+		}
+	}
+
+	// Conflicting roles are ambiguous even if no adapter says so. This must
+	// happen here: a policy may use only one of the roles, and would then see
+	// no conflict.
+	explicit := make(map[domain.ThreadRegistration]*domain.RoleIssue)
+	adapters := make(map[domain.ThreadRegistration][]string)
+	var order []domain.ThreadRegistration
+	for _, m := range matches {
+		key := threadKey(m.Identity)
+		if ambiguous[key] || m.Confidence != domain.ConfidenceExplicit {
 			continue
 		}
 		issue := explicit[key]
 		if issue == nil {
-			identity := m.Identity
-			issue = &domain.RoleIssue{Kind: domain.RoleIssueAmbiguous, Adapter: name, Identity: &identity,
-				Detail: "the adapter found several explicit roles for this thread"}
+			task := v.live[key]
+			issue = &domain.RoleIssue{Kind: domain.RoleIssueAmbiguous, Identity: &task.TaskIdentity, Container: task.Container,
+				Detail: "the hints give this thread several roles"}
 			explicit[key] = issue
+			order = append(order, key)
 		}
-		if !slices.Contains(issue.Candidates, m.Role) {
-			issue.Candidates = append(issue.Candidates, m.Role)
-			for _, e := range m.Evidence {
-				if !slices.Contains(issue.Evidence, e) {
-					issue.Evidence = append(issue.Evidence, e)
-				}
-			}
-		}
+		adapters[key] = appendNew(adapters[key], m.Adapter)
+		issue.Candidates = appendNew(issue.Candidates, m.Role)
+		// The container's own hint counts even if the adapter left it out.
+		issue.Candidates = appendNew(issue.Candidates, v.pod.RoleHint(issue.Container)...)
+		issue.Evidence = appendNew(issue.Evidence, m.Evidence...)
 	}
-	for key, issue := range explicit {
-		if len(issue.Candidates) > 1 {
+	for _, key := range order {
+		if issue := explicit[key]; len(issue.Candidates) > 1 {
 			ambiguous[key] = true
-			issues = append(issues, *issue)
+			issue.Adapter = strings.Join(adapters[key], ", ")
+			report.Issues = append(report.Issues, *issue)
 		}
 	}
 
-	matches := make([]domain.RoleMatch, 0, len(found.Matches))
-	for _, m := range found.Matches {
-		m.Adapter = name
-		if ambiguous[taskKey{m.Identity.TID, m.Identity.Starttime}] {
-			report.Warnings = append(report.Warnings, fmt.Sprintf("workload adapter %q: tid %d is ambiguous, role %q is ignored", name, m.Identity.TID, m.Role))
+	for _, m := range matches {
+		if ambiguous[threadKey(m.Identity)] {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("workload adapter %q: tid %d is ambiguous, role %q is ignored", m.Adapter, m.Identity.TID, m.Role))
 			continue
 		}
-		if c := m.EffectiveConfidence(); c != m.Confidence {
-			report.Warnings = append(report.Warnings, fmt.Sprintf("workload adapter %q: tid %d, role %q: evidence does not support confidence %q, using %q", name, m.Identity.TID, m.Role, m.Confidence, c))
-			m.Confidence = c
-		}
-		matches = append(matches, m)
+		report.Matches = append(report.Matches, m)
 	}
 
-	slices.SortStableFunc(matches, func(a, b domain.RoleMatch) int { return cmp.Compare(a.Identity.TID, b.Identity.TID) })
+	slices.SortStableFunc(report.Matches, func(a, b domain.RoleMatch) int {
+		return cmp.Or(cmp.Compare(a.Adapter, b.Adapter), cmp.Compare(a.Identity.TID, b.Identity.TID))
+	})
 	issueTID := func(i domain.RoleIssue) int {
 		if i.Identity == nil {
 			return 0 // container issues first
 		}
 		return i.Identity.TID
 	}
-	slices.SortStableFunc(issues, func(a, b domain.RoleIssue) int {
-		return cmp.Or(cmp.Compare(issueTID(a), issueTID(b)), cmp.Compare(a.Container, b.Container))
+	slices.SortStableFunc(report.Issues, func(a, b domain.RoleIssue) int {
+		return cmp.Or(cmp.Compare(a.Adapter, b.Adapter), cmp.Compare(issueTID(a), issueTID(b)), cmp.Compare(a.Container, b.Container))
 	})
-	report.Matches = append(report.Matches, matches...)
-	report.Issues = append(report.Issues, issues...)
+}
+
+// appendNew appends the items that the slice doesn't contain yet.
+func appendNew[T comparable](s []T, items ...T) []T {
+	for _, item := range items {
+		if !slices.Contains(s, item) {
+			s = append(s, item)
+		}
+	}
+	return s
+}
+
+// matchRoles runs the adapters on one Pod. The preview and the apply path both
+// use it, so that they can't see different inputs for the same state.
+//
+// Nothing sets threadRegistrations in production yet: how workloads submit
+// registrations, and who may, is discussed in #214. Until then no live match
+// can be explicit.
+func (svc *Service) matchRoles(ctx context.Context, w executionpolicy.PreviewWorkload, podTasks []domain.TaskInfo) (domain.MatchReport, error) {
+	in := adapterInput(w, podTasks)
+	if svc.threadRegistrations != nil {
+		in.Registrations = svc.threadRegistrations(w.PodUID)
+	}
+	return svc.WorkloadAdapters().MatchAll(ctx, in)
 }
 
 // adapterInput builds an adapter's view of one Pod from the metadata the
 // Manager pushed and the node's own task snapshot.
 //
-// Registrations stay empty for now: how workloads submit them, and who may,
-// is discussed in #214. Until then no live match can be explicit.
+// It leaves out registrations, see Service.matchRoles.
 func adapterInput(w executionpolicy.PreviewWorkload, podTasks []domain.TaskInfo) domain.AdapterInput {
 	in := domain.AdapterInput{
 		Pod: domain.AdapterPod{

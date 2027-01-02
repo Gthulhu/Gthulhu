@@ -15,7 +15,7 @@ import (
 func applySetup(t *testing.T, requirePreview bool) (*Service, executionpolicy.PreviewRequest) {
 	t.Helper()
 	svc, req := previewSetup(t)
-	require.NoError(t, svc.WorkloadAdapters().Register(&explicitAdapter{rules: []CommRule{{Comm: "decode", Role: "decode"}}}))
+	registerExplicit(t, svc, CommRule{Comm: "decode", Role: "decode"})
 	req.Policy.Spec.Safety.RequirePreview = &requirePreview
 	req.Workloads = req.Workloads[:1]
 	require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{
@@ -221,7 +221,7 @@ func TestDecisionMakerRestartReconstructsOnlyValidState(t *testing.T) {
 
 	// A fresh Decision Maker: no bindings, no policies, no preview history.
 	after := &Service{taskSource: before.taskSource}
-	require.NoError(t, after.WorkloadAdapters().Register(&explicitAdapter{rules: []CommRule{{Comm: "decode", Role: "decode"}}}))
+	registerExplicit(t, after, CommRule{Comm: "decode", Role: "decode"})
 	intents, err := after.executionPlanIntents(context.Background())
 	require.NoError(t, err)
 	assert.Empty(t, intents, "nothing is applied before the Manager pushes state")
@@ -348,4 +348,49 @@ func TestRemovalRetainedFromRecordingTime(t *testing.T) {
 	require.Len(t, removals, 2, "a late-recorded withdrawal is still reported")
 	assert.Equal(t, domain.RemovalBoostExpired, removals[0].Reason)
 	assert.True(t, removals[0].ReleasedAt.Before(removals[0].RecordedAt))
+}
+
+// A strategies request that is cancelled while adapters run must not withdraw
+// the strategies that are still published.
+func TestCancelledRequestKeepsStrategies(t *testing.T) {
+	svc, _ := applySetup(t, false)
+	require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()), 2)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	tasks := tasksOf(t, svc)
+	cancel()
+	assert.Empty(t, svc.resolveExecutionPlanIntents(ctx, tasks, time.Now()))
+	assert.Empty(t, svc.RecentStrategyRemovals(time.Now()))
+
+	ctx, cancel = context.WithCancel(context.Background())
+	svc.taskSource = &cancellingTaskSource{tasks: tasks, cancel: cancel}
+	_, err := svc.executionPlanIntents(ctx)
+	assert.ErrorIs(t, err, context.Canceled, "an incomplete result is not an empty one")
+	assert.Empty(t, svc.RecentStrategyRemovals(time.Now()))
+}
+
+// A preview that fails was never shown, so it must not approve the plan.
+func TestFailedPreviewDoesNotApprove(t *testing.T) {
+	svc, req := applySetup(t, true)
+	tasks := tasksOf(t, svc)
+	ctx, cancel := context.WithCancel(context.Background())
+	source := svc.taskSource
+	svc.taskSource = &cancellingTaskSource{tasks: tasks, cancel: cancel}
+	_, err := svc.PreviewExecutionPlans(ctx, req)
+	require.ErrorIs(t, err, context.Canceled)
+	svc.taskSource = source
+	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasks, time.Now()))
+}
+
+// cancellingTaskSource cancels the request after the snapshot.
+type cancellingTaskSource struct {
+	tasks  []domain.TaskInfo
+	cancel context.CancelFunc
+}
+
+func (s *cancellingTaskSource) Snapshot(context.Context) ([]domain.TaskInfo, error) {
+	if s.cancel != nil {
+		s.cancel()
+	}
+	return s.tasks, nil
 }

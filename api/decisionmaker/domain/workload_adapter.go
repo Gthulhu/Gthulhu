@@ -64,8 +64,13 @@ func (p AdapterPod) RoleHint(container string) []string {
 	if container == "" {
 		return nil
 	}
+	return ParseRoleHint(p.Annotations[RoleHintAnnotationPrefix+container])
+}
+
+// ParseRoleHint splits the value of a role hint into its distinct roles.
+func ParseRoleHint(value string) []string {
 	var roles []string
-	for role := range strings.SplitSeq(p.Annotations[RoleHintAnnotationPrefix+container], ",") {
+	for role := range strings.SplitSeq(value, ",") {
 		if role = strings.TrimSpace(role); role != "" && !slices.Contains(roles, role) {
 			roles = append(roles, role)
 		}
@@ -124,7 +129,8 @@ type MatchConfidence string
 
 const (
 	// ConfidenceExplicit means the workload's owner declared both the role
-	// (a Pod annotation or label) and the thread (a registration). Only
+	// (a Pod annotation or label) and the thread (a registration), and that
+	// the WorkloadAdapterRegistry found both in the adapter's input. Only
 	// explicit matches may affect scheduling.
 	ConfidenceExplicit MatchConfidence = "explicit"
 	// ConfidenceInferred means that any part of the match was derived from
@@ -136,9 +142,9 @@ const (
 type EvidenceSource string
 
 const (
-	EvidencePodAnnotation      EvidenceSource = "pod_annotation"      // Key: annotation key
-	EvidencePodLabel           EvidenceSource = "pod_label"           // Key: label key
-	EvidenceThreadRegistration EvidenceSource = "thread_registration" // Key: "tid"
+	EvidencePodAnnotation      EvidenceSource = "pod_annotation"      // Key: the container's role hint
+	EvidencePodLabel           EvidenceSource = "pod_label"           // Key: label key, Value: the role
+	EvidenceThreadRegistration EvidenceSource = "thread_registration" // Key: "tid", Value: the thread's own TID
 	EvidenceContainer          EvidenceSource = "container"           // Key: "name"
 	EvidenceComm               EvidenceSource = "comm"                // Key: "comm"
 )
@@ -168,31 +174,6 @@ type RoleMatch struct {
 	Reason   string     `json:"reason"`
 }
 
-// explicitlyBacked reports whether the evidence declares both a role and a
-// thread, as ConfidenceExplicit requires.
-func (m RoleMatch) explicitlyBacked() bool {
-	var role, thread bool
-	for _, e := range m.Evidence {
-		switch e.Source {
-		case EvidencePodAnnotation, EvidencePodLabel:
-			role = true
-		case EvidenceThreadRegistration:
-			thread = true
-		}
-	}
-	return role && thread
-}
-
-// EffectiveConfidence is the confidence the match's evidence supports. A
-// match that claims to be explicit without the required evidence, or has an
-// unknown confidence, counts as inferred.
-func (m RoleMatch) EffectiveConfidence() MatchConfidence {
-	if m.Confidence == ConfidenceExplicit && m.explicitlyBacked() {
-		return ConfidenceExplicit
-	}
-	return ConfidenceInferred
-}
-
 // RoleIssueKind says why an adapter could not give a role.
 type RoleIssueKind string
 
@@ -208,8 +189,9 @@ const (
 // RoleIssue reports a task or container that an adapter recognized but could
 // not give a role, so that it doesn't disappear silently.
 type RoleIssue struct {
-	Kind    RoleIssueKind `json:"kind"`
-	Adapter string        `json:"adapter"`
+	Kind RoleIssueKind `json:"kind"`
+	// Adapter names the adapter, or all of them if they disagree.
+	Adapter string `json:"adapter"`
 	// Identity is nil when the issue concerns a whole container.
 	Identity  *TaskIdentity `json:"identity,omitempty"`
 	Container string        `json:"container,omitempty"`

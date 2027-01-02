@@ -35,15 +35,15 @@ func report(matches ...dmdomain.RoleMatch) dmdomain.MatchReport {
 func TestAssignTasksUsesOnlyExplicitMatches(t *testing.T) {
 	inferred := match(101, 1, "checkpoint")
 	inferred.Confidence = dmdomain.ConfidenceInferred
-	unproven := match(102, 1, "decode") // claims to be explicit, without evidence
-	unproven.Evidence = nil
+	unset := match(102, 1, "decode")
+	unset.Confidence = ""
 	otherPod := match(900, 1, "decode")
 	otherPod.Confidence = dmdomain.ConfidenceInferred
 
 	plan := readyPlan(t)
 	in := AssignInput{
 		Tasks:  []dmdomain.TaskInfo{task(101, 1, "x", "/c"), task(102, 1, "y", "/c")},
-		Report: report(match(101, 1, "decode"), inferred, unproven, otherPod),
+		Report: report(match(101, 1, "decode"), inferred, unset, otherPod),
 	}
 	in.Report.Issues = []dmdomain.RoleIssue{{Kind: dmdomain.RoleIssueMissingHint, Container: "worker"}}
 	in.Report.Warnings = []string{"adapter failed"}
@@ -54,7 +54,7 @@ func TestAssignTasksUsesOnlyExplicitMatches(t *testing.T) {
 		assert.Equal(t, dmdomain.ConfidenceExplicit, plan.Assignments[0].Confidence)
 		assert.Len(t, plan.Assignments[0].Evidence, 2)
 		assert.Empty(t, plan.AssignmentConflicts, "an inferred match doesn't compete with an explicit one")
-		assert.Equal(t, []dmdomain.RoleMatch{inferred, unproven}, plan.PreviewOnlyMatches)
+		assert.Equal(t, []dmdomain.RoleMatch{inferred, unset}, plan.PreviewOnlyMatches)
 		assert.Equal(t, in.Report.Issues, plan.RoleIssues)
 		assert.Equal(t, []string{"adapter failed", "1 role match(es) ignored: task not in this Pod or identity changed"}, plan.AssignmentWarnings)
 	}

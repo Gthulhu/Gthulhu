@@ -95,6 +95,10 @@ An explicit match needs two declarations:
    namespace. How workloads submit registrations is still open
    ([#214](https://github.com/Gthulhu/Gthulhu/issues/214)), so only fixtures have them today.
 
+The Decision Maker checks both against its own copy of the data, so an adapter can't
+make a match explicit by itself. A thread whose hints name several roles is ambiguous,
+even if the policy uses only one of them or different adapters found them.
+
 | Result | Shown in the preview as | Affects scheduling |
 |---|---|---|
 | `explicit` match: both are declared | `assignments` | Yes |

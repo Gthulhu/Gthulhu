@@ -8,18 +8,23 @@ import (
 	"github.com/Gthulhu/api/pkg/executionpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/types"
 )
 
-// registeringAdapter adds thread registrations to the input, which nothing
-// submits yet (see adapterInput).
-type registeringAdapter struct {
-	*FixtureWorkloadAdapter
-	registrations []domain.ThreadRegistration
-}
+// borrowingAdapter has the bug that #244's review described: it gives every
+// engine thread the registered thread's evidence.
+type borrowingAdapter struct{ registered int }
 
-func (a *registeringAdapter) Match(ctx context.Context, in domain.AdapterInput) (domain.AdapterResult, error) {
-	in.Registrations = a.registrations
-	return a.FixtureWorkloadAdapter.Match(ctx, in)
+func (a *borrowingAdapter) Name() string { return "borrowing" }
+func (a *borrowingAdapter) Match(_ context.Context, in domain.AdapterInput) (domain.AdapterResult, error) {
+	var result domain.AdapterResult
+	for _, task := range in.Tasks {
+		if task.Comm == "VLLM::EngineCor" {
+			result.Matches = append(result.Matches, explicitMatch(task.TaskIdentity, "decode",
+				hintEvidence("worker", []string{"decode"}), registrationEvidence(a.registered)))
+		}
+	}
+	return result, nil
 }
 
 // TestVLLMShapedWorkerStrategies follows a worker shaped like the one in #214
@@ -34,19 +39,22 @@ func TestVLLMShapedWorkerStrategies(t *testing.T) {
 	reused := registered
 	reused.StartTime = 100
 
+	good := WorkloadAdapter(NewFixtureWorkloadAdapter("vllm-shaped", nil))
 	tests := map[string]struct {
+		adapter      WorkloadAdapter
 		annotations  map[string]string
 		registration domain.ThreadRegistration
 		containerID  string
 		wantTIDs     []int
 		wantIssue    domain.RoleIssueKind
 	}{
-		"only the registered thread":   {hint("decode"), registered, "containerd://a", []int{21}, ""},
-		"combined worker":              {hint("prefill,decode"), registered, "containerd://a", nil, domain.RoleIssueAmbiguous},
-		"no role hint":                 {nil, registered, "containerd://a", nil, domain.RoleIssueMissingHint},
-		"reused TID":                   {hint("decode"), reused, "containerd://a", nil, domain.RoleIssueMissingHint},
-		"cgroup without a container":   {hint("decode"), registered, "containerd://elsewhere", nil, domain.RoleIssueMissingHint},
-		"prefill is not in the policy": {hint("prefill"), registered, "containerd://a", nil, ""},
+		"only the registered thread":   {good, hint("decode"), registered, "containerd://a", []int{21}, ""},
+		"siblings with its evidence":   {&borrowingAdapter{21}, hint("decode"), registered, "containerd://a", []int{21}, ""},
+		"combined worker":              {good, hint("prefill,decode"), registered, "containerd://a", nil, domain.RoleIssueAmbiguous},
+		"no role hint":                 {good, nil, registered, "containerd://a", nil, domain.RoleIssueMissingHint},
+		"reused TID":                   {good, hint("decode"), reused, "containerd://a", nil, domain.RoleIssueMissingHint},
+		"cgroup without a container":   {good, hint("decode"), registered, "containerd://elsewhere", nil, domain.RoleIssueMissingHint},
+		"prefill is not in the policy": {good, hint("prefill"), registered, "containerd://a", nil, ""},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -62,10 +70,10 @@ func TestVLLMShapedWorkerStrategies(t *testing.T) {
 				task(20, 21, 300, engine),      // model execution thread
 				task(20, 22, 310, engine),      // helper thread with the same comm
 			}}
-			require.NoError(t, svc.WorkloadAdapters().Register(&registeringAdapter{
-				FixtureWorkloadAdapter: NewFixtureWorkloadAdapter("vllm-shaped", nil),
-				registrations:          []domain.ThreadRegistration{tt.registration},
-			}))
+			require.NoError(t, svc.WorkloadAdapters().Register(tt.adapter))
+			svc.threadRegistrations = func(types.UID) []domain.ThreadRegistration {
+				return []domain.ThreadRegistration{tt.registration}
+			}
 			requirePreview := false
 			req.Policy.Spec.Safety.RequirePreview = &requirePreview
 			w := req.Workloads[0]

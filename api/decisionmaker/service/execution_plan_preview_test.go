@@ -60,7 +60,12 @@ func previewSetup(t *testing.T) (*Service, executionpolicy.PreviewRequest) {
 	req := executionpolicy.PreviewRequest{
 		Policy: previewPolicy(),
 		Workloads: []executionpolicy.PreviewWorkload{
-			{PodUID: previewPod, Namespace: "llm", Name: "decode-0", Labels: map[string]string{"role": "decode"}},
+			{PodUID: previewPod, Namespace: "llm", Name: "decode-0", Labels: map[string]string{"role": "decode"},
+				Annotations: map[string]string{
+					domain.RoleHintAnnotationPrefix + "worker":  "decode",
+					domain.RoleHintAnnotationPrefix + "sidecar": "checkpoint",
+				},
+				Containers: []executionpolicy.WorkloadContainer{{Name: "worker", ID: "containerd://a"}, {Name: "sidecar", ID: "containerd://b"}}},
 			{PodUID: "99999999-0000-0000-0000-000000000000", Namespace: "llm", Name: "decode-elsewhere", Labels: map[string]string{"role": "decode"}},
 		},
 	}
@@ -129,7 +134,7 @@ func TestPreviewExecutionPlansSkipsUnselectedWorkload(t *testing.T) {
 
 func TestPreviewExecutionPlansAssignsTasks(t *testing.T) {
 	svc, req := previewSetup(t)
-	require.NoError(t, svc.WorkloadAdapters().Register(&explicitAdapter{rules: []CommRule{{Comm: "decode", Role: "decode"}}}))
+	registerExplicit(t, svc, CommRule{Comm: "decode", Role: "decode"})
 
 	result, err := svc.PreviewExecutionPlans(context.Background(), req)
 	require.NoError(t, err)

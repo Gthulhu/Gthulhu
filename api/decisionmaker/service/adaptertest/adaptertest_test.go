@@ -72,6 +72,29 @@ func TestParseRejectsUnredactedValues(t *testing.T) {
 	}
 }
 
+// Errors give the position of a problem, never the name or value: the file may
+// not be redacted yet.
+func TestParseErrorsNeverQuoteTheFile(t *testing.T) {
+	const secret = "acme-secret-model"
+	for name, tt := range map[string]struct{ old, new, want string }{
+		"container":        {`"container": "worker"`, `"container": "` + secret + `"`, "input.tasks[0].container is not in input.pod.containers"},
+		"annotation key":   {`"role.scheduling.gthulhu.io/worker"`, `"` + secret + `/x"`, "input.pod.annotations: only scheduling.gthulhu.io hints reach an adapter"},
+		"field name":       {`"comm":`, `"` + secret + `": 1, "comm":`, "invalid JSON, or a field that is not part of the fixture format"},
+		"wrong type":       {`"tid": 11, "startTime": 12345678901234, "comm"`, `"tid": 208930000000001208930000000001, "startTime": 1, "comm"`, "value of the wrong type near line 10"},
+		"syntax":           {`"comm": "VLLM::EngineCor"`, `"comm": ` + secret, "invalid JSON near line 10"},
+		"expected TID":     {`"matches": []`, `"matches": [{"tid": 20893, "role": "` + secret + `", "confidence": "explicit", "evidence": []}]`, "expected.matches[0].tid is not in input.tasks"},
+		"value of a label": {`"name": "decode-0"`, `"name": "decode-0", "Labels": {"a": "x", "` + secret + `": "10.1.2.3"}`, "input.pod.Labels[1] looks like it contains an IP address; redact it"},
+		"label key":        {`"name": "decode-0"`, `"name": "decode-0", "labels": {"` + secret + `.internal": "x"}`, "input.pod.labels[0] key looks like it contains a hostname; redact it"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := strings.Replace(fixtureJSON, tt.old, tt.new, 1)
+			require.NotEqual(t, fixtureJSON, data)
+			_, err := Parse([]byte(data))
+			require.EqualError(t, err, tt.want)
+		})
+	}
+}
+
 // fakeT records failures, to check that Replay notices a wrong result.
 type fakeT struct {
 	testing.TB
