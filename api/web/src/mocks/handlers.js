@@ -151,13 +151,13 @@ export const handlers = [
               sendEvent('decision_maker.connection', envelope('warning', {
                 online: false,
                 error: 'connection refused',
-              }));
+              }, 'node-2'));
               break;
             case 3:
               sendEvent('decision_maker.connection', envelope('success', {
                 online: true,
                 error: '',
-              }));
+              }, 'node-2'));
               break;
             case 4:
               sendEvent('node.readiness', envelope('warning', { status: 'NotReady' }, 'node-3'));

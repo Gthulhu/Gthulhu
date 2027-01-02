@@ -121,7 +121,7 @@ export default function NodeDetailPage() {
         throw new Error(data.error || data.message || 'Failed');
       }
     } catch (err) {
-      showToast('error', err.message);
+      showToast('error', err.message, { groupKey: `node-pods|${nodeId}` });
       setPods([]);
     } finally {
       setLoading(false);

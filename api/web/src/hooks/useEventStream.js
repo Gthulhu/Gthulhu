@@ -43,7 +43,7 @@ export function useEventStream({
   idleTimeoutRef.current = idleTimeoutMs;
 
   useEffect(() => {
-    if (!enabled || !token) {
+    if (!enabled) {
       setDisconnected(false);
       return undefined;
     }
@@ -111,8 +111,8 @@ export function useEventStream({
           }
           if (disposed) return;
           if (refreshedToken) {
-            // login() updates jwtToken state, which aborts/restarts this effect.
-            // If the token value happened to stay unchanged, reconnect ourselves.
+            // Keep the existing stream lifecycle across token refreshes and
+            // reconnect with the refreshed token.
             tokenRef.current = refreshedToken;
             attempt = 0;
             scheduleReconnect(undefined, false);
@@ -229,7 +229,7 @@ export function useEventStream({
         currentController = null;
       }
     };
-  }, [enabled, token, getApiUrl]);
+  }, [enabled, getApiUrl]);
 
   return disconnected;
 }

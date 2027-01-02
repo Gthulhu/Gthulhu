@@ -58,7 +58,7 @@ func (svc *Service) PollEvents(ctx context.Context) events.PollData {
 		wg           sync.WaitGroup
 		nodes        []*domain.Node
 		nodesErr     error
-		observations []runtimeConfigPollObservation
+		query        runtimeConfigQuery
 		schedulerErr error
 	)
 	wg.Add(2)
@@ -70,7 +70,7 @@ func (svc *Service) PollEvents(ctx context.Context) events.PollData {
 	}()
 	go func() {
 		defer wg.Done()
-		observations, schedulerErr = svc.collectRuntimeConfigStatus(ctx, nil)
+		query, schedulerErr = svc.queryRuntimeConfigs(ctx, nil)
 	}()
 	wg.Wait()
 
@@ -83,19 +83,21 @@ func (svc *Service) PollEvents(ctx context.Context) events.PollData {
 	if schedulerErr != nil {
 		logger.Logger(ctx).Warn().Err(schedulerErr).Msg("event poller: failed to collect runtime config status")
 	} else {
-		if nodesErr == nil && ctx.Err() == nil {
-			observations = appendMissingNodeObservations(observations, nodes)
+		observations, err := svc.observeRuntimeConfigStatus(ctx, query, true, nodes, nodesErr == nil)
+		if err != nil {
+			logger.Logger(ctx).Warn().Err(err).Msg("event poller: failed to collect runtime config status")
+		} else {
+			data.Scheduler = make([]events.SchedulerObservation, 0, len(observations))
+			for _, observation := range observations {
+				data.Scheduler = append(data.Scheduler, events.SchedulerObservation{
+					Result:       observation.Result,
+					DMOnline:     observation.DMOnline,
+					DMError:      observation.DMError,
+					StatusFailed: observation.StatusFailed,
+				})
+			}
+			data.SchedulerKnown = true
 		}
-		data.Scheduler = make([]events.SchedulerObservation, 0, len(observations))
-		for _, observation := range observations {
-			data.Scheduler = append(data.Scheduler, events.SchedulerObservation{
-				Result:       observation.Result,
-				DMOnline:     observation.DMOnline,
-				DMError:      observation.DMError,
-				StatusFailed: observation.StatusFailed,
-			})
-		}
-		data.SchedulerKnown = true
 	}
 	return data
 }

@@ -47,7 +47,7 @@ func TestCollectRuntimeConfigStatusBudgetsAllWorkerBatches(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	observations, err := svc.collectRuntimeConfigStatus(ctx, nil)
+	observations, err := svc.collectRuntimeConfigStatus(ctx, nil, true)
 	require.NoError(t, err)
 	assert.Less(t, time.Since(start), time.Second, "all worker batches must fit within the overall poll budget")
 
@@ -89,7 +89,7 @@ func TestCollectRuntimeConfigStatusTreatsOverallCancellationAsUnknown(t *testing
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
-	observations, err := svc.collectRuntimeConfigStatus(ctx, nil)
+	observations, err := svc.collectRuntimeConfigStatus(ctx, nil, true)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Nil(t, observations)
 }
@@ -97,16 +97,19 @@ func TestCollectRuntimeConfigStatusTreatsOverallCancellationAsUnknown(t *testing
 func TestCollectRuntimeConfigStatusReportsPreviouslyObservedMissingDM(t *testing.T) {
 	ctx := context.Background()
 	dm := &fakeRuntimeConfigDM{}
-	k8s := &fakeRuntimeConfigK8S{dms: []*domain.DecisionMakerPod{
-		{NodeID: "node-a", Host: "10.0.0.1", State: domain.NodeStateOnline},
-	}}
+	k8s := &fakeRuntimeConfigK8S{
+		dms: []*domain.DecisionMakerPod{
+			{NodeID: "node-a", Host: "10.0.0.1", State: domain.NodeStateOnline},
+		},
+		nodes: []*domain.Node{{Name: "node-a", Status: "Ready"}},
+	}
 	svc := &Service{
 		Repo:       newFakeRuntimeConfigRepo(),
 		K8SAdapter: k8s,
 		DMAdapter:  dm,
 	}
 
-	observations, err := svc.collectRuntimeConfigStatus(ctx, nil)
+	observations, err := svc.collectRuntimeConfigStatus(ctx, nil, true)
 	require.NoError(t, err)
 	require.Len(t, observations, 1)
 	assert.Equal(t, "node-a", observations[0].Result.NodeID)
@@ -115,7 +118,7 @@ func TestCollectRuntimeConfigStatusReportsPreviouslyObservedMissingDM(t *testing
 
 	// The pod disappears before any runtime config was persisted for the node.
 	k8s.dms = nil
-	observations, err = svc.collectRuntimeConfigStatus(ctx, nil)
+	observations, err = svc.collectRuntimeConfigStatus(ctx, nil, true)
 	require.NoError(t, err)
 	require.Len(t, observations, 1)
 	assert.Equal(t, "node-a", observations[0].Result.NodeID)
@@ -125,23 +128,88 @@ func TestCollectRuntimeConfigStatusReportsPreviouslyObservedMissingDM(t *testing
 	assert.True(t, observations[0].StatusFailed)
 }
 
-func TestCollectRuntimeConfigStatusIncludesRequestedMissingNodes(t *testing.T) {
+func TestGetRuntimeConfigStatusDoesNotIncludeRequestedNodeWithoutDesiredConfig(t *testing.T) {
 	svc := &Service{
 		Repo:       newFakeRuntimeConfigRepo(),
 		K8SAdapter: &fakeRuntimeConfigK8S{},
 		DMAdapter:  &fakeRuntimeConfigDM{},
 	}
-	observations, err := svc.collectRuntimeConfigStatus(context.Background(), []string{"node-missing"})
+	results, err := svc.GetRuntimeConfigStatus(context.Background(), []string{"node-missing"})
 	require.NoError(t, err)
-	require.Len(t, observations, 1)
-	assert.Equal(t, "node-missing", observations[0].Result.NodeID)
-	assert.Contains(t, observations[0].Result.Error, "not discovered")
-	require.NotNil(t, observations[0].DMOnline)
-	assert.False(t, *observations[0].DMOnline)
-	assert.True(t, observations[0].StatusFailed)
+	assert.Empty(t, results)
 }
 
-func TestPollEventsIncludesInventoryNodesWithMissingDM(t *testing.T) {
+func TestRememberedRuntimeNodesOnlyAffectPoller(t *testing.T) {
+	ctx := context.Background()
+	k8s := &fakeRuntimeConfigK8S{
+		dms: []*domain.DecisionMakerPod{
+			{NodeID: "node-a", Host: "10.0.0.1", State: domain.NodeStateOnline},
+		},
+		nodes: []*domain.Node{{Name: "node-a", Status: "Ready"}},
+	}
+	svc := &Service{
+		Repo:       newFakeRuntimeConfigRepo(),
+		K8SAdapter: k8s,
+		DMAdapter:  &fakeRuntimeConfigDM{},
+	}
+
+	data := svc.PollEvents(ctx)
+	require.True(t, data.SchedulerKnown)
+	require.Len(t, data.Scheduler, 1)
+
+	// The pod disappears while the Kubernetes node still exists. The poller
+	// reports the missing Decision Maker, but the REST status does not include
+	// remembered nodes that have no desired runtime config.
+	k8s.dms = nil
+	results, err := svc.GetRuntimeConfigStatus(ctx, nil)
+	require.NoError(t, err)
+	assert.Empty(t, results)
+
+	data = svc.PollEvents(ctx)
+	require.True(t, data.SchedulerKnown)
+	require.Len(t, data.Scheduler, 1)
+	assert.Equal(t, "node-a", data.Scheduler[0].Result.NodeID)
+	assert.Contains(t, data.Scheduler[0].Result.Error, "not discovered")
+	require.NotNil(t, data.Scheduler[0].DMOnline)
+	assert.False(t, *data.Scheduler[0].DMOnline)
+}
+
+func TestPollEventsDropsDeletedObservedNodes(t *testing.T) {
+	ctx := context.Background()
+	k8s := &fakeRuntimeConfigK8S{
+		dms: []*domain.DecisionMakerPod{
+			{NodeID: "node-a", Host: "10.0.0.1", State: domain.NodeStateOnline},
+		},
+		nodes: []*domain.Node{{Name: "node-a", Status: "Ready"}},
+	}
+	svc := &Service{
+		Repo:       newFakeRuntimeConfigRepo(),
+		K8SAdapter: k8s,
+		DMAdapter:  &fakeRuntimeConfigDM{},
+	}
+	data := svc.PollEvents(ctx)
+	require.True(t, data.SchedulerKnown)
+	require.Len(t, data.Scheduler, 1)
+
+	// Delete the node from the cluster. Its remembered state must not keep it
+	// in the poll results or in status responses.
+	k8s.dms = nil
+	k8s.nodes = nil
+	data = svc.PollEvents(ctx)
+	require.True(t, data.SchedulerKnown)
+	assert.Empty(t, data.Scheduler)
+
+	results, err := svc.GetRuntimeConfigStatus(ctx, nil)
+	require.NoError(t, err)
+	assert.Empty(t, results)
+
+	state := svc.eventStateRef()
+	state.observedRuntimeNodesMu.Lock()
+	defer state.observedRuntimeNodesMu.Unlock()
+	assert.Empty(t, state.observedRuntimeNodes)
+}
+
+func TestPollEventsIgnoresInventoryNodesWithoutObservedDM(t *testing.T) {
 	svc := &Service{
 		Repo: newFakeRuntimeConfigRepo(),
 		K8SAdapter: &fakeRuntimeConfigK8S{
@@ -152,10 +220,5 @@ func TestPollEventsIncludesInventoryNodesWithMissingDM(t *testing.T) {
 	data := svc.PollEvents(context.Background())
 	require.True(t, data.NodesKnown)
 	assert.True(t, data.SchedulerKnown)
-	require.Len(t, data.Scheduler, 1)
-	assert.Equal(t, "node-inventory", data.Scheduler[0].Result.NodeID)
-	assert.Contains(t, data.Scheduler[0].Result.Error, "not discovered")
-	require.NotNil(t, data.Scheduler[0].DMOnline)
-	assert.False(t, *data.Scheduler[0].DMOnline)
-	assert.True(t, data.Scheduler[0].StatusFailed)
+	assert.Empty(t, data.Scheduler)
 }
