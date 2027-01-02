@@ -66,6 +66,9 @@ spec:
             - name: config-volume
               mountPath: /etc/gthulhu
               readOnly: true
+            - name: auth-volume
+              mountPath: /etc/gthulhu-auth
+              readOnly: true
             - name: runtime-config-dir
               mountPath: /tmp/gthulhu
           env:
@@ -99,6 +102,16 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: spec.nodeName
+            - name: DM_TOKEN_MANAGER_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gthulhu.nodeAuthSecretName" . }}
+                  key: manager.pub
+            - name: DM_TOKEN_SCHEDULER_PUBLIC_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gthulhu.nodeAuthSecretName" . }}
+                  key: scheduler.pub
             - name: DM_SERVER_HOST
               value: {{ .Values.scheduler.sidecar.env.serverHost | quote }}
             - name: DM_LOGGING_LEVEL
@@ -189,25 +202,21 @@ spec:
         - name: proc
           hostPath:
             path: /proc
-        {{- if .Values.mtls.enabled }}
         - name: config-volume
-          projected:
-            sources:
-              - configMap:
-                  name: {{ include "gthulhu.fullname" . }}-scheduler-config
-                  items:
-                    - key: jwt_public_key.pem
-                      path: jwt_public_key.pem
-              - secret:
-                  name: {{ include "gthulhu.fullname" . }}-scheduler-mtls-config
-                  items:
-                    - key: config.yaml
-                      path: config.yaml
-        {{- else }}
-        - name: config-volume
+          {{- if .Values.mtls.enabled }}
+          secret:
+            secretName: {{ include "gthulhu.schedulerConfigName" . }}
+          {{- else }}
           configMap:
-            name: {{ include "gthulhu.fullname" . }}-scheduler-config
-        {{- end }}
+            name: {{ include "gthulhu.schedulerConfigName" . }}
+          {{- end }}
+        - name: auth-volume
+          secret:
+            secretName: {{ include "gthulhu.nodeAuthSecretName" . }}
+            defaultMode: 0400
+            items:
+              - key: scheduler.key
+                path: scheduler.key
         - name: var-run
           hostPath:
             path: /var/run
@@ -265,6 +274,26 @@ spec:
             - /app/main
             - manager
           env:
+            - name: MANAGER_KEY_RSA_PRIVATE_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gthulhu.managerAuthSecretName" . }}
+                  key: session.key
+            - name: MANAGER_KEY_DM_PRIVATE_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gthulhu.managerAuthSecretName" . }}
+                  key: manager.key
+            - name: MANAGER_ACCOUNT_ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gthulhu.managerAuthSecretName" . }}
+                  key: admin-email
+            - name: MANAGER_ACCOUNT_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gthulhu.managerAuthSecretName" . }}
+                  key: admin-password
             - name: MANAGER_SERVER_HOST
               value: {{ .Values.manager.env.serverHost | quote }}
             - name: MANAGER_LOGGING_LEVEL

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Gthulhu/api/decisionmaker/domain"
+	"github.com/Gthulhu/plugin/plugin/util"
 )
 
 type strategyHTTPClient interface {
@@ -76,6 +77,29 @@ func pollKernelStrategies(ctx context.Context, client strategyHTTPClient, baseUR
 			latest.Store(&snapshot)
 		} else {
 			slog.Warn("Failed to fetch kernel scheduling strategies", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// pollPluginStrategies feeds the user-space scheduler's strategy map. A failed
+// fetch keeps the current strategies.
+func pollPluginStrategies(ctx context.Context, client strategyHTTPClient, baseURL string, interval time.Duration, update func([]util.SchedulingStrategy)) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		if fetched, err := fetchKernelStrategies(client, baseURL); err == nil {
+			strategies := make([]util.SchedulingStrategy, 0, len(fetched))
+			for _, s := range fetched {
+				strategies = append(strategies, util.SchedulingStrategy{Priority: s.Priority, ExecutionTime: s.ExecutionTime, PID: s.PID})
+			}
+			update(strategies)
+		} else {
+			slog.Warn("Failed to fetch scheduling strategies", "error", err)
 		}
 		select {
 		case <-ctx.Done():

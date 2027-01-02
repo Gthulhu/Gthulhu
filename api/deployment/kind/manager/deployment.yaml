@@ -50,6 +50,21 @@ spec:
             - manager
           imagePullPolicy: IfNotPresent
           env:
+            - name: MANAGER_KEY_RSA_PRIVATE_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: manager-auth
+                  key: session.key
+            - name: MANAGER_KEY_DM_PRIVATE_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: manager-auth
+                  key: manager.key
+            - name: MANAGER_ACCOUNT_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: manager-auth
+                  key: admin-password
             - name: MANAGER_SERVER_HOST
               value: ":8080"
             - name: MANAGER_LOGGING_LEVEL

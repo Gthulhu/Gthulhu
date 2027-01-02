@@ -3,9 +3,12 @@ package rest_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -56,6 +59,9 @@ func (suite *HandlerTestSuite) SetupSuite() {
 
 	cfg, err := config.InitManagerConfig("manager_config.test.toml", config.GetAbsPath("config"))
 	suite.Require().NoError(err, "Failed to initialize manager config")
+	sessionKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	suite.Require().NoError(err, "Failed to generate session key")
+	cfg.Key.RsaPrivateKeyPem = config.SecretValue(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(sessionKey)}))
 
 	repoModule, err := app.TestRepoModule(cfg, suite.ContainerBuilder)
 	suite.Require().NoError(err, "Failed to create repo module")

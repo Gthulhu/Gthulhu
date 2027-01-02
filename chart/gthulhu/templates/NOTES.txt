@@ -21,6 +21,9 @@ You can check the manager status with:
   kubectl get deployment {{ include "gthulhu.fullname" . }}-manager -n {{ .Release.Namespace }}
   kubectl logs -l app.kubernetes.io/component=manager -n {{ .Release.Namespace }}
 
+To read the password of the first admin account:
+  kubectl get secret {{ include "gthulhu.managerAuthSecretName" . }} -n {{ .Release.Namespace }} -o jsonpath='{.data.admin-password}' | base64 -d
+
 {{- if .Values.manager.ingress.enabled }}
 Manager API is accessible at:
 {{- range $host := .Values.manager.ingress.hosts }}

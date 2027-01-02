@@ -89,3 +89,89 @@ mTLS Secret name — returns existingSecret if set, otherwise the chart-managed 
 {{- printf "%s-mtls-certs" (include "gthulhu.fullname" .) }}
 {{- end }}
 {{- end }}
+
+{{/*
+The scheduler's config.yaml.
+*/}}
+{{- define "gthulhu.schedulerConfig" -}}
+# Gthulhu Scheduler Configuration
+# This configuration file allows you to adjust scheduler parameters before eBPF program loading
+monitor:
+  enabled: {{ .Values.monitoring.enabled }}
+  bpf_object_path: {{ .Values.scheduler.monitor.bpfObjectPath | quote }}
+  collection_interval_sec: {{ .Values.scheduler.monitor.collectionIntervalSec }}
+  monitor_all: {{ .Values.scheduler.monitor.monitorAll }}
+  stream_events: {{ .Values.scheduler.monitor.streamEvents }}
+  prometheus_port: {{ .Values.scheduler.monitor.prometheusPort }}
+  enable_crd_watcher: {{ .Values.scheduler.monitor.enableCRDWatcher }}
+  kubeconfig_path: {{ .Values.scheduler.monitor.kubeConfigPath | quote }}
+scheduler:
+  # Default time slice in nanoseconds (default: 5000000 = 5ms)
+  slice_ns_default: {{ int64 .Values.scheduler.scheduling.sliceNsDefault }}
+   
+  # Minimum time slice in nanoseconds (default: 500000 = 0.5ms)
+  slice_ns_min: {{ int64 .Values.scheduler.scheduling.sliceNsMin }}
+
+  # Mode could be: none, simple, gthulhu, scx
+  mode: {{ ternary .Values.scheduler.scheduling.mode "none" .Values.scheduler.scheduling.enabled | quote }}
+  kernel_mode: {{ .Values.scheduler.scheduling.kernelMode }} # experimental feature
+  max_time_watchdog: {{ .Values.scheduler.scheduling.maxTimeWatchdog }}
+api:
+  enabled: {{ .Values.scheduler.sidecar.enabled }}
+  auth_enabled: true
+  url: {{ ternary "https" "http" .Values.mtls.enabled }}://localhost:{{ .Values.scheduler.sidecar.port }}
+  interval: 5
+  private_key_path: /etc/gthulhu-auth/scheduler.key
+  {{- if .Values.mtls.enabled }}
+  mtls:
+    enable: true
+    cert_pem: |
+      {{- .Values.mtls.manager.cert | nindent 6 }}
+    key_pem: |
+      {{- .Values.mtls.manager.key | nindent 6 }}
+    ca_pem: |
+      {{- .Values.mtls.ca.cert | nindent 6 }}
+  {{- end }}
+debug: false
+early_processing: false
+builtin_idle: false
+{{- end }}
+
+{{/*
+Name of the object that holds the scheduler's config.yaml. The object is immutable, so the name
+changes with its content.
+*/}}
+{{- define "gthulhu.schedulerConfigName" -}}
+{{- printf "%s-scheduler-config-%s" (include "gthulhu.fullname" .) (include "gthulhu.schedulerConfig" . | sha256sum | trunc 8) }}
+{{- end }}
+
+{{/*
+Stops an upgrade that carries over the previous release's defaults: it would keep images that don't
+support this chart's credentials.
+*/}}
+{{- define "gthulhu.validateUpgrade" -}}
+{{- $upgradeHelp := "Helm kept the values of the previous release, including its images. Upgrade without --reuse-values, or with --reset-then-reuse-values (Helm 3.14 or newer). See UPGRADING.md." }}
+{{- if not (and (kindIs "map" .Values.auth) (hasKey (.Values.auth | default dict) "admin")) }}
+{{- fail (printf "values.auth is missing. %s" $upgradeHelp) }}
+{{- end }}
+{{- range $image := list .Values.scheduler.image .Values.scheduler.sidecar.image .Values.manager.image }}
+{{- $tag := toString $image.tag }}
+{{- if and (hasPrefix "ghcr.io/gthulhu/" $image.repository) (regexMatch "^v?[0-9]+\\.[0-9]+(\\.[0-9]+)?$" $tag) }}
+{{- if semverCompare "<=2.1.0" $tag }}
+{{- fail (printf "%s:%s is too old for this chart, which needs images newer than 2.1.0. If you didn't set this tag: %s" $image.repository $tag $upgradeHelp) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Names of the Secrets with the Manager's and the nodes' credentials, see auth-secrets.yaml.
+*/}}
+{{- define "gthulhu.managerAuthSecretName" -}}
+{{- include "gthulhu.validateUpgrade" . }}
+{{- .Values.auth.manager.existingSecret | default (printf "%s-manager-auth" (include "gthulhu.fullname" .)) }}
+{{- end }}
+{{- define "gthulhu.nodeAuthSecretName" -}}
+{{- include "gthulhu.validateUpgrade" . }}
+{{- .Values.auth.node.existingSecret | default (printf "%s-node-auth" (include "gthulhu.fullname" .)) }}
+{{- end }}

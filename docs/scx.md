@@ -26,7 +26,7 @@ scheduler:
     stats_socket: /var/run/scx/root/stats
 ```
 
-Set `api.enabled` to `true` and configure `api.url` for the Decision Maker. With authentication enabled, set `api.public_key_path` as well. Without polling, layered runs without Decision Maker hints. To observe LAVD, change `scheduler_name` to `scx_lavd`. The runner polls its stats socket independently of strategy polling.
+Set `api.enabled` to `true` and configure `api.url` for the Decision Maker. With authentication enabled, set `api.private_key_path` as well. Without polling, layered runs without Decision Maker hints. To observe LAVD, change `scheduler_name` to `scx_lavd`. The runner polls its stats socket independently of strategy polling.
 
 Gthulhu generates the three layers and owns the pinned map. Reserve a private, root-owned directory on bpffs for the map. The runner removes stale pins on startup. A sticky, root-owned bpffs mount can contain this directory. Do not supply another layer file or hint map through `scheduler.scx.extra_args`.
 

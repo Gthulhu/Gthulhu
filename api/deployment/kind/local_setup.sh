@@ -32,6 +32,18 @@ kind load docker-image gthulhu-api:local --name "$CLUSTER"
 
 kubectl get ns "$NS" >/dev/null 2>&1 || kubectl create ns "$NS"
 
+# Credentials for this cluster, created once.
+if ! kubectl get secret -n "$NS" manager-auth >/dev/null 2>&1; then
+  KEYS=$(mktemp -d)
+  openssl genrsa -out "$KEYS/session.key" 2048
+  openssl genrsa -out "$KEYS/manager.key" 2048
+  openssl rsa -in "$KEYS/manager.key" -pubout -out "$KEYS/manager.pub"
+  kubectl create secret generic manager-auth -n "$NS" --from-file="$KEYS/session.key" --from-file="$KEYS/manager.key" \
+    --from-literal=admin-password="$(openssl rand -hex 16)"
+  kubectl create secret generic dm-auth -n kube-system --from-file="$KEYS/manager.pub" --dry-run=client -o yaml | kubectl apply -f -
+  rm -r "$KEYS"
+fi
+
 kubectl apply -n "$NS" -f "$PROJECT_ROOT/deployment/kind/mongo/secret.yaml" 
 kubectl apply -n "$NS" -f "$PROJECT_ROOT/deployment/kind/mongo/service.yaml" 
 kubectl apply -n "$NS" -f "$PROJECT_ROOT/deployment/kind/mongo/statefulset.yaml"

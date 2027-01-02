@@ -2,12 +2,9 @@
 
 > **DRA chooses what and where; Gthulhu controls how it actually runs.**
 
-This document is the in-repo companion to the living roadmap issue
-[#141](https://github.com/Gthulhu/Gthulhu/issues/141). The issue is where
-direction is discussed; this file records the **contract** that code in this
-repository must respect, the **status** of each phase, and the
-**correctness invariants** that new work is reviewed against. When a phase
-lands, update the status table here in the same PR.
+The [original roadmap](https://github.com/Gthulhu/Gthulhu/issues/141) is closed.
+This page tracks implementation progress and the safety checks for each phase.
+When a phase lands, update the status table in the same PR.
 
 ## 1. Responsibility boundary
 
@@ -57,27 +54,24 @@ which policy generation, claim generation and task identity produced it.
 
 | Phase | Goal | Tracking | Status | Where |
 |---|---|---|---|---|
-| 1 | Correct DRA semantics: `resource.k8s.io/v1`, all node scopes, DeviceClass ≠ driver, inline attributes, qualified names | #133 | Done (#166) | `k8s_adapter/dra_inventory.go` |
-| 2 | Read-only ResourceClaim observer: Claim → Pod → Node/device binding, no scheduling side effects | #144, #170 | Done (#159); delivery to the Decision Maker open (#170) | `k8s_adapter/claim_bindings.go`, `domain.ClaimDeviceBinding` |
-| 3 | Preview / provenance: dry-run task matching and conflicts; intended-key provenance and BPF readback on apply / remove | #134, #171, #176 | Done (#161); whole-map reconciliation (#171) and release cleanup (#176) open | `decisionmaker/service/node_policy_preview.go`, `manager/service/node_policy_preview.go`, `internal/scheduler/priority_tasks.go` |
-| 4 | Static `DRAExecutionPolicy`: portable intent compiled into a bounded execution plan | #145, #173–#175 | Done: API and compiler (#169), Decision Maker preview (#173), role assignment (#174), apply through the strategy path (#175) | `api/pkg/executionpolicy`, `api/deployment/crds/draexecutionpolicy-crd.yaml` |
-| 5 | One workload adapter with explicit task-role mapping | #146, #179 | Adapter interface + fixture adapter done (#147); first real adapter open (#179) | `decisionmaker/service/workload_adapter.go`, `decisionmaker/domain/workload_adapter.go` |
-| 6 | Bounded closed-loop runtime controller | #180 | Done: per-class bounds, pure controller and replay harness (#197), Decision Maker override wiring and node-local signal collection (#180) | `api/pkg/executionpolicy/controller`, `decisionmaker/service/execution_plan_controller.go` |
+| 1 | Correct DRA semantics: `resource.k8s.io/v1`, all node scopes, DeviceClass ≠ driver, inline attributes, qualified names | #133 | Done (#166) | [Inventory](../api/manager/k8s_adapter/dra_inventory.go) |
+| 2 | Read-only ResourceClaim observer and node-local delivery | #144, #170 | The Manager observes allocations (#159) and pushes a full snapshot to each online Decision Maker, including empty snapshots that clear old bindings (#190). | [Observer](../api/manager/k8s_adapter/claim_bindings.go), [delivery](../api/manager/service/claim_binding_sync.go) |
+| 3 | Preview, provenance and BPF verification | #134, #171, #176 | Task preview and per-key readback (#161), whole-map audits (#189) and release tracking (#194) are implemented. See I2 and I6 for limits. | [Preview](../api/decisionmaker/service/node_policy_preview.go), [map audit](../internal/scheduler/map_audit.go), [apply and removal](../internal/scheduler/priority_tasks.go) |
+| 4 | Compile and apply a static `DRAExecutionPolicy` | #145, #173–#175 | The compiler (#169), Decision Maker preview (#191), role assignment (#192) and strategy delivery (#193) are in place. | [Compiler](../api/pkg/executionpolicy/compile.go), [apply](../api/decisionmaker/service/execution_plan_apply.go) |
+| 5 | Map workload threads to roles | #146, [#179](https://github.com/Gthulhu/Gthulhu/issues/179) | The interface and fixture adapter shipped in #147. The shared contract ([#213](https://github.com/Gthulhu/Gthulhu/issues/213)), vLLM adapter ([#214](https://github.com/Gthulhu/Gthulhu/issues/214)) and free5GC/UPF feasibility study ([#215](https://github.com/Gthulhu/Gthulhu/issues/215)) are open. | [Adapter interface](../api/decisionmaker/domain/workload_adapter.go), [matching](../api/decisionmaker/service/workload_adapter.go) |
+| 6 | Bounded runtime controller | #180, [#202](https://github.com/Gthulhu/Gthulhu/issues/202) | The controller and replay harness (#197), node-local sampling and overrides (#199), Decision Maker configuration API (#203) and priority ordering fix (#208) are in place. Manager configuration delivery and the UI remain open ([#202](https://github.com/Gthulhu/Gthulhu/issues/202)). | [Controller](../api/pkg/executionpolicy/controller/controller.go), [Decision Maker](../api/decisionmaker/service/execution_plan_controller.go) |
 
-Note on Phase 6 background-starvation scoping: Decision Maker currently
-aggregates `ClassBackground` deltas within the same `ExecutionPlan`. Because
-`controller.Measure` fails closed when `Background.RunCount == 0` (I9), a
-policy without a matched background role stays capped at `unsafe_to_preempt`
-until cross-plan or node-wide background aggregation is added.
+Runtime adjustments depend on the static plan and its provenance.
+Plans use static class settings by default. The Decision Maker exposes
+[GET and PUT /api/v1/runtime-controller](../api/decisionmaker/rest/execution_policy_hdl.go).
+The Decision Maker counts background dispatches within each plan. With a valid sample for
+the controlled role but no background dispatches, the controller sets
+`SafeToPreempt` to false and prevents a boost above the static baseline.
+With no sample for the controlled role, it returns to the static plan.
 
-Open invariant work: TID reuse I3 (#172), restart I7 (#177), rollback I8
-(#178). Research tracks: device-local execution domains (#181), shared-device
-interference (#182), health-aware degradation (#183), cooperative reclamation
-(#184). Evaluation harness: #185.
-
-Order matters: no phase may apply runtime policy that an earlier phase cannot
-explain. In particular, Phase 6 must not start before static policy (4) and
-provenance (3) are trustworthy.
+The remaining research tracks cover device-local execution domains ([#181](https://github.com/Gthulhu/Gthulhu/issues/181)),
+shared-device interference ([#182](https://github.com/Gthulhu/Gthulhu/issues/182)), health-aware degradation ([#183](https://github.com/Gthulhu/Gthulhu/issues/183)) and
+cooperative reclamation ([#184](https://github.com/Gthulhu/Gthulhu/issues/184)). Issue [#185](https://github.com/Gthulhu/Gthulhu/issues/185) tracks the evaluation harness.
 
 ## 3. Correctness invariants
 
@@ -90,14 +84,14 @@ the open ones that apply to it.
 | # | Invariant | Status today |
 |---|---|---|
 | I1 | **CPU envelope is a hard boundary.** A task is never moved outside the cpuset established by DRA / cgroups / kubelet. Gthulhu optimizes ordering, slice, weight and locality *inside* it. | Partial — plans only name CPUs inside the allocated cpuset (#169); task preferences are narrowed to the container cpuset (#174) and re-checked against it every apply cycle (#175). CPU preferences are recorded but not yet enforced by the kernel-mode priority map, so tasks are never moved. |
-| I2 | **No stale policy after release.** Claim deallocation, Pod deletion or policy deletion leaves no runtime entry that can affect a future task. | Partial — strategy removals are verified by readback (#161). Plan-derived strategies are withdrawn when a claim is released, the Pod or policy is removed, or the boost expires, and the scheduler logs the Decision Maker's reason and `release_to_removal_ms` (#176). Bound: one Manager reconciliation (30s) for the release to reach the node, plus one strategy poll (`api.interval`) and one scheduler loop iteration (1s). |
-| I3 | **TID reuse is harmless.** A policy for an old `(TID, starttime)` never affects a new task with the same TID. | Partial — `TaskIdentity` / `TaskInfo` carry `starttime`; apply-time checks against it are open. |
+| I2 | **No stale policy after release.** Claim deallocation, Pod deletion or policy deletion leaves no runtime entry that can affect a future task. | Partial. Claim release, Pod or policy deletion, and boost expiry withdraw plan strategies. The scheduler verifies removals by readback and logs the release reason and `release_to_removal_ms` (#194). With successful delivery, allow one Manager reconciliation (30 s), one strategy poll (`api.interval`) and one scheduler loop iteration (about 1 s). Failed refreshes can delay cleanup. See I9 for snapshot expiry. |
+| I3 | **TID reuse is harmless.** A policy for an old `(TID, starttime)` never affects a new task with the same TID. | Partial. On the kernel snapshot path, the scheduler [checks a supplied start time](../internal/scheduler/priority_tasks.go) before applying a strategy and between snapshots (#188). If the task exits, changes identity or cannot be verified, the scheduler drops the strategy. Entries without a start time skip this check. The BPF key is still the TID, so a reused TID can inherit a boost until the next check. |
 | I4 | **No stale allocation.** Observing an older ResourceSlice pool generation, or a claim whose allocation has changed, never resurrects an invalid plan. A claim's `metadata.generation` alone cannot detect this: allocation lives in `status`, so a claim can be released or reallocated without its generation changing. | Partial — inventory discovery and topology resolution use only the newest pool generation; `ExecutionPlan.CheckFresh` compares the full binding tuple (claim UID, generation, driver / pool / device, node, NUMA, PCIe root) for every claim the policy references, so a release, reallocation, or a claim that was missing at compile time and is now allocated, makes the plan stale. |
 | I5 | **Policy generation is monotonic** per policy, and a node never applies a generation older than one it has already applied. | Partial — `NodeSchedulingPolicy.Generation` exists and preview picks the newest cached generation; `ExecutionPlan.Supersedes` refuses older policy generations. The Decision Maker keeps the newer plan when an older policy generation arrives (#175). |
-| I6 | **Actual ⊆ desired.** Actual BPF state equals, or is a safe subset of, desired state. Unexplained extra entries are a failure. | Partial — live node-policy strategies carry their intended key (`NodePolicyMatch.IntendedKey`), and on apply, replace and remove the scheduler reads that key back from both maps and compares it with the desired values (point-in-time, per key; #161). Preview itself returns matched tasks, conflicts and warnings, not readback. Open: whole-map reconciliation that finds entries no current strategy explains. |
-| I7 | **Restart reconstructs only valid state.** A Decision Maker restart rebuilds only entries that are still justified by current policy + allocation. | Partial — the Decision Maker keeps no persistent state: after a restart it applies nothing until the Manager has pushed synced claim bindings and policies, and it reapplies a plan that requires preview only if the Manager reports that plan as previewed (#177). After the first snapshot, the scheduler removes priority-map entries the current desired state does not explain (#177, building on #171). |
-| I8 | **Rollback is bounded and observable.** Falling back to the default scheduler behaviour happens within a bounded time and is visible in metrics / events. | Partial — plan-derived entries roll back on: plan fallback, unusable claim bindings, an expired boost, a released claim or deleted Pod/policy (Decision Maker reasons, `gthulhu_execution_plan_strategy_removals_total`, #176/#178), and on a failed or mismatched apply readback (immediate removal, `execution_plan_rollback`, #178). A sched_ext exit or scheduler shutdown is recorded with the affected TIDs, Pods and policy generations; the kernel has already returned every task to the default scheduler. Bounds: readback failures within the same loop iteration; Decision Maker triggers within one strategy poll plus one loop iteration (1s) of being noticed. |
-| I9 | **Fail closed on stale input.** If allocation or task identity cannot be confirmed (observer not synced, claim generation changed, task gone), the plan is not applied and the fallback is used. | Partial — `QueryClaimDeviceBindings` reports whether caches have synced; unresolved topology is left empty, never guessed; `Compile` returns a `Fallback` plan for an unsynced observer, a missing claim, a misplaced allocation or an unknown cpuset. |
+| I6 | **Actual ⊆ desired.** Actual BPF state equals, or is a safe subset of, desired state. Unexplained extra entries are a failure. | Partial. The kernel snapshot path reads back writes and removals for strategies with policy provenance (#161). A [whole-map audit](../internal/scheduler/map_audit.go) reports extra, missing and mismatched keys (#189). Periodic scans default to every 30 s. A negative `scheduler.map_audit_interval_sec` disables them. Only `scheduler.map_audit_remove_extra: true` enables periodic removal of extra keys. See I7 for startup cleanup. |
+| I7 | **Restart reconstructs only valid state.** A Decision Maker restart rebuilds only entries that are still justified by current policy + allocation. | Partial. A restarted Decision Maker needs policies and usable claim bindings to rebuild plans. For `requirePreview`, the Manager sends [previously previewed fingerprints](../api/manager/service/plan_approvals.go) with the policies. After the first authoritative snapshot, the kernel scheduler removes unexplained keys regardless of periodic audit settings. It retries incomplete cleanup on subsequent snapshots (#195). |
+| I8 | **Rollback is bounded and observable.** Falling back to the default scheduler behaviour happens within a bounded time and is visible in metrics / events. | Partial. The Decision Maker records plan withdrawals in `gthulhu_execution_plan_strategy_removals_total` (#194). If a plan write fails or cannot be verified, the scheduler attempts immediate removal and logs `execution_plan_rollback`. If that rollback still cannot be verified after 10 s, the retry loop requests scheduler shutdown (#196). Other unverified removals are retried without that timeout. Scheduler exit logs identify affected TIDs, Pods and policies. |
+| I9 | **Fail closed on stale input.** If allocation or task identity cannot be confirmed (observer not synced, claim generation changed, task gone), the plan is not applied and the fallback is used. | Partial. The Decision Maker [treats missing, unsynced or stale snapshots as unusable](../api/decisionmaker/service/claim_binding_svc.go). By default, a snapshot becomes stale more than 90 s after receipt (#190). The compiler falls back on missing claims, misplaced allocations or an unknown required cpuset. See I3 for task identity checks. |
 | I10 | **Kubernetes is not on the hot path.** No API-server request happens per scheduling decision; runtime decisions use node-local caches and BPF maps. | Enforced by design — observers are informer-backed and `QueryClaimDeviceBindings` never calls Kubernetes. |
 
 ## 4. Contract for Phase 4 (`DRAExecutionPolicy`)

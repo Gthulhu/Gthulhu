@@ -123,7 +123,7 @@ func (h *Handler) Version(w http.ResponseWriter, r *http.Request) {
 	response := VersionResponse{
 		Message:   "BSS Metrics API Server",
 		Version:   version.Version,
-		Endpoints: "/api/v1/auth/token (POST), /api/v1/metrics (POST), /api/v1/pods/pids (GET), /api/v1/scheduling/strategies (GET, POST), /health (GET), /static/ (Frontend)",
+		Endpoints: "/api/v1/auth/login (POST), /api/v1/metrics (POST), /api/v1/pods/pids (GET), /api/v1/scheduling/strategies (GET, POST), /health (GET), /static/ (Frontend)",
 	}
 	h.JSONResponse(r.Context(), w, http.StatusOK, response)
 }

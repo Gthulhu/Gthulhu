@@ -5,7 +5,6 @@ go 1.26.0
 tool github.com/vektra/mockery/v3
 
 require (
-	github.com/Code-Hex/go-generics-cache v1.5.1
 	github.com/golang-jwt/jwt/v5 v5.3.0
 	github.com/golang-migrate/migrate/v4 v4.19.1
 	github.com/labstack/echo/v4 v4.16.3

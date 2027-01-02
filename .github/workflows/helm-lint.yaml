@@ -76,11 +76,16 @@ jobs:
           kubectl apply --server-side -f chart/kube-prometheus-stack/charts/crds/crds/crd-servicemonitors.yaml
           kubectl wait --for=condition=established crd/servicemonitors.monitoring.coreos.com --timeout=60s
           helm install gthulhu ../v1.4.0/chart/gthulhu --no-hooks
+          # --reuse-values would keep the old images, which don't support the new credentials.
+          if helm upgrade gthulhu chart/gthulhu --no-hooks --reuse-values; then exit 1; fi
           [ -z "$(kubectl get crd "$crd" -o jsonpath="$field")" ]
           helm upgrade gthulhu chart/gthulhu --no-hooks
           [ "$(kubectl get crd "$crd" -o jsonpath="$field")" = string ]
-          # A second upgrade must keep it too.
+          # A second upgrade must keep it too, and also the generated credentials.
+          auth() { kubectl get secret gthulhu-manager-auth gthulhu-node-auth -o jsonpath='{.items[*].data}'; }
+          before=$(auth)
           helm upgrade gthulhu chart/gthulhu --no-hooks
+          [ -n "$before" ] && [ "$(auth)" = "$before" ]
           [ "$(kubectl get crd "$crd" -o jsonpath="$field")" = string ]
 
       # UPGRADING.md tells users to go back with "helm upgrade" and the old chart, because

@@ -12,13 +12,12 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
-	cache "github.com/Code-Hex/go-generics-cache"
 	"github.com/Gthulhu/api/config"
 	dmdomain "github.com/Gthulhu/api/decisionmaker/domain"
 	dmrest "github.com/Gthulhu/api/decisionmaker/rest"
 	"github.com/Gthulhu/api/manager/domain"
+	"github.com/Gthulhu/api/pkg/dmauth"
 	"github.com/Gthulhu/api/pkg/executionpolicy"
 	"github.com/Gthulhu/api/pkg/logger"
 )
@@ -32,6 +31,9 @@ func NewDecisionMakerClient(keyConfig config.KeyConfig, mtlsCfg config.MTLSConfi
 			return nil, fmt.Errorf("load mTLS client certificate: %w", err)
 		}
 
+		if err := dmauth.CheckCA(mtlsCfg.CAPem.Value()); err != nil {
+			return nil, err
+		}
 		caPool := x509.NewCertPool()
 		if !caPool.AppendCertsFromPEM([]byte(mtlsCfg.CAPem.Value())) {
 			return nil, fmt.Errorf("parse mTLS CA certificate")
@@ -56,22 +58,23 @@ func NewDecisionMakerClient(keyConfig config.KeyConfig, mtlsCfg config.MTLSConfi
 		}
 	}
 
+	signer, err := dmauth.NewSigner(dmauth.Manager, keyConfig.ClientID, keyConfig.DMPrivateKeyPem.Value())
+	if err != nil {
+		return nil, fmt.Errorf("key.dm_private_key_pem: %w", err)
+	}
+
 	return &DecisionMakerClient{
-		Client:         httpClient,
-		mtlsEnabled:    mtlsCfg.Enable,
-		tokenPublicKey: keyConfig.DMPublicKeyPem.Value(),
-		clientID:       keyConfig.ClientID,
-		tokenCache:     cache.New[string, string](),
+		Client:      httpClient,
+		mtlsEnabled: mtlsCfg.Enable,
+		signer:      signer,
 	}, nil
 }
 
 type DecisionMakerClient struct {
 	*http.Client
 
-	mtlsEnabled    bool
-	tokenPublicKey string
-	clientID       string
-	tokenCache     *cache.Cache[string, string]
+	mtlsEnabled bool
+	signer      *dmauth.Signer
 }
 
 // scheme returns "https" when mTLS is enabled, "http" otherwise.
@@ -160,47 +163,9 @@ func (dm *DecisionMakerClient) GetIntentMerkleRoot(ctx context.Context, decision
 	return merkleResp.Data.RootHash, nil
 }
 
-func (dm *DecisionMakerClient) GetToken(ctx context.Context, decisionMaker *domain.DecisionMakerPod) (string, error) {
-	if token, ok := dm.tokenCache.Get(decisionMaker.NodeID); ok {
-		return token, nil
-	}
-
-	req := dmrest.TokenRequest{
-		PublicKey: dm.tokenPublicKey,
-		ClientID:  dm.clientID,
-	}
-	jsonBody, err := json.Marshal(req)
-	if err != nil {
-		return "", err
-	}
-	endpoint := dm.scheme() + "://" + net.JoinHostPort(decisionMaker.Host, strconv.Itoa(decisionMaker.Port)) + "/api/v1/auth/token"
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewBuffer(jsonBody))
-	if err != nil {
-		return "", err
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	resp, err := dm.Client.Do(httpReq)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("decision maker %s returned non-OK status: %s", decisionMaker, resp.Status)
-	}
-	var tokenResp dmrest.SuccessResponse[dmrest.TokenResponse]
-	decoder := json.NewDecoder(resp.Body)
-	err = decoder.Decode(&tokenResp)
-	if err != nil {
-		return "", err
-	}
-	if tokenResp.Data == nil || tokenResp.Data.Token == "" {
-		return "", fmt.Errorf("decision maker %s returned no token", decisionMaker)
-	}
-
-	ttl := time.Now().Unix() - tokenResp.Data.ExpiredAt - 60
-
-	dm.tokenCache.Set(decisionMaker.NodeID, tokenResp.Data.Token, cache.WithExpiration(time.Duration(ttl)*time.Second))
-	return tokenResp.Data.Token, nil
+// GetToken returns a token that the Decision Maker on that node accepts.
+func (dm *DecisionMakerClient) GetToken(_ context.Context, decisionMaker *domain.DecisionMakerPod) (string, error) {
+	return dm.signer.Token(decisionMaker.NodeID)
 }
 
 func (dm *DecisionMakerClient) DeleteSchedulingIntents(ctx context.Context, decisionMaker *domain.DecisionMakerPod, req *domain.DeleteIntentsRequest) error {
