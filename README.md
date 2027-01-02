@@ -67,7 +67,7 @@ A central **Manager** resolves workload-level policy and distributes intent to a
 
 ### Custom CPU scheduling with `sched_ext`
 
-On Linux 6.12+ with `sched_ext`, Gthulhu can apply workload-aware CPU scheduling policy without patching the kernel.
+On Linux 6.12.11 or later with `sched_ext`, Gthulhu can apply workload-aware CPU scheduling policy without patching the kernel.
 
 Current policy primitives include:
 
@@ -191,7 +191,9 @@ CPU DRA, cgroups, kubelet, and other resource managers remain authoritative for 
 
 ### Custom CPU scheduling
 
-- Linux 6.12+ with `sched_ext` / `CONFIG_SCHED_CLASS_EXT`
+- Linux 6.12.11 or later with `sched_ext` / `CONFIG_SCHED_CLASS_EXT`
+
+In a test on 6.12.0, tasks waited for up to 2 seconds while their CPU was idle. By their source code, kernels up to 6.12.10 are probably affected too. See [qumun#36](https://github.com/Gthulhu/qumun/issues/36).
 
 The eBPF monitor does not require `sched_ext`. Custom CPU scheduling does.
 
@@ -234,7 +236,7 @@ Or select a kernel version:
 make test KERNEL_VERSION=6.12
 ```
 
-Gthulhu runs daily portability tests across supported Linux 6.12+ kernels.
+Gthulhu runs daily portability tests on the first release of each kernel series from Linux 6.12 to 6.17. They check that the scheduler starts and runs, and don't detect the 6.12.0 problem above.
 
 ## Run with schedkit
 

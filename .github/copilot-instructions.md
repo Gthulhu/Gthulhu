@@ -39,7 +39,7 @@ Key files and concepts
 - `api/main.go`: endpoints `/api/v1/scheduling/strategies`, `/api/v1/metrics`, callers sign their own tokens (`api/pkg/dmauth`); Kubernetes label-to-PID mapping.
 
 Build, run, test (Makefile-backed)
-- Prereqs: Linux 6.12+ with CONFIG_SCHED_CLASS_EXT, clang/LLVM 17+, Go 1.22+, root (CAP_SYS_ADMIN).
+- Prereqs: Linux 6.12.11 or later with CONFIG_SCHED_CLASS_EXT, clang/LLVM 17+, Go 1.22+, root (CAP_SYS_ADMIN).
 - First-time deps: `make dep` then build scx submodule: `cd scx && meson setup build --prefix ~ && meson compile -C build`.
 - Build all: `make build` (compiles BPF `qumun/main.bpf.o`, generates skeleton, links `libbpf.a`, builds Go `./main`).
 - Test in VM kernel: `make test` (runs with vng v6.12.2). Local run: `sudo ./main`.

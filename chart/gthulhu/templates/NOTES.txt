@@ -75,7 +75,7 @@ To enable monitoring, set monitoring.enabled=true in your values.yaml
 {{- end }}
 
 ** Important Notes **
-- The scheduler requires Linux kernel 6.12+ with sched_ext support
+- The scheduler requires Linux kernel 6.12.11 or later with sched_ext support
 - Nodes must have the necessary BPF capabilities
 - The scheduler runs with privileged access for BPF operations
 - Decision Maker requires hostPID access to discover process PIDs

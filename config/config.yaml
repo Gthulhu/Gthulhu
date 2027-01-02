@@ -1,6 +1,6 @@
 # Gthulhu Configuration
 # The monitor is the BASE feature (pod-level scheduling metrics via eBPF).
-# The scheduler is an ADVANCED feature (sched_ext based, requires Linux 6.12+).
+# The scheduler is an ADVANCED feature (sched_ext based, requires Linux 6.12.11 or later).
 
 # ── Monitor (base feature) ──────────────────────────────────────────
 # Collects per-pod scheduling metrics using eBPF fentry/fexit hooks.
@@ -16,7 +16,7 @@ monitor:
   kubeconfig_path: ""        # empty = use in-cluster config; set path for out-of-cluster dev
 
 # ── Scheduler (advanced feature) ────────────────────────────────────
-# Requires sched_ext (Linux 6.12+ with CONFIG_SCHED_CLASS_EXT)
+# Requires sched_ext (Linux 6.12.11 or later with CONFIG_SCHED_CLASS_EXT)
 scheduler:
   # Default time slice in nanoseconds (default: 5000000 = 5ms)
   slice_ns_default: 20000000
