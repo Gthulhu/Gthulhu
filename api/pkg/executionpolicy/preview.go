@@ -10,6 +10,19 @@ type PreviewWorkload struct {
 	Namespace string            `json:"namespace"`
 	Name      string            `json:"name"`
 	Labels    map[string]string `json:"labels,omitempty"`
+	// Annotations holds only the Pod's hint annotations
+	// (decisionmaker domain.IsHintAnnotation).
+	Annotations map[string]string   `json:"annotations,omitempty"`
+	Containers  []WorkloadContainer `json:"containers,omitempty"`
+}
+
+// WorkloadContainer names one container of a workload. ID is the runtime's
+// container ID as Kubernetes reports it ("containerd://<id>"), or empty while
+// the container is not running. The Decision Maker uses it to find the
+// container of a thread from its cgroup.
+type WorkloadContainer struct {
+	Name string `json:"name"`
+	ID   string `json:"id,omitempty"`
 }
 
 // PreviewRequest asks one Decision Maker to compile a policy for the given

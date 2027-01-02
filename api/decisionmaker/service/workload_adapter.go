@@ -1,37 +1,45 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/Gthulhu/api/decisionmaker/domain"
+	"github.com/Gthulhu/api/pkg/executionpolicy"
 )
 
-// WorkloadAdapter maps a snapshot of node tasks into explicit, explainable
-// task roles for one workload (e.g. free5GC/UPF, see #146). Adapters must
-// use deterministic signals - comm, container identity, pod labels, explicit
-// role registration - never ML inference or heuristic guessing.
+// WorkloadAdapter maps the threads of one Pod to explicit, explainable roles
+// for one workload (e.g. vLLM or free5GC/UPF, see #146 and #179). Adapters
+// must use deterministic signals, never ML inference.
 //
 // Adding a new adapter:
 //  1. implement WorkloadAdapter with a stable, unique Name();
-//  2. match deterministically against the given []domain.TaskIdentity (or
-//     whatever explicit signal the workload exposes at match time);
-//  3. return one domain.RoleMatch per matched task, with Reason explaining
-//     what matched, so results can be shown on a preview/explain path
-//     instead of applied silently;
-//  4. register the adapter with a WorkloadAdapterRegistry;
-//  5. add fixtures/tests, including a case where a non-leader thread (a
-//     worker whose comm differs from its TGID leader's) is matched
-//     independently of its leader - see FixtureWorkloadAdapter and
-//     workload_adapter_test.go for a worked example.
+//  2. use only the given domain.AdapterInput. Don't call the Kubernetes API
+//     or read /proc: Match runs on the scheduling path (invariant I10);
+//  3. return a domain.ConfidenceExplicit match only if the workload's owner
+//     declared both the role (AdapterPod.RoleHint, or a label) and the thread
+//     (a domain.ThreadRegistration), and list both as Evidence. Anything
+//     derived from a thread name or behaviour is domain.ConfidenceInferred,
+//     which previews show but scheduling ignores;
+//  4. report what you recognize but can't decide as a domain.RoleIssue: a
+//     missing hint, or a task that could have several roles. Never pick one
+//     role of a combined worker;
+//  5. register the adapter with a WorkloadAdapterRegistry;
+//  6. add fixtures and replay them with the adaptertest package: a match, a
+//     missing hint, an ambiguous worker, and a non-leader thread whose comm
+//     differs from its TGID leader's. See FixtureWorkloadAdapter and
+//     testdata/workload_adapters for a worked example.
 type WorkloadAdapter interface {
 	// Name identifies the adapter, e.g. "free5gc-upf". Used as RoleMatch.Adapter.
 	Name() string
-	// Match inspects tasks and returns one RoleMatch per matched task. Tasks
-	// that match no role are omitted from the result, not zero-valued.
-	Match(ctx context.Context, tasks []domain.TaskIdentity) ([]domain.RoleMatch, error)
+	// Match inspects one Pod. Threads that have nothing to do with the
+	// workload's roles are left out of the result.
+	Match(ctx context.Context, in domain.AdapterInput) (domain.AdapterResult, error)
 }
 
 // WorkloadAdapterRegistry holds the set of workload adapters active on a
@@ -72,59 +80,131 @@ func (r *WorkloadAdapterRegistry) Register(adapter WorkloadAdapter) error {
 func (r *WorkloadAdapterRegistry) Names() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	names := make([]string, 0, len(r.adapters))
-	for name := range r.adapters {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
+	return slices.Sorted(maps.Keys(r.adapters))
 }
 
-// MatchAll runs every registered adapter over the same task snapshot and
-// returns their combined role matches, ordered by adapter name then TID for
-// deterministic output. This is a preview surface: callers decide whether
-// and how to act on the returned matches - MatchAll never applies anything
-// to the runtime scheduler itself, matching the "expose matches through the
-// preview/provenance path rather than silently applying them" requirement
-// in #146.
-func (r *WorkloadAdapterRegistry) MatchAll(ctx context.Context, tasks []domain.TaskIdentity) ([]domain.RoleMatch, error) {
+// MatchAll runs every registered adapter over the same Pod and returns their
+// combined results in a deterministic order. It never applies anything to the
+// scheduler: callers decide how to act on the matches.
+//
+// Adapters are isolated from each other. If one fails, its results are
+// dropped and a warning is added, and the others still count. MatchAll also
+// enforces the contract: a match without the evidence for its confidence
+// becomes inferred, and a task that an adapter calls ambiguous gets no role
+// from that adapter. The only error is a cancelled context.
+func (r *WorkloadAdapterRegistry) MatchAll(ctx context.Context, in domain.AdapterInput) (domain.MatchReport, error) {
 	r.mu.RLock()
-	names := make([]string, 0, len(r.adapters))
-	adapters := make(map[string]WorkloadAdapter, len(r.adapters))
-	for name, adapter := range r.adapters {
-		names = append(names, name)
-		adapters[name] = adapter
-	}
+	adapters := maps.Clone(r.adapters)
 	r.mu.RUnlock()
-	sort.Strings(names)
 
-	var matches []domain.RoleMatch
-	for _, name := range names {
+	var report domain.MatchReport
+	for _, name := range slices.Sorted(maps.Keys(adapters)) {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return domain.MatchReport{}, err
 		}
-		// Each adapter gets its own copy of the snapshot: an adapter that
-		// sorts or otherwise mutates its input in place must not corrupt
-		// what the next adapter (or the caller) sees.
-		snapshot := make([]domain.TaskIdentity, len(tasks))
-		copy(snapshot, tasks)
-		found, err := adapters[name].Match(ctx, snapshot)
+		// Each adapter gets its own copy: one that changes its input in
+		// place must not affect the next adapter or the caller.
+		found, err := adapters[name].Match(ctx, in.Clone())
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return domain.MatchReport{}, ctxErr
+		}
 		if err != nil {
-			return nil, fmt.Errorf("workload adapter %q: %w", name, err)
+			report.Warnings = append(report.Warnings, fmt.Sprintf("workload adapter %q failed, its matches are ignored: %v", name, err))
+			continue
 		}
-		// Adapter provenance comes from the registry's own key, not the
-		// value an adapter self-reports - a mistyped or empty RoleMatch.Adapter
-		// from a buggy adapter must not corrupt sorting or provenance.
-		for i := range found {
-			found[i].Adapter = name
-		}
-		matches = append(matches, found...)
+		addAdapterResult(&report, name, found)
 	}
-	sort.SliceStable(matches, func(i, j int) bool {
-		if matches[i].Adapter != matches[j].Adapter {
-			return matches[i].Adapter < matches[j].Adapter
+	return report, nil
+}
+
+// addAdapterResult checks one adapter's result and appends it to the report,
+// ordered by TID. Provenance comes from the registry's own key, not from what
+// the adapter reports.
+func addAdapterResult(report *domain.MatchReport, name string, found domain.AdapterResult) {
+	type taskKey struct {
+		tid   int
+		start uint64
+	}
+	ambiguous := make(map[taskKey]bool)
+	issues := slices.Clone(found.Issues)
+	for i := range issues {
+		issues[i].Adapter = name
+		if id := issues[i].Identity; id != nil && issues[i].Kind == domain.RoleIssueAmbiguous {
+			ambiguous[taskKey{id.TID, id.Starttime}] = true
 		}
-		return matches[i].Identity.TID < matches[j].Identity.TID
+	}
+
+	matches := make([]domain.RoleMatch, 0, len(found.Matches))
+	for _, m := range found.Matches {
+		m.Adapter = name
+		if ambiguous[taskKey{m.Identity.TID, m.Identity.Starttime}] {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("workload adapter %q: tid %d is ambiguous, role %q is ignored", name, m.Identity.TID, m.Role))
+			continue
+		}
+		if c := m.EffectiveConfidence(); c != m.Confidence {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("workload adapter %q: tid %d, role %q: evidence does not support confidence %q, using %q", name, m.Identity.TID, m.Role, m.Confidence, c))
+			m.Confidence = c
+		}
+		matches = append(matches, m)
+	}
+
+	slices.SortStableFunc(matches, func(a, b domain.RoleMatch) int { return cmp.Compare(a.Identity.TID, b.Identity.TID) })
+	issueTID := func(i domain.RoleIssue) int {
+		if i.Identity == nil {
+			return 0 // container issues first
+		}
+		return i.Identity.TID
+	}
+	slices.SortStableFunc(issues, func(a, b domain.RoleIssue) int {
+		return cmp.Or(cmp.Compare(issueTID(a), issueTID(b)), cmp.Compare(a.Container, b.Container))
 	})
-	return matches, nil
+	report.Matches = append(report.Matches, matches...)
+	report.Issues = append(report.Issues, issues...)
+}
+
+// adapterInput builds an adapter's view of one Pod from the metadata the
+// Manager pushed and the node's own task snapshot.
+//
+// Registrations stay empty for now: how workloads submit them, and who may,
+// is discussed in #214. Until then no live match can be explicit.
+func adapterInput(w executionpolicy.PreviewWorkload, podTasks []domain.TaskInfo) domain.AdapterInput {
+	in := domain.AdapterInput{
+		Pod: domain.AdapterPod{
+			UID: string(w.PodUID), Namespace: w.Namespace, Name: w.Name, Labels: w.Labels, Annotations: w.Annotations,
+			Containers: make([]domain.AdapterContainer, 0, len(w.Containers)),
+		},
+		Tasks: make([]domain.WorkloadTask, 0, len(podTasks)),
+	}
+	nameByID := make(map[string]string, len(w.Containers))
+	for _, c := range w.Containers {
+		in.Pod.Containers = append(in.Pod.Containers, domain.AdapterContainer{Name: c.Name})
+		// Kubernetes reports "<runtime>://<id>"; empty until it has started.
+		if _, id, ok := strings.Cut(c.ID, "://"); ok && id != "" {
+			nameByID[id] = c.Name
+		}
+	}
+	for _, t := range podTasks {
+		in.Tasks = append(in.Tasks, domain.WorkloadTask{
+			TaskIdentity: domain.TaskIdentity{TGID: t.TGID, TID: t.TID, Starttime: t.StartTime, Comm: t.Comm},
+			Container:    containerOfCgroup(t.CgroupPath, nameByID),
+		})
+	}
+	return in
+}
+
+// containerOfCgroup finds the container a cgroup path belongs to. Runtimes
+// name a container's cgroup "<id>" (cgroupfs) or "<runtime>-<id>.scope"
+// (systemd); the container may have nested cgroups below it. It returns ""
+// for other cgroups, such as the Pod's pause container.
+func containerOfCgroup(path string, nameByID map[string]string) string {
+	for segment := range strings.SplitSeq(path, "/") {
+		if strings.HasPrefix(segment, "crio-conmon-") {
+			continue // CRI-O's monitor process, not the container
+		}
+		id := strings.TrimSuffix(segment, ".scope")
+		if name, ok := nameByID[id[strings.LastIndexByte(id, '-')+1:]]; ok {
+			return name
+		}
+	}
+	return ""
 }

@@ -3,9 +3,11 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Gthulhu/api/decisionmaker/domain"
+	"github.com/Gthulhu/api/pkg/executionpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,8 +30,9 @@ func TestFixtureWorkloadAdapterMatchesLeaderAndNonLeaderThreadsIndependently(t *
 		{TGID: 9000, TID: 9000, Starttime: 5, Comm: "sshd"},           // unrelated process
 	}
 
-	matches, err := adapter.Match(context.Background(), tasks)
+	result, err := adapter.Match(context.Background(), inputOf(tasks...))
 	require.NoError(t, err)
+	matches := result.Matches
 	require.Len(t, matches, 2)
 
 	byTID := make(map[int]domain.RoleMatch, len(matches))
@@ -42,7 +45,8 @@ func TestFixtureWorkloadAdapterMatchesLeaderAndNonLeaderThreadsIndependently(t *
 	assert.Equal(t, "upf-control", leader.Role)
 	assert.Equal(t, 4200, leader.Identity.TGID)
 	assert.Equal(t, uint64(100), leader.Identity.Starttime)
-	assert.Equal(t, "free5gc-upf-fixture", leader.Adapter)
+	assert.Equal(t, domain.ConfidenceInferred, leader.Confidence, "a thread name is not an explicit hint")
+	assert.Equal(t, []domain.Evidence{{Source: domain.EvidenceComm, Key: "comm", Value: "upf"}}, leader.Evidence)
 
 	worker, ok := byTID[4201]
 	require.True(t, ok, "non-leader worker thread must be matched independently of its leader")
@@ -52,16 +56,17 @@ func TestFixtureWorkloadAdapterMatchesLeaderAndNonLeaderThreadsIndependently(t *
 
 func TestFixtureWorkloadAdapterNoMatches(t *testing.T) {
 	adapter := NewFixtureWorkloadAdapter("empty-fixture", nil)
-	matches, err := adapter.Match(context.Background(), []domain.TaskIdentity{{TGID: 1, TID: 1, Comm: "init"}})
+	result, err := adapter.Match(context.Background(), inputOf(domain.TaskIdentity{TGID: 1, TID: 1, Comm: "init"}))
 	require.NoError(t, err)
-	assert.Empty(t, matches)
+	assert.Empty(t, result.Matches)
+	assert.Empty(t, result.Issues)
 }
 
 func TestFixtureWorkloadAdapterContextCancelled(t *testing.T) {
 	adapter := NewFixtureWorkloadAdapter("fixture", []CommRule{{Comm: "upf", Role: "upf-control"}})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := adapter.Match(ctx, []domain.TaskIdentity{{TGID: 1, TID: 1, Comm: "upf"}})
+	_, err := adapter.Match(ctx, inputOf(domain.TaskIdentity{TGID: 1, TID: 1, Comm: "upf"}))
 	require.ErrorIs(t, err, context.Canceled)
 }
 
@@ -91,20 +96,84 @@ func TestWorkloadAdapterRegistryMatchAllAggregatesAndOrdersDeterministically(t *
 		{TGID: 1, TID: 1, Comm: "upf"},
 	}
 
-	matches, err := reg.MatchAll(context.Background(), tasks)
+	report, err := reg.MatchAll(context.Background(), inputOf(tasks...))
 	require.NoError(t, err)
-	require.Len(t, matches, 2)
+	require.Len(t, report.Matches, 2)
 	// "a-adapter" sorts before "z-adapter" regardless of registration order.
-	assert.Equal(t, "a-adapter", matches[0].Adapter)
-	assert.Equal(t, "z-adapter", matches[1].Adapter)
+	assert.Equal(t, "a-adapter", report.Matches[0].Adapter)
+	assert.Equal(t, "z-adapter", report.Matches[1].Adapter)
 }
 
-func TestWorkloadAdapterRegistryMatchAllPropagatesAdapterError(t *testing.T) {
+func TestWorkloadAdapterRegistryMatchAllIsolatesAdapterErrors(t *testing.T) {
 	reg := NewWorkloadAdapterRegistry()
-	require.NoError(t, reg.Register(&erroringAdapter{name: "broken"}))
-	_, err := reg.MatchAll(context.Background(), []domain.TaskIdentity{{TGID: 1, TID: 1, Comm: "x"}})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "broken")
+	require.NoError(t, reg.Register(&stubAdapter{name: "broken", err: errors.New("boom"),
+		// A partial result of a failed adapter is not used either.
+		result: domain.AdapterResult{Matches: []domain.RoleMatch{{Role: "partial"}}}}))
+	require.NoError(t, reg.Register(NewFixtureWorkloadAdapter("a-first", []CommRule{{Comm: "x", Role: "first"}})))
+	require.NoError(t, reg.Register(NewFixtureWorkloadAdapter("z-last", []CommRule{{Comm: "x", Role: "last"}})))
+
+	report, err := reg.MatchAll(context.Background(), inputOf(domain.TaskIdentity{TGID: 1, TID: 1, Comm: "x"}))
+	require.NoError(t, err)
+	require.Len(t, report.Matches, 2)
+	assert.Equal(t, "first", report.Matches[0].Role)
+	assert.Equal(t, "last", report.Matches[1].Role)
+	assert.Equal(t, []string{`workload adapter "broken" failed, its matches are ignored: boom`}, report.Warnings)
+}
+
+// A match is only as confident as its evidence: an adapter can't make a guess
+// affect scheduling by calling it explicit.
+func TestWorkloadAdapterRegistryMatchAllChecksConfidence(t *testing.T) {
+	role := domain.Evidence{Source: domain.EvidencePodAnnotation, Key: "k", Value: "decode"}
+	label := domain.Evidence{Source: domain.EvidencePodLabel, Key: "k", Value: "decode"}
+	thread := domain.Evidence{Source: domain.EvidenceThreadRegistration, Key: "tid", Value: "1"}
+	comm := domain.Evidence{Source: domain.EvidenceComm, Key: "comm", Value: "x"}
+	tests := map[string]struct {
+		claimed  domain.MatchConfidence
+		evidence []domain.Evidence
+		want     domain.MatchConfidence
+		warns    bool
+	}{
+		"annotation and registration": {domain.ConfidenceExplicit, []domain.Evidence{role, thread}, domain.ConfidenceExplicit, false},
+		"label and registration":      {domain.ConfidenceExplicit, []domain.Evidence{label, thread, comm}, domain.ConfidenceExplicit, false},
+		"role without thread":         {domain.ConfidenceExplicit, []domain.Evidence{role, comm}, domain.ConfidenceInferred, true},
+		"thread without role":         {domain.ConfidenceExplicit, []domain.Evidence{thread}, domain.ConfidenceInferred, true},
+		"no evidence":                 {domain.ConfidenceExplicit, nil, domain.ConfidenceInferred, true},
+		"unset confidence":            {"", []domain.Evidence{role, thread}, domain.ConfidenceInferred, true},
+		"inferred stays inferred":     {domain.ConfidenceInferred, []domain.Evidence{role, thread}, domain.ConfidenceInferred, false},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			reg := NewWorkloadAdapterRegistry()
+			id := domain.TaskIdentity{TGID: 1, TID: 1, Comm: "x"}
+			require.NoError(t, reg.Register(&stubAdapter{name: "stub", result: domain.AdapterResult{
+				Matches: []domain.RoleMatch{{Identity: id, Role: "decode", Confidence: tt.claimed, Evidence: tt.evidence}}}}))
+			report, err := reg.MatchAll(context.Background(), inputOf(id))
+			require.NoError(t, err)
+			require.Len(t, report.Matches, 1)
+			assert.Equal(t, tt.want, report.Matches[0].Confidence)
+			assert.Equal(t, tt.warns, len(report.Warnings) == 1, "warnings: %v", report.Warnings)
+		})
+	}
+}
+
+func TestWorkloadAdapterRegistryMatchAllAmbiguousTaskGetsNoRole(t *testing.T) {
+	reg := NewWorkloadAdapterRegistry()
+	id := domain.TaskIdentity{TGID: 1, TID: 1, Comm: "x"}
+	other := domain.TaskIdentity{TGID: 1, TID: 2, Comm: "y"}
+	require.NoError(t, reg.Register(&stubAdapter{name: "stub", result: domain.AdapterResult{
+		Matches: []domain.RoleMatch{
+			{Identity: other, Role: "decode", Confidence: domain.ConfidenceInferred},
+			{Identity: id, Role: "decode", Confidence: domain.ConfidenceInferred},
+		},
+		Issues: []domain.RoleIssue{{Kind: domain.RoleIssueAmbiguous, Adapter: "wrong-name", Identity: &id, Candidates: []string{"prefill", "decode"}}},
+	}}))
+	report, err := reg.MatchAll(context.Background(), inputOf(id, other))
+	require.NoError(t, err)
+	require.Len(t, report.Matches, 1)
+	assert.Equal(t, 2, report.Matches[0].Identity.TID)
+	require.Len(t, report.Issues, 1)
+	assert.Equal(t, "stub", report.Issues[0].Adapter)
+	assert.Len(t, report.Warnings, 1)
 }
 
 func TestWorkloadAdapterRegistryMatchAllContextCancelled(t *testing.T) {
@@ -112,7 +181,7 @@ func TestWorkloadAdapterRegistryMatchAllContextCancelled(t *testing.T) {
 	require.NoError(t, reg.Register(NewFixtureWorkloadAdapter("fixture", nil)))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := reg.MatchAll(ctx, []domain.TaskIdentity{{TGID: 1, TID: 1, Comm: "x"}})
+	_, err := reg.MatchAll(ctx, inputOf(domain.TaskIdentity{TGID: 1, TID: 1, Comm: "x"}))
 	require.ErrorIs(t, err, context.Canceled)
 }
 
@@ -126,16 +195,22 @@ func TestWorkloadAdapterRegistryMatchAllIsolatesEachAdapterInput(t *testing.T) {
 	require.NoError(t, reg.Register(NewFixtureWorkloadAdapter("z-fixture", []CommRule{{Comm: "upf", Role: "upf-control"}})))
 
 	tasks := []domain.TaskIdentity{{TGID: 1, TID: 1, Comm: "upf"}}
-	matches, err := reg.MatchAll(context.Background(), tasks)
+	in := inputOf(tasks...)
+	in.Pod.Annotations = map[string]string{"k": "v"}
+	in.Pod.Labels = map[string]string{"k": "v"}
+	in.Pod.Containers = []domain.AdapterContainer{{Name: "worker"}}
+	in.Registrations = []domain.ThreadRegistration{{TGID: 1, TID: 1, StartTime: 1}}
+	want := in.Clone()
+	report, err := reg.MatchAll(context.Background(), in)
 	require.NoError(t, err)
 
 	// The fixture adapter, which runs after the mutator, must still see the
 	// original comm "upf" - not whatever the mutator overwrote its copy with.
-	require.Len(t, matches, 1)
-	assert.Equal(t, "z-fixture", matches[0].Adapter)
-	assert.Equal(t, "upf-control", matches[0].Role)
+	require.Len(t, report.Matches, 1)
+	assert.Equal(t, "z-fixture", report.Matches[0].Adapter)
+	assert.Equal(t, "upf-control", report.Matches[0].Role)
 	// The caller's own slice must be untouched too.
-	assert.Equal(t, "upf", tasks[0].Comm)
+	assert.Equal(t, want, in)
 }
 
 // TestWorkloadAdapterRegistryMatchAllStampsRegisteredAdapterName verifies
@@ -145,32 +220,68 @@ func TestWorkloadAdapterRegistryMatchAllStampsRegisteredAdapterName(t *testing.T
 	reg := NewWorkloadAdapterRegistry()
 	require.NoError(t, reg.Register(&misreportingAdapter{name: "real-name"}))
 
-	matches, err := reg.MatchAll(context.Background(), []domain.TaskIdentity{{TGID: 1, TID: 1, Comm: "x"}})
+	report, err := reg.MatchAll(context.Background(), inputOf(domain.TaskIdentity{TGID: 1, TID: 1, Comm: "x"}))
 	require.NoError(t, err)
-	require.Len(t, matches, 1)
-	assert.Equal(t, "real-name", matches[0].Adapter)
+	require.Len(t, report.Matches, 1)
+	assert.Equal(t, "real-name", report.Matches[0].Adapter)
 }
 
-// erroringAdapter is a WorkloadAdapter test double that always fails, used
-// to verify MatchAll surfaces (rather than swallows) an adapter error.
-type erroringAdapter struct{ name string }
+func inputOf(tasks ...domain.TaskIdentity) domain.AdapterInput {
+	var in domain.AdapterInput
+	for _, t := range tasks {
+		in.Tasks = append(in.Tasks, domain.WorkloadTask{TaskIdentity: t})
+	}
+	return in
+}
 
-func (a *erroringAdapter) Name() string { return a.name }
-func (a *erroringAdapter) Match(ctx context.Context, tasks []domain.TaskIdentity) ([]domain.RoleMatch, error) {
-	return nil, errors.New("boom")
+// stubAdapter is a WorkloadAdapter test double that returns fixed results.
+type stubAdapter struct {
+	name   string
+	result domain.AdapterResult
+	err    error
+}
+
+func (a *stubAdapter) Name() string { return a.name }
+func (a *stubAdapter) Match(context.Context, domain.AdapterInput) (domain.AdapterResult, error) {
+	return a.result, a.err
+}
+
+// explicitAdapter is a WorkloadAdapter test double that matches by comm but
+// returns explicit matches, as if every thread were registered and every
+// container had a role hint. It tests what happens after matching.
+type explicitAdapter struct{ rules []CommRule }
+
+func (a *explicitAdapter) Name() string { return "fixture" }
+func (a *explicitAdapter) Match(_ context.Context, in domain.AdapterInput) (domain.AdapterResult, error) {
+	var result domain.AdapterResult
+	for _, task := range in.Tasks {
+		for _, rule := range a.rules {
+			if task.Comm == rule.Comm {
+				result.Matches = append(result.Matches, domain.RoleMatch{
+					Identity: task.TaskIdentity, Role: rule.Role, Confidence: domain.ConfidenceExplicit,
+					Evidence: []domain.Evidence{hintEvidence("worker", []string{rule.Role}), registrationEvidence(task.TID)},
+					Reason:   "test",
+				})
+			}
+		}
+	}
+	return result, nil
 }
 
 // mutatingAdapter is a WorkloadAdapter test double that mutates its input
-// slice in place, used to verify MatchAll isolates each adapter's view of
+// in place, used to verify MatchAll isolates each adapter's view of
 // the task snapshot.
 type mutatingAdapter struct{ name string }
 
 func (a *mutatingAdapter) Name() string { return a.name }
-func (a *mutatingAdapter) Match(ctx context.Context, tasks []domain.TaskIdentity) ([]domain.RoleMatch, error) {
-	for i := range tasks {
-		tasks[i].Comm = "mutated"
+func (a *mutatingAdapter) Match(_ context.Context, in domain.AdapterInput) (domain.AdapterResult, error) {
+	for i := range in.Tasks {
+		in.Tasks[i].Comm = "mutated"
 	}
-	return nil, nil
+	in.Pod.Annotations["k"], in.Pod.Labels["k"] = "mutated", "mutated"
+	in.Pod.Containers[0].Name = "mutated"
+	in.Registrations[0].TID = 99
+	return domain.AdapterResult{}, nil
 }
 
 // misreportingAdapter is a WorkloadAdapter test double that returns a
@@ -179,10 +290,47 @@ func (a *mutatingAdapter) Match(ctx context.Context, tasks []domain.TaskIdentity
 type misreportingAdapter struct{ name string }
 
 func (a *misreportingAdapter) Name() string { return a.name }
-func (a *misreportingAdapter) Match(ctx context.Context, tasks []domain.TaskIdentity) ([]domain.RoleMatch, error) {
-	matches := make([]domain.RoleMatch, len(tasks))
-	for i, task := range tasks {
-		matches[i] = domain.RoleMatch{Identity: task, Role: "some-role", Adapter: "wrong-name"}
+func (a *misreportingAdapter) Match(_ context.Context, in domain.AdapterInput) (domain.AdapterResult, error) {
+	var result domain.AdapterResult
+	for _, task := range in.Tasks {
+		result.Matches = append(result.Matches, domain.RoleMatch{Identity: task.TaskIdentity, Role: "some-role", Adapter: "wrong-name"})
 	}
-	return matches, nil
+	return result, nil
+}
+
+func TestContainerOfCgroup(t *testing.T) {
+	const id = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	names := map[string]string{id: "worker"}
+	for path, want := range map[string]string{
+		"/kubepods.slice/kubepods-podx.slice/cri-containerd-" + id + ".scope": "worker",
+		"/kubepods.slice/kubepods-podx.slice/crio-" + id + ".scope":           "worker",
+		"/kubepods/burstable/podx/" + id:                                      "worker",
+		"/kubepods/burstable/podx/" + id + "/nested/child":                    "worker",
+		"/kubepods.slice/kubepods-podx.slice/crio-conmon-" + id + ".scope":    "",
+		"/kubepods/burstable/podx/" + strings.Repeat("f", 64):                 "", // pause container
+		"/kubepods/burstable/podx/" + id[:12]:                                 "", // never by prefix
+		"":                                                                    "",
+	} {
+		assert.Equal(t, want, containerOfCgroup(path, names), path)
+	}
+}
+
+func TestAdapterInput(t *testing.T) {
+	in := adapterInput(executionpolicy.PreviewWorkload{
+		PodUID: "uid", Namespace: "llm", Name: "decode-0",
+		Labels: map[string]string{"l": "1"}, Annotations: map[string]string{domain.RoleHintAnnotationPrefix + "worker": "decode"},
+		Containers: []executionpolicy.WorkloadContainer{{Name: "worker", ID: "containerd://abc"}, {Name: "starting"}},
+	}, []domain.TaskInfo{
+		{TGID: 10, TID: 11, StartTime: 5, Comm: "engine", CgroupPath: "/pod/cri-containerd-abc.scope"},
+		{TGID: 1, TID: 1, StartTime: 1, Comm: "pause", CgroupPath: "/pod/other"},
+	})
+	assert.Equal(t, domain.AdapterInput{
+		Pod: domain.AdapterPod{UID: "uid", Namespace: "llm", Name: "decode-0",
+			Labels: map[string]string{"l": "1"}, Annotations: map[string]string{domain.RoleHintAnnotationPrefix + "worker": "decode"},
+			Containers: []domain.AdapterContainer{{Name: "worker"}, {Name: "starting"}}},
+		Tasks: []domain.WorkloadTask{
+			{TaskIdentity: domain.TaskIdentity{TGID: 10, TID: 11, Starttime: 5, Comm: "engine"}, Container: "worker"},
+			{TaskIdentity: domain.TaskIdentity{TGID: 1, TID: 1, Starttime: 1, Comm: "pause"}},
+		},
+	}, in)
 }

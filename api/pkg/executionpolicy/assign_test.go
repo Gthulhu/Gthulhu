@@ -21,7 +21,48 @@ func task(tid int, start uint64, comm, cgroup string) dmdomain.TaskInfo {
 }
 
 func match(tid int, start uint64, role string) dmdomain.RoleMatch {
-	return dmdomain.RoleMatch{Identity: dmdomain.TaskIdentity{TGID: 100, TID: tid, Starttime: start}, Role: role, Adapter: "fixture", Reason: "comm == x"}
+	return dmdomain.RoleMatch{Identity: dmdomain.TaskIdentity{TGID: 100, TID: tid, Starttime: start}, Role: role, Adapter: "fixture",
+		Confidence: dmdomain.ConfidenceExplicit, Reason: "test", Evidence: []dmdomain.Evidence{
+			{Source: dmdomain.EvidencePodAnnotation, Key: "role", Value: role},
+			{Source: dmdomain.EvidenceThreadRegistration, Key: "tid", Value: "1"},
+		}}
+}
+
+func report(matches ...dmdomain.RoleMatch) dmdomain.MatchReport {
+	return dmdomain.MatchReport{Matches: matches}
+}
+
+func TestAssignTasksUsesOnlyExplicitMatches(t *testing.T) {
+	inferred := match(101, 1, "checkpoint")
+	inferred.Confidence = dmdomain.ConfidenceInferred
+	unproven := match(102, 1, "decode") // claims to be explicit, without evidence
+	unproven.Evidence = nil
+	otherPod := match(900, 1, "decode")
+	otherPod.Confidence = dmdomain.ConfidenceInferred
+
+	plan := readyPlan(t)
+	in := AssignInput{
+		Tasks:  []dmdomain.TaskInfo{task(101, 1, "x", "/c"), task(102, 1, "y", "/c")},
+		Report: report(match(101, 1, "decode"), inferred, unproven, otherPod),
+	}
+	in.Report.Issues = []dmdomain.RoleIssue{{Kind: dmdomain.RoleIssueMissingHint, Container: "worker"}}
+	in.Report.Warnings = []string{"adapter failed"}
+	for range 2 { // results are replaced, not accumulated
+		AssignTasks(plan, in)
+		require.Len(t, plan.Assignments, 1)
+		assert.Equal(t, "decode", plan.Assignments[0].Role)
+		assert.Equal(t, dmdomain.ConfidenceExplicit, plan.Assignments[0].Confidence)
+		assert.Len(t, plan.Assignments[0].Evidence, 2)
+		assert.Empty(t, plan.AssignmentConflicts, "an inferred match doesn't compete with an explicit one")
+		assert.Equal(t, []dmdomain.RoleMatch{inferred, unproven}, plan.PreviewOnlyMatches)
+		assert.Equal(t, in.Report.Issues, plan.RoleIssues)
+		assert.Equal(t, []string{"adapter failed", "1 role match(es) ignored: task not in this Pod or identity changed"}, plan.AssignmentWarnings)
+	}
+
+	plan.State = PlanFallback
+	AssignTasks(plan, in)
+	assert.Empty(t, plan.PreviewOnlyMatches)
+	assert.Empty(t, plan.RoleIssues)
 }
 
 func TestAssignTasks(t *testing.T) {
@@ -35,7 +76,7 @@ func TestAssignTasks(t *testing.T) {
 	}
 	AssignTasks(plan, AssignInput{
 		Tasks: tasks,
-		Matches: []dmdomain.RoleMatch{
+		Report: report(
 			match(101, 1, "decode"),
 			match(102, 1, "nccl-progress"),
 			match(103, 1, "checkpoint"),
@@ -43,7 +84,7 @@ func TestAssignTasks(t *testing.T) {
 			match(900, 1, "decode"),       // another Pod's task
 			match(101, 2, "decode"),       // stale identity
 			match(105, 1, "unknown-role"), // role not in the policy
-		},
+		),
 		TaskCPUs: map[string][]int{"/ctr-a": {2, 3, 4, 5}, "/ctr-b": {2, 3}},
 	})
 
@@ -76,7 +117,7 @@ func TestAssignTasksNonOverlappingCPUs(t *testing.T) {
 	plan := readyPlan(t)
 	AssignTasks(plan, AssignInput{
 		Tasks:    []dmdomain.TaskInfo{task(101, 1, "decode", "/ctr-b")},
-		Matches:  []dmdomain.RoleMatch{match(101, 1, "decode")},
+		Report:   report(match(101, 1, "decode")),
 		TaskCPUs: map[string][]int{"/ctr-b": {2, 3}},
 	})
 	require.Len(t, plan.Assignments, 1)
@@ -87,7 +128,7 @@ func TestAssignTasksNonOverlappingCPUs(t *testing.T) {
 	for range 3 {
 		AssignTasks(plan, AssignInput{
 			Tasks:    []dmdomain.TaskInfo{task(101, 1, "decode", "/ctr-b")},
-			Matches:  []dmdomain.RoleMatch{match(101, 1, "decode")},
+			Report:   report(match(101, 1, "decode")),
 			TaskCPUs: map[string][]int{"/ctr-b": {2, 3}},
 		})
 	}
@@ -97,8 +138,8 @@ func TestAssignTasksNonOverlappingCPUs(t *testing.T) {
 func TestAssignTasksUnknownTaskCPUs(t *testing.T) {
 	plan := readyPlan(t)
 	AssignTasks(plan, AssignInput{
-		Tasks:   []dmdomain.TaskInfo{task(103, 1, "ckpt", "/unknown")},
-		Matches: []dmdomain.RoleMatch{match(103, 1, "checkpoint")},
+		Tasks:  []dmdomain.TaskInfo{task(103, 1, "ckpt", "/unknown")},
+		Report: report(match(103, 1, "checkpoint")),
 	})
 	require.Len(t, plan.Assignments, 1)
 	assert.Equal(t, []int{2, 3, 4, 5}, plan.Assignments[0].PreferredCPUs, "role preference, already inside the envelope")
@@ -110,8 +151,8 @@ func TestAssignTasksSkipsFallbackPlans(t *testing.T) {
 	plan, err := Compile(in)
 	require.NoError(t, err)
 	AssignTasks(plan, AssignInput{
-		Tasks:   []dmdomain.TaskInfo{task(101, 1, "decode", "/ctr-a")},
-		Matches: []dmdomain.RoleMatch{match(101, 1, "decode")},
+		Tasks:  []dmdomain.TaskInfo{task(101, 1, "decode", "/ctr-a")},
+		Report: report(match(101, 1, "decode")),
 	})
 	assert.Empty(t, plan.Assignments)
 }
@@ -120,11 +161,11 @@ func TestResolveCrossPlanConflicts(t *testing.T) {
 	a := readyPlan(t)
 	a.PolicyName = "b-policy"
 	AssignTasks(a, AssignInput{Tasks: []dmdomain.TaskInfo{task(101, 1, "x", "/c"), task(102, 1, "y", "/c")},
-		Matches: []dmdomain.RoleMatch{match(101, 1, "decode"), match(102, 1, "decode")}})
+		Report: report(match(101, 1, "decode"), match(102, 1, "decode"))})
 	b := readyPlan(t)
 	b.PolicyName = "a-policy"
 	AssignTasks(b, AssignInput{Tasks: []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
-		Matches: []dmdomain.RoleMatch{match(101, 1, "checkpoint")}})
+		Report: report(match(101, 1, "checkpoint"))})
 
 	ResolveCrossPlanConflicts([]*ExecutionPlan{a, b})
 
@@ -146,7 +187,7 @@ func TestAssignTasksKeepsUnknownEnvelopeEmpty(t *testing.T) {
 	require.Equal(t, PlanReady, plan.State)
 	AssignTasks(plan, AssignInput{
 		Tasks:    []dmdomain.TaskInfo{task(101, 1, "decode", "/ctr-a")},
-		Matches:  []dmdomain.RoleMatch{match(101, 1, "decode")},
+		Report:   report(match(101, 1, "decode")),
 		TaskCPUs: map[string][]int{"/ctr-a": {2, 3}}, // one readable container
 	})
 	require.Len(t, plan.Assignments, 1)
@@ -156,11 +197,11 @@ func TestAssignTasksKeepsUnknownEnvelopeEmpty(t *testing.T) {
 func TestCrossPlanConflictsAreNodeScoped(t *testing.T) {
 	a := readyPlan(t)
 	a.NodeName = "node-a"
-	AssignTasks(a, AssignInput{Tasks: []dmdomain.TaskInfo{task(101, 1, "x", "/c")}, Matches: []dmdomain.RoleMatch{match(101, 1, "decode")}})
+	AssignTasks(a, AssignInput{Tasks: []dmdomain.TaskInfo{task(101, 1, "x", "/c")}, Report: report(match(101, 1, "decode"))})
 	b := readyPlan(t)
 	b.NodeName = "node-b"
 	b.PolicyName = "other"
-	AssignTasks(b, AssignInput{Tasks: []dmdomain.TaskInfo{task(101, 1, "x", "/c")}, Matches: []dmdomain.RoleMatch{match(101, 1, "checkpoint")}})
+	AssignTasks(b, AssignInput{Tasks: []dmdomain.TaskInfo{task(101, 1, "x", "/c")}, Report: report(match(101, 1, "checkpoint"))})
 
 	ResolveCrossPlanConflicts([]*ExecutionPlan{a, b})
 	assert.Len(t, a.Assignments, 1, "same TID on another node is a different task")
@@ -177,10 +218,10 @@ func TestAssignTasksConflictPrefersWeakerPriority(t *testing.T) {
 			task(101, 1, "both-boost", "/ctr-a"),
 			task(102, 1, "all-three", "/ctr-a"),
 		},
-		Matches: []dmdomain.RoleMatch{
+		Report: report(
 			match(101, 1, "nccl-progress"), match(101, 1, "decode"),
 			match(102, 1, "nccl-progress"), match(102, 1, "decode"), match(102, 1, "checkpoint"),
-		},
+		),
 	})
 
 	byTID := map[int]TaskAssignment{}
@@ -205,14 +246,14 @@ func TestResolveCrossPlanConflictsPrefersWeakerPriority(t *testing.T) {
 		p10 := readyPlan(t)
 		p10.PolicyName = "z-vtime"
 		AssignTasks(p10, AssignInput{
-			Tasks:   []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
-			Matches: []dmdomain.RoleMatch{match(101, 1, "decode")}, // priority 10
+			Tasks:  []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
+			Report: report(match(101, 1, "decode")), // priority 10
 		})
 		p5 := readyPlan(t)
 		p5.PolicyName = "a-preempt"
 		AssignTasks(p5, AssignInput{
-			Tasks:   []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
-			Matches: []dmdomain.RoleMatch{match(101, 1, "nccl-progress")}, // priority 5
+			Tasks:  []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
+			Report: report(match(101, 1, "nccl-progress")), // priority 5
 		})
 
 		ResolveCrossPlanConflicts([]*ExecutionPlan{p5, p10})
@@ -227,20 +268,20 @@ func TestResolveCrossPlanConflictsPrefersWeakerPriority(t *testing.T) {
 		p0 := readyPlan(t)
 		p0.PolicyName = "z-bg"
 		AssignTasks(p0, AssignInput{
-			Tasks:   []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
-			Matches: []dmdomain.RoleMatch{match(101, 1, "checkpoint")}, // priority 0
+			Tasks:  []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
+			Report: report(match(101, 1, "checkpoint")), // priority 0
 		})
 		p10 := readyPlan(t)
 		p10.PolicyName = "m-vtime"
 		AssignTasks(p10, AssignInput{
-			Tasks:   []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
-			Matches: []dmdomain.RoleMatch{match(101, 1, "decode")}, // priority 10
+			Tasks:  []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
+			Report: report(match(101, 1, "decode")), // priority 10
 		})
 		p5 := readyPlan(t)
 		p5.PolicyName = "a-preempt"
 		AssignTasks(p5, AssignInput{
-			Tasks:   []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
-			Matches: []dmdomain.RoleMatch{match(101, 1, "nccl-progress")}, // priority 5
+			Tasks:  []dmdomain.TaskInfo{task(101, 1, "x", "/c")},
+			Report: report(match(101, 1, "nccl-progress")), // priority 5
 		})
 
 		ResolveCrossPlanConflicts([]*ExecutionPlan{p5, p10, p0})

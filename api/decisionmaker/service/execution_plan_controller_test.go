@@ -35,10 +35,10 @@ func controllerSetup(t *testing.T, classes executionpolicy.ClassTable, rules con
 	req.Policy.Spec.Safety.RequirePreview = boolPtr(requirePreview)
 	req.Workloads = req.Workloads[:1]
 
-	require.NoError(t, svc.WorkloadAdapters().Register(NewFixtureWorkloadAdapter("fixture", []CommRule{
+	require.NoError(t, svc.WorkloadAdapters().Register(&explicitAdapter{rules: []CommRule{
 		{Comm: "decode", Role: "decode"},
 		{Comm: "sidecar", Role: "checkpoint"},
-	})))
+	}}))
 
 	stats := map[int]controller.SchedDelta{}
 	var statsMu sync.Mutex

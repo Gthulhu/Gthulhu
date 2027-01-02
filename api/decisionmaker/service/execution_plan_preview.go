@@ -96,12 +96,11 @@ func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpoli
 			// waits for before the same plan may be applied.
 			svc.executionPlans.markPreviewed(plan.Fingerprint())
 			podTasks := tasksOfPod(tasks, w.PodUID)
-			matches, err := adapters.MatchAll(ctx, taskIdentities(podTasks))
+			report, err := adapters.MatchAll(ctx, adapterInput(w, podTasks))
 			if err != nil {
-				plan.Warnings = append(plan.Warnings, fmt.Sprintf("workload adapters failed: %v", err))
-				matches = nil
+				return result, fmt.Errorf("match workload roles: %w", err)
 			}
-			executionpolicy.AssignTasks(plan, executionpolicy.AssignInput{Tasks: podTasks, Matches: matches, TaskCPUs: perCgroup})
+			executionpolicy.AssignTasks(plan, executionpolicy.AssignInput{Tasks: podTasks, Report: report, TaskCPUs: perCgroup})
 		}
 		plans = append(plans, plan)
 	}
@@ -119,14 +118,6 @@ func tasksOfPod(tasks []domain.TaskInfo, pod types.UID) []domain.TaskInfo {
 		}
 	}
 	return result
-}
-
-func taskIdentities(tasks []domain.TaskInfo) []domain.TaskIdentity {
-	ids := make([]domain.TaskIdentity, 0, len(tasks))
-	for _, t := range tasks {
-		ids = append(ids, domain.TaskIdentity{TGID: t.TGID, TID: t.TID, Starttime: t.StartTime, Comm: t.Comm})
-	}
-	return ids
 }
 
 // podEffectiveCPUs is the union of the effective cpusets of the Pod's

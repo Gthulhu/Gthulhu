@@ -30,9 +30,12 @@ type TaskAssignment struct {
 	PreferredCPUs  []int      `json:"preferredCPUs,omitempty"`
 	BoostExpiresAt *time.Time `json:"boostExpiresAt,omitempty"`
 
-	// Adapter and Reason are the provenance of the role match.
-	Adapter string `json:"adapter"`
-	Reason  string `json:"reason"`
+	// Adapter, Confidence, Evidence and Reason are the provenance of the
+	// role match.
+	Adapter    string                   `json:"adapter"`
+	Confidence dmdomain.MatchConfidence `json:"confidence"`
+	Evidence   []dmdomain.Evidence      `json:"evidence,omitempty"`
+	Reason     string                   `json:"reason"`
 }
 
 // AssignmentConflict reports a task that more than one role (in this plan,
@@ -57,17 +60,18 @@ type AssignInput struct {
 	// Tasks is the node's task snapshot; only tasks of the plan's Pod are
 	// considered (by cgroup-derived Pod UID, never by name regex).
 	Tasks []dmdomain.TaskInfo
-	// Matches are workload-adapter role matches for those tasks.
-	Matches []dmdomain.RoleMatch
+	// Report holds the workload adapters' results for those tasks.
+	Report dmdomain.MatchReport
 	// TaskCPUs maps a task's cpuset cgroup path (TaskInfo.CpusetCgroupPath)
 	// to that container's effective cpuset. A missing entry means unknown.
 	TaskCPUs map[string][]int
 }
 
 // AssignTasks joins a Ready plan's roles with workload-adapter role matches
-// and fills plan.Assignments, plan.AssignmentConflicts and
-// plan.AssignmentWarnings. All three are replaced on every call, so calling
-// it each cycle on a cached plan does not accumulate state.
+// and fills the plan's Assignment*, PreviewOnlyMatches and RoleIssues fields.
+// All of them are replaced on every call, so calling it each cycle on a
+// cached plan does not accumulate state.
+// Only explicit matches become assignments; others are listed for preview.
 // It never assigns a task outside the plan's Pod, never uses a match whose
 // (TID, starttime) does not match the live task, and resolves competing
 // roles deterministically (ConflictRule).
@@ -75,9 +79,13 @@ func AssignTasks(plan *ExecutionPlan, in AssignInput) {
 	plan.Assignments = []TaskAssignment{}
 	plan.AssignmentConflicts = []AssignmentConflict{}
 	plan.AssignmentWarnings = nil
+	plan.PreviewOnlyMatches = nil
+	plan.RoleIssues = nil
 	if plan.State != PlanReady {
 		return
 	}
+	plan.RoleIssues = append(plan.RoleIssues, in.Report.Issues...)
+	plan.AssignmentWarnings = append(plan.AssignmentWarnings, in.Report.Warnings...)
 
 	type liveKey struct {
 		tid   int
@@ -101,7 +109,7 @@ func AssignTasks(plan *ExecutionPlan, in AssignInput) {
 	}
 	candidates := make(map[liveKey][]candidate)
 	stale := 0
-	for _, m := range in.Matches {
+	for _, m := range in.Report.Matches {
 		i, ok := roleIndex[m.Role]
 		if !ok {
 			continue // a role this policy does not use
@@ -110,6 +118,10 @@ func AssignTasks(plan *ExecutionPlan, in AssignInput) {
 		if _, ok := podTasks[key]; !ok {
 			// Not this Pod's task, or the TID now belongs to another task.
 			stale++
+			continue
+		}
+		if m.EffectiveConfidence() != dmdomain.ConfidenceExplicit {
+			plan.PreviewOnlyMatches = append(plan.PreviewOnlyMatches, m)
 			continue
 		}
 		dup := false
@@ -161,7 +173,8 @@ func AssignTasks(plan *ExecutionPlan, in AssignInput) {
 			CgroupPath: task.CgroupPath, CpusetCgroupPath: task.CpusetCgroupPath,
 			Role: role.Name, RegisteredRole: role.RegisteredRole, ExecutionClass: role.ExecutionClass,
 			Priority: role.Priority, TimeSliceNs: role.TimeSliceNs, PreferredCPUs: cpus,
-			BoostExpiresAt: role.BoostExpiresAt, Adapter: winner.match.Adapter, Reason: winner.match.Reason,
+			BoostExpiresAt: role.BoostExpiresAt, Adapter: winner.match.Adapter, Confidence: winner.match.Confidence,
+			Evidence: winner.match.Evidence, Reason: winner.match.Reason,
 		})
 	}
 }

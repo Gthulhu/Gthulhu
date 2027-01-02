@@ -15,7 +15,7 @@ import (
 func applySetup(t *testing.T, requirePreview bool) (*Service, executionpolicy.PreviewRequest) {
 	t.Helper()
 	svc, req := previewSetup(t)
-	require.NoError(t, svc.WorkloadAdapters().Register(NewFixtureWorkloadAdapter("fixture", []CommRule{{Comm: "decode", Role: "decode"}})))
+	require.NoError(t, svc.WorkloadAdapters().Register(&explicitAdapter{rules: []CommRule{{Comm: "decode", Role: "decode"}}}))
 	req.Policy.Spec.Safety.RequirePreview = &requirePreview
 	req.Workloads = req.Workloads[:1]
 	require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{
@@ -221,7 +221,7 @@ func TestDecisionMakerRestartReconstructsOnlyValidState(t *testing.T) {
 
 	// A fresh Decision Maker: no bindings, no policies, no preview history.
 	after := &Service{taskSource: before.taskSource}
-	require.NoError(t, after.WorkloadAdapters().Register(NewFixtureWorkloadAdapter("fixture", []CommRule{{Comm: "decode", Role: "decode"}})))
+	require.NoError(t, after.WorkloadAdapters().Register(&explicitAdapter{rules: []CommRule{{Comm: "decode", Role: "decode"}}}))
 	intents, err := after.executionPlanIntents(context.Background())
 	require.NoError(t, err)
 	assert.Empty(t, intents, "nothing is applied before the Manager pushes state")

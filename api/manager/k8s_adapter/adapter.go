@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	dmdomain "github.com/Gthulhu/api/decisionmaker/domain"
 	"github.com/Gthulhu/api/manager/domain"
 	"github.com/Gthulhu/api/pkg/logger"
 	apiv1 "k8s.io/api/core/v1"
@@ -177,6 +178,7 @@ func (a *Adapter) QueryPods(ctx context.Context, opt *domain.QueryPodsOptions) (
 			Name:         pod.Name,
 			K8SNamespace: pod.Namespace,
 			Labels:       podLabels,
+			Annotations:  hintAnnotations(pod.Annotations),
 			PodID:        string(pod.UID),
 			NodeID:       pod.Spec.NodeName,
 			Containers:   buildContainers(pod),
@@ -335,6 +337,21 @@ func buildContainers(pod apiv1.Pod) []domain.Container {
 		})
 	}
 	return result
+}
+
+// hintAnnotations keeps only the annotations meant for workload adapters.
+// Others can be large or sensitive and have no use on the nodes.
+func hintAnnotations(annotations map[string]string) map[string]string {
+	var hints map[string]string
+	for k, v := range annotations {
+		if dmdomain.IsHintAnnotation(k) {
+			if hints == nil {
+				hints = make(map[string]string)
+			}
+			hints[k] = v
+		}
+	}
+	return hints
 }
 
 func copyLabels(labels map[string]string) map[string]string {

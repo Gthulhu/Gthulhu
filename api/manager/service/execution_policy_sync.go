@@ -8,7 +8,6 @@ import (
 	"github.com/Gthulhu/api/pkg/logger"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/types"
 )
 
 // syncExecutionPoliciesToDMs pushes every online Decision Maker the
@@ -66,9 +65,7 @@ func (svc *Service) syncExecutionPoliciesToDMs(ctx context.Context) error {
 			if pod.NodeID == "" || pod.K8SNamespace != policy.Namespace || !selector.Matches(labels.Set(pod.Labels)) {
 				continue
 			}
-			perNode[pod.NodeID] = append(perNode[pod.NodeID], executionpolicy.PreviewWorkload{
-				PodUID: types.UID(pod.PodID), Namespace: pod.K8SNamespace, Name: pod.Name, Labels: pod.Labels,
-			})
+			perNode[pod.NodeID] = append(perNode[pod.NodeID], workloadOf(pod))
 		}
 		for node, set := range sets {
 			workloads := perNode[node]

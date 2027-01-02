@@ -257,10 +257,12 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 	adapters := svc.WorkloadAdapters()
 
 	var active []*executionpolicy.ExecutionPlan
+	workloads := make(map[types.UID]executionpolicy.PreviewWorkload)
 	taskCPUs := make(map[string][]int)
 	for i := range s.policies.Policies {
 		pw := &s.policies.Policies[i]
 		for _, w := range pw.Workloads {
+			workloads[w.PodUID] = w
 			key := planKey(pw.Policy.Namespace, pw.Policy.Name, w.PodUID)
 			cpus, perCgroup, _ := podEffectiveCPUs(cgroupsByPod[w.PodUID])
 			if len(cgroupsByPod[w.PodUID]) == 0 {
@@ -337,15 +339,18 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 	for _, plan := range active {
 		if plan.State != executionpolicy.PlanReady {
 			plan.Assignments, plan.AssignmentConflicts = nil, nil
+			plan.PreviewOnlyMatches, plan.RoleIssues = nil, nil
 			continue
 		}
 		podTasks := tasksOfPod(tasks, plan.PodUID)
-		matches, err := adapters.MatchAll(ctx, taskIdentities(podTasks))
+		report, err := adapters.MatchAll(ctx, adapterInput(workloads[plan.PodUID], podTasks))
 		if err != nil {
-			logger.Logger(ctx).Warn().Err(err).Msgf("workload adapters failed for pod %s", plan.PodUID)
-			matches = nil
+			logger.Logger(ctx).Warn().Err(err).Msgf("workload adapters did not run for pod %s", plan.PodUID)
 		}
-		executionpolicy.AssignTasks(plan, executionpolicy.AssignInput{Tasks: podTasks, Matches: matches, TaskCPUs: taskCPUs})
+		for _, warning := range report.Warnings {
+			logger.Logger(ctx).Warn().Msgf("pod %s: %s", plan.PodUID, warning)
+		}
+		executionpolicy.AssignTasks(plan, executionpolicy.AssignInput{Tasks: podTasks, Report: report, TaskCPUs: taskCPUs})
 	}
 	executionpolicy.ResolveCrossPlanConflicts(active)
 

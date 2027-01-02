@@ -1,0 +1,76 @@
+{
+  "formatVersion": 1,
+  "description": "The worker declares both roles, so its registered thread is ambiguous and never gets only one of them.",
+  "capture": {
+    "workload": "synthetic"
+  },
+  "input": {
+    "pod": {
+      "namespace": "example",
+      "name": "worker-0",
+      "labels": {
+        "app": "example"
+      },
+      "annotations": {
+        "role.scheduling.gthulhu.io/worker": "prefill, decode"
+      },
+      "containers": [
+        {
+          "name": "worker"
+        },
+        {
+          "name": "sidecar"
+        }
+      ]
+    },
+    "tasks": [
+      {
+        "tgid": 4200,
+        "tid": 4200,
+        "startTime": 1000,
+        "comm": "server",
+        "container": "worker"
+      },
+      {
+        "tgid": 4200,
+        "tid": 4201,
+        "startTime": 1002,
+        "comm": "engine",
+        "container": "worker"
+      }
+    ],
+    "registrations": [
+      {
+        "tgid": 4200,
+        "tid": 4201,
+        "startTime": 1002
+      }
+    ]
+  },
+  "expected": {
+    "matches": [],
+    "issues": [
+      {
+        "kind": "ambiguous",
+        "tid": 4201,
+        "container": "worker",
+        "candidates": [
+          "prefill",
+          "decode"
+        ],
+        "evidence": [
+          {
+            "source": "thread_registration",
+            "key": "tid",
+            "value": "4201"
+          },
+          {
+            "source": "pod_annotation",
+            "key": "role.scheduling.gthulhu.io/worker",
+            "value": "prefill,decode"
+          }
+        ]
+      }
+    ]
+  }
+}

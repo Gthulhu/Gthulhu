@@ -48,7 +48,9 @@ func TestSyncExecutionPoliciesToDMs(t *testing.T) {
 		{NodeID: "node-b", State: domain.NodeStateOnline},
 	}, nil)
 	k8s.EXPECT().QueryPods(mock.Anything, &domain.QueryPodsOptions{K8SNamespace: []string{"llm"}}).Return([]*domain.Pod{
-		{Name: "d0", K8SNamespace: "llm", PodID: "p0", NodeID: "node-a", Labels: map[string]string{"role": "decode"}},
+		{Name: "d0", K8SNamespace: "llm", PodID: "p0", NodeID: "node-a", Labels: map[string]string{"role": "decode"},
+			Annotations: map[string]string{"role.scheduling.gthulhu.io/worker": "decode"},
+			Containers:  []domain.Container{{Name: "worker", ContainerID: "containerd://abc", Command: []string{"serve", "--secret"}}}},
 		{Name: "pf", K8SNamespace: "llm", PodID: "p1", NodeID: "node-a", Labels: map[string]string{"role": "prefill"}},
 	}, nil).Once()
 
@@ -62,7 +64,11 @@ func TestSyncExecutionPoliciesToDMs(t *testing.T) {
 	require.Len(t, a.Policies, 1, "invalid policies are skipped")
 	assert.Equal(t, "decode", a.Policies[0].Policy.Name)
 	require.Len(t, a.Policies[0].Workloads, 1)
-	assert.Equal(t, "d0", a.Policies[0].Workloads[0].Name)
+	assert.Equal(t, executionpolicy.PreviewWorkload{
+		PodUID: "p0", Namespace: "llm", Name: "d0", Labels: map[string]string{"role": "decode"},
+		Annotations: map[string]string{"role.scheduling.gthulhu.io/worker": "decode"},
+		Containers:  []executionpolicy.WorkloadContainer{{Name: "worker", ID: "containerd://abc"}},
+	}, a.Policies[0].Workloads[0], "the adapters' hints travel with the policy")
 
 	b, ok := dm.sent["node-b"]
 	require.True(t, ok)

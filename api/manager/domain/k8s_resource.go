@@ -24,9 +24,12 @@ type Pod struct {
 	Name         string
 	K8SNamespace string
 	Labels       map[string]string
-	PodID        string
-	NodeID       string
-	Containers   []Container
+	// Annotations holds only workload hints for the Decision Maker
+	// (decisionmaker domain.IsHintAnnotation), not everything on the Pod.
+	Annotations map[string]string
+	PodID       string
+	NodeID      string
+	Containers  []Container
 }
 
 func (p *Pod) LabelsToSelectors() []LabelSelector {
