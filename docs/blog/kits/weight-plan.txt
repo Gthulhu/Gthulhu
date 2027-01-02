@@ -145,3 +145,44 @@ Guests: QEMU 8.2.2 TCG, kernel 7.0.0-56-generic, 3 vCPUs and 4 vCPUs, one guest 
 Known before this plan: functional tests of the fixed builds, no kit run of any of them.
 Invalid runs are not repeated, and every run is published. A session cut off by a restart of the container starts again from
 the beginning; what it had recorded is published as discarded. No parameter or code changes after this point.
+
+------------------------------------------------------------------------------
+Fifth round, committed before its first run.
+
+Why: the fourth round showed no p99 gain of #35's two burst rules over #34, and less work for helper threads. They are removed:
+the preemption between tasks of similar weight by burst length, and gate A. Everything else of #35 stays: cpu.weight in user
+mode, the fix for stale deadlines, and the fixes in user mode. This round compares that code with #34.
+
+Builds (Gthulhu 2dfd190, sha256 of main):
+  new         qumun dc3142a   38499d5e106fd04f...
+  before      qumun 9516db2    9e9a89e73bc11363...    #34, as in the fourth round
+  with-rules  qumun 9e64f93    0b617b6d3542ec3e...    #35 with the rules, as in the fourth round
+
+Arms, shuffled within each repetition:
+  eevdf-weighted
+  kernel mode, no policy: before, with-rules, gthulhu-kernel (new)
+  kernel mode, policy:    before-boost, gthulhu-kernel-boost (new)
+  user mode, no policy:   before-user, gthulhu-user (new)
+  user mode, policy:      before-user-boost, gthulhu-user-boost (new)
+with-rules takes the place of equal-only, which no longer exists. The rest is as in the third and fourth rounds.
+
+Guests: QEMU 8.2.2 TCG, kernel 7.0.0-56-generic, 3 vCPUs and 4 vCPUs, one guest at a time. Workload parameters, warmup and batch
+load as before. game-server, game-streaming, colocation: 5 repetitions of 60 s, seeds 20270111 (3 vCPUs) and 20270112 (4).
+rocksdb: 10 repetitions of 120 s in three boots of 4, 3 and 3, seeds 20270113 to 20270115 (3) and 20270116 to 20270118 (4).
+Traces: rocksdb, 3 vCPUs, 60 s: 12 runs without a policy (seeds 1 to 12) and 4 with (1 to 4), of the new build and, which the
+fourth round lacked, of #34. 500 runs and 32 traced runs, about 17.5 hours.
+
+Criteria 1 to 9 of the third round, unchanged, for the new build in kernel mode. Criteria 2 (RocksDB p99.9 at least 10% below
+#34) and 3 (long waits in the traces) were set for the rules that are now gone. We expect to miss 2. They are still reported.
+
+Questions of this round, by the 10% rule (median at least 10% different, and at least 80% of the repetitions, in both guests):
+A. Kernel mode: does the new build lose to #34 on the primary p99 in any of the eight comparisons (four cases, with a policy and
+   without)? It should not.
+B. Kernel mode: do helper threads keep at least 95% of the work they do with #34, in game-server and game-streaming, with a policy
+   and without, in both guests? (With the rules it was 86% to 95%.)
+C. User mode: does the new build beat #34 on the primary p99 without a policy and with one? Answered per comparison.
+User mode is also compared with eevdf-weighted, and with-rules with the new build. These have no criterion.
+
+Known before this plan: functional tests of the new build, no kit run of it. Invalid runs are not repeated, and every run is
+published. A session cut off by a restart of the container starts again from the beginning; what it had recorded is published as
+discarded. No parameter or code changes after this point.
