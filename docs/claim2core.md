@@ -161,6 +161,9 @@ envelope, and closed-loop SLO control.
 - Every apply is previewable and auditable; conflicts resolve
   deterministically.
 
+Thread registration, adapter conflicts and preview drift are covered in the
+[design for the adapter gaps](claim2core-adapter-gaps.md) (proposal).
+
 ## 6. Hard boundaries
 
 - **Gthulhu is not a GPU scheduler.** `sched_ext` schedules Linux CPU tasks.
