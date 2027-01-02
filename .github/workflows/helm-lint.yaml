@@ -44,6 +44,17 @@ jobs:
         run: |
           helm template gthulhu chart/gthulhu -f chart/gthulhu/values-production.yaml --debug
 
+      - name: Check release image tags on upgrade
+        run: |
+          for image in scheduler.image scheduler.sidecar.image manager.image; do
+            if error=$(helm template gthulhu chart/gthulhu --set-string "$image.tag=2" 2>&1 >/dev/null); then
+              echo "Unexpectedly accepted $image.tag=2"
+              exit 1
+            fi
+            grep -Fq ':2 is too old for this chart' <<< "$error"
+          done
+          helm template gthulhu chart/gthulhu --set-string scheduler.image.tag=3 >/dev/null
+
       # The control API has no authentication, so the chart must not expose it outside the pod.
       - name: Check that the daemon control API stays on loopback
         run: |
