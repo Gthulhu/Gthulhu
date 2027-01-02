@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -59,7 +60,12 @@ func previewSetup(t *testing.T) (*Service, executionpolicy.PreviewRequest) {
 	req := executionpolicy.PreviewRequest{
 		Policy: previewPolicy(),
 		Workloads: []executionpolicy.PreviewWorkload{
-			{PodUID: previewPod, Namespace: "llm", Name: "decode-0", Labels: map[string]string{"role": "decode"}},
+			{PodUID: previewPod, Namespace: "llm", Name: "decode-0", Labels: map[string]string{"role": "decode"},
+				Annotations: map[string]string{
+					domain.RoleHintAnnotationPrefix + "worker":  "decode",
+					domain.RoleHintAnnotationPrefix + "sidecar": "checkpoint",
+				},
+				Containers: []executionpolicy.WorkloadContainer{{Name: "worker", ID: "containerd://a"}, {Name: "sidecar", ID: "containerd://b"}}},
 			{PodUID: "99999999-0000-0000-0000-000000000000", Namespace: "llm", Name: "decode-elsewhere", Labels: map[string]string{"role": "decode"}},
 		},
 	}
@@ -128,7 +134,7 @@ func TestPreviewExecutionPlansSkipsUnselectedWorkload(t *testing.T) {
 
 func TestPreviewExecutionPlansAssignsTasks(t *testing.T) {
 	svc, req := previewSetup(t)
-	require.NoError(t, svc.WorkloadAdapters().Register(NewFixtureWorkloadAdapter("fixture", []CommRule{{Comm: "decode", Role: "decode"}})))
+	registerExplicit(t, svc, CommRule{Comm: "decode", Role: "decode"})
 
 	result, err := svc.PreviewExecutionPlans(context.Background(), req)
 	require.NoError(t, err)
@@ -139,6 +145,8 @@ func TestPreviewExecutionPlansAssignsTasks(t *testing.T) {
 		assert.Equal(t, "decode", a.Role)
 		assert.Equal(t, []int{2, 3}, a.PreferredCPUs, "device-local CPU 4 is in another container, so the task's own cpuset is used")
 		assert.Equal(t, "fixture", a.Adapter)
+		assert.Equal(t, domain.ConfidenceExplicit, a.Confidence)
+		assert.Len(t, a.Evidence, 2)
 	}
 	assert.NotContains(t, result.Warnings, "no workload adapters registered; plans have no task assignments")
 }
@@ -167,4 +175,45 @@ func TestPreviewUnknownCpusetPathIsUnknown(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, executionpolicy.PlanFallback, result.Plans[0].State)
 	assert.Nil(t, result.Plans[0].Domain.CPUs)
+}
+
+// Inferred matches, issues and adapter failures are visible in the preview, but
+// only explicit matches reach the scheduler.
+func TestInferredMatchesArePreviewOnly(t *testing.T) {
+	svc, req := previewSetup(t)
+	req.Workloads = req.Workloads[:1]
+	req.Workloads[0].Annotations = map[string]string{domain.RoleHintAnnotationPrefix + "worker": "decode"}
+	req.Workloads[0].Containers = []executionpolicy.WorkloadContainer{{Name: "worker", ID: "containerd://a"}}
+	requirePreview := false
+	req.Policy.Spec.Safety.RequirePreview = &requirePreview
+	require.NoError(t, svc.WorkloadAdapters().Register(NewFixtureWorkloadAdapter("inferring", []CommRule{{Comm: "decode", Role: "decode"}})))
+	require.NoError(t, svc.WorkloadAdapters().Register(&stubAdapter{name: "broken", err: errors.New("boom")}))
+
+	check := func(plan executionpolicy.ExecutionPlan) {
+		t.Helper()
+		assert.Empty(t, plan.Assignments)
+		require.Len(t, plan.PreviewOnlyMatches, 2)
+		for _, m := range plan.PreviewOnlyMatches {
+			assert.Equal(t, domain.ConfidenceInferred, m.Confidence)
+			assert.Equal(t, domain.EvidenceComm, m.Evidence[0].Source)
+		}
+		require.Len(t, plan.RoleIssues, 1, "the hint has no registered thread")
+		assert.Equal(t, domain.RoleIssueMissingHint, plan.RoleIssues[0].Kind)
+		assert.Equal(t, "worker", plan.RoleIssues[0].Container)
+		assert.Equal(t, []string{`workload adapter "broken" failed, its matches are ignored: boom`}, plan.AssignmentWarnings)
+	}
+	result, err := svc.PreviewExecutionPlans(context.Background(), req)
+	require.NoError(t, err)
+	require.Len(t, result.Plans, 1)
+	check(result.Plans[0])
+
+	require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{NodeName: "node-a",
+		Policies: []executionpolicy.PolicyWorkloads{{Policy: req.Policy, Workloads: req.Workloads}}}))
+	for range 2 { // repeated cycles don't accumulate state
+		intents, err := svc.executionPlanIntents(context.Background())
+		require.NoError(t, err)
+		assert.Empty(t, intents, "an inferred match never becomes a strategy")
+		require.Len(t, svc.ExecutionPlans(), 1)
+		check(svc.ExecutionPlans()[0])
+	}
 }

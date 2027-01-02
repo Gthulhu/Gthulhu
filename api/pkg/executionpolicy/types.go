@@ -15,6 +15,7 @@ package executionpolicy
 import (
 	"time"
 
+	dmdomain "github.com/Gthulhu/api/decisionmaker/domain"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -288,11 +289,21 @@ type ExecutionPlan struct {
 	Domain ExecutionDomain   `json:"domain"`
 	// Roles is empty unless State is PlanReady.
 	Roles []RolePlan `json:"roles,omitempty"`
+	// RoleHints are the Pod's role hints: the sorted roles of each container.
+	// They decide which threads get Roles, so they are part of what a preview
+	// approves.
+	RoleHints map[string][]string `json:"roleHints,omitempty"`
 
 	// Assignments are the concrete tasks bound to Roles (AssignTasks);
 	// AssignmentConflicts records tasks several roles or plans claimed.
 	Assignments         []TaskAssignment     `json:"assignments,omitempty"`
 	AssignmentConflicts []AssignmentConflict `json:"assignmentConflicts,omitempty"`
+	// PreviewOnlyMatches are role matches that don't affect scheduling,
+	// because the adapter inferred them instead of reading explicit hints.
+	PreviewOnlyMatches []dmdomain.RoleMatch `json:"previewOnlyMatches,omitempty"`
+	// RoleIssues are tasks or containers that adapters recognized but could
+	// not give a role: a missing hint or several possible roles.
+	RoleIssues []dmdomain.RoleIssue `json:"roleIssues,omitempty"`
 	// AssignmentWarnings belong to the latest AssignTasks call; Warnings
 	// are fixed at compile time.
 	AssignmentWarnings []string `json:"assignmentWarnings,omitempty"`

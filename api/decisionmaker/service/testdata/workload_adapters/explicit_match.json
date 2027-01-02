@@ -1,0 +1,98 @@
+{
+  "formatVersion": 1,
+  "description": "One registered non-leader thread gets its container's role. Another thread has the same comm but is not registered, so it is only inferred. The leader and the sidecar match nothing.",
+  "capture": {
+    "workload": "synthetic"
+  },
+  "input": {
+    "pod": {
+      "namespace": "example",
+      "name": "worker-0",
+      "labels": {
+        "app": "example"
+      },
+      "annotations": {
+        "role.scheduling.gthulhu.io/worker": "decode"
+      },
+      "containers": [
+        {
+          "name": "worker"
+        },
+        {
+          "name": "sidecar"
+        }
+      ]
+    },
+    "tasks": [
+      {
+        "tgid": 4200,
+        "tid": 4200,
+        "startTime": 1000,
+        "comm": "server",
+        "container": "worker"
+      },
+      {
+        "tgid": 4200,
+        "tid": 4201,
+        "startTime": 1002,
+        "comm": "engine",
+        "container": "worker"
+      },
+      {
+        "tgid": 4200,
+        "tid": 4202,
+        "startTime": 1003,
+        "comm": "engine",
+        "container": "worker"
+      },
+      {
+        "tgid": 4300,
+        "tid": 4300,
+        "startTime": 1010,
+        "comm": "proxy",
+        "container": "sidecar"
+      }
+    ],
+    "registrations": [
+      {
+        "tgid": 4200,
+        "tid": 4201,
+        "startTime": 1002
+      }
+    ]
+  },
+  "expected": {
+    "matches": [
+      {
+        "tid": 4201,
+        "role": "decode",
+        "confidence": "explicit",
+        "evidence": [
+          {
+            "source": "pod_annotation",
+            "key": "role.scheduling.gthulhu.io/worker",
+            "value": "decode"
+          },
+          {
+            "source": "thread_registration",
+            "key": "tid",
+            "value": "4201"
+          }
+        ]
+      },
+      {
+        "tid": 4202,
+        "role": "decode",
+        "confidence": "inferred",
+        "evidence": [
+          {
+            "source": "comm",
+            "key": "comm",
+            "value": "engine"
+          }
+        ]
+      }
+    ],
+    "issues": []
+  }
+}

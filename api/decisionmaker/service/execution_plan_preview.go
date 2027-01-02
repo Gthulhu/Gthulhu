@@ -58,8 +58,7 @@ func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpoli
 		result.Warnings = append(result.Warnings, fmt.Sprintf("CPU-to-NUMA topology unknown: %v", err))
 	}
 
-	adapters := svc.WorkloadAdapters()
-	if len(adapters.Names()) == 0 {
+	if len(svc.WorkloadAdapters().Names()) == 0 {
 		result.Warnings = append(result.Warnings, "no workload adapters registered; plans have no task assignments")
 	}
 
@@ -91,21 +90,24 @@ func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpoli
 		if cpuErr != nil {
 			plan.Warnings = append(plan.Warnings, fmt.Sprintf("allocated cpuset unknown: %v", cpuErr))
 		}
+		plan.RoleHints = w.RoleHints()
 		if plan.State == executionpolicy.PlanReady {
-			// Exposing a plan through preview is what requirePreview
-			// waits for before the same plan may be applied.
-			svc.executionPlans.markPreviewed(plan.Fingerprint())
 			podTasks := tasksOfPod(tasks, w.PodUID)
-			matches, err := adapters.MatchAll(ctx, taskIdentities(podTasks))
+			report, err := svc.matchRoles(ctx, w, podTasks)
 			if err != nil {
-				plan.Warnings = append(plan.Warnings, fmt.Sprintf("workload adapters failed: %v", err))
-				matches = nil
+				return result, fmt.Errorf("match workload roles: %w", err)
 			}
-			executionpolicy.AssignTasks(plan, executionpolicy.AssignInput{Tasks: podTasks, Matches: matches, TaskCPUs: perCgroup})
+			executionpolicy.AssignTasks(plan, executionpolicy.AssignInput{Tasks: podTasks, Report: report, TaskCPUs: perCgroup})
 		}
 		plans = append(plans, plan)
 	}
 	for _, plan := range plans {
+		if plan.State == executionpolicy.PlanReady {
+			// Exposing a plan through preview is what requirePreview waits
+			// for before the same plan may be applied. Nothing can fail from
+			// here on, so a plan is never approved without being returned.
+			svc.executionPlans.markPreviewed(plan.Fingerprint())
+		}
 		result.Plans = append(result.Plans, *plan)
 	}
 	return result, nil
@@ -119,14 +121,6 @@ func tasksOfPod(tasks []domain.TaskInfo, pod types.UID) []domain.TaskInfo {
 		}
 	}
 	return result
-}
-
-func taskIdentities(tasks []domain.TaskInfo) []domain.TaskIdentity {
-	ids := make([]domain.TaskIdentity, 0, len(tasks))
-	for _, t := range tasks {
-		ids = append(ids, domain.TaskIdentity{TGID: t.TGID, TID: t.TID, Starttime: t.StartTime, Comm: t.Comm})
-	}
-	return ids
 }
 
 // podEffectiveCPUs is the union of the effective cpusets of the Pod's

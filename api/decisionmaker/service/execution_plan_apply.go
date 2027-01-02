@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -199,7 +200,12 @@ func (svc *Service) executionPlanIntents(ctx context.Context) ([]*domain.Schedul
 	if err != nil {
 		return nil, fmt.Errorf("snapshot tasks: %w", err)
 	}
-	return svc.resolveExecutionPlanIntents(ctx, tasks, time.Now()), nil
+	intents := svc.resolveExecutionPlanIntents(ctx, tasks, time.Now())
+	// A cancelled request gives an incomplete result, not an empty one.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return intents, nil
 }
 
 // ExecutionPlans returns copies of the currently compiled plans, sorted by
@@ -254,13 +260,14 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 		cgroupsByPod[uid][t.CpusetCgroupPath] = struct{}{}
 	}
 	topology, _ := readCPUToNUMA(hostSysfsRoot())
-	adapters := svc.WorkloadAdapters()
 
 	var active []*executionpolicy.ExecutionPlan
+	workloads := make(map[types.UID]executionpolicy.PreviewWorkload)
 	taskCPUs := make(map[string][]int)
 	for i := range s.policies.Policies {
 		pw := &s.policies.Policies[i]
 		for _, w := range pw.Workloads {
+			workloads[w.PodUID] = w
 			key := planKey(pw.Policy.Namespace, pw.Policy.Name, w.PodUID)
 			cpus, perCgroup, _ := podEffectiveCPUs(cgroupsByPod[w.PodUID])
 			if len(cgroupsByPod[w.PodUID]) == 0 {
@@ -334,18 +341,30 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 
 	// Assignments are recomputed every cycle: threads come and go, while
 	// the plan (and its approval) stays the same.
+	hintsChanged := make(map[*executionpolicy.ExecutionPlan]bool)
 	for _, plan := range active {
+		// A changed hint can give a role to other threads without a recompile,
+		// so the approval has to cover the current hints.
+		if hints := workloads[plan.PodUID].RoleHints(); !reflect.DeepEqual(hints, plan.RoleHints) {
+			hintsChanged[plan] = s.wasPreviewed(plan.Fingerprint())
+			plan.RoleHints = hints
+		}
 		if plan.State != executionpolicy.PlanReady {
 			plan.Assignments, plan.AssignmentConflicts = nil, nil
+			plan.PreviewOnlyMatches, plan.RoleIssues = nil, nil
 			continue
 		}
 		podTasks := tasksOfPod(tasks, plan.PodUID)
-		matches, err := adapters.MatchAll(ctx, taskIdentities(podTasks))
+		report, err := svc.matchRoles(ctx, workloads[plan.PodUID], podTasks)
 		if err != nil {
-			logger.Logger(ctx).Warn().Err(err).Msgf("workload adapters failed for pod %s", plan.PodUID)
-			matches = nil
+			// The caller is gone. Stop before the strategies that are still
+			// published get recorded as removed.
+			return nil
 		}
-		executionpolicy.AssignTasks(plan, executionpolicy.AssignInput{Tasks: podTasks, Matches: matches, TaskCPUs: taskCPUs})
+		for _, warning := range report.Warnings {
+			logger.Logger(ctx).Warn().Msgf("pod %s: %s", plan.PodUID, warning)
+		}
+		executionpolicy.AssignTasks(plan, executionpolicy.AssignInput{Tasks: podTasks, Report: report, TaskCPUs: taskCPUs})
 	}
 	executionpolicy.ResolveCrossPlanConflicts(active)
 
@@ -357,7 +376,11 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 		key := planKey(plan.PolicyNamespace, plan.PolicyName, plan.PodUID)
 		planned := s.planIntents(ctx, plan, overrides[key], taskCPUs, now)
 		if plan.State == executionpolicy.PlanReady && plan.RequirePreview && !s.wasPreviewed(plan.Fingerprint()) {
-			s.setKeyReason(key, domain.RemovalAwaitingPreview, "the recompiled plan has not been previewed", now)
+			detail := "the recompiled plan has not been previewed"
+			if hintsChanged[plan] {
+				detail = "the Pod's role hints changed since the plan was previewed"
+			}
+			s.setKeyReason(key, domain.RemovalAwaitingPreview, detail, now)
 		}
 		for _, in := range planned {
 			keyOf[in.PID] = key

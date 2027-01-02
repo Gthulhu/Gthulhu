@@ -58,7 +58,7 @@ which policy generation, claim generation and task identity produced it.
 | 2 | Read-only ResourceClaim observer and node-local delivery | #144, #170 | The Manager observes allocations (#159) and pushes a full snapshot to each online Decision Maker, including empty snapshots that clear old bindings (#190). | [Observer](../api/manager/k8s_adapter/claim_bindings.go), [delivery](../api/manager/service/claim_binding_sync.go) |
 | 3 | Preview, provenance and BPF verification | #134, #171, #176 | Task preview and per-key readback (#161), whole-map audits (#189) and release tracking (#194) are implemented. See I2 and I6 for limits. | [Preview](../api/decisionmaker/service/node_policy_preview.go), [map audit](../internal/scheduler/map_audit.go), [apply and removal](../internal/scheduler/priority_tasks.go) |
 | 4 | Compile and apply a static `DRAExecutionPolicy` | #145, #173–#175 | The compiler (#169), Decision Maker preview (#191), role assignment (#192) and strategy delivery (#193) are in place. | [Compiler](../api/pkg/executionpolicy/compile.go), [apply](../api/decisionmaker/service/execution_plan_apply.go) |
-| 5 | Map workload threads to roles | #146, [#179](https://github.com/Gthulhu/Gthulhu/issues/179) | The interface and fixture adapter shipped in #147. The shared contract ([#213](https://github.com/Gthulhu/Gthulhu/issues/213)), vLLM adapter ([#214](https://github.com/Gthulhu/Gthulhu/issues/214)) and free5GC/UPF feasibility study ([#215](https://github.com/Gthulhu/Gthulhu/issues/215)) are open. | [Adapter interface](../api/decisionmaker/domain/workload_adapter.go), [matching](../api/decisionmaker/service/workload_adapter.go) |
+| 5 | Map workload threads to roles | #146, [#179](https://github.com/Gthulhu/Gthulhu/issues/179) | The interface shipped in #147. The [shared contract](#workload-adapters) ([#213](https://github.com/Gthulhu/Gthulhu/issues/213)) defines hints, confidence and fixtures. No adapter is registered yet: the vLLM adapter ([#214](https://github.com/Gthulhu/Gthulhu/issues/214)) and free5GC/UPF feasibility study ([#215](https://github.com/Gthulhu/Gthulhu/issues/215)) are open. | [Adapter interface](../api/decisionmaker/domain/workload_adapter.go), [matching](../api/decisionmaker/service/workload_adapter.go) |
 | 6 | Bounded runtime controller | #180, [#202](https://github.com/Gthulhu/Gthulhu/issues/202) | The controller and replay harness (#197), node-local sampling and overrides (#199), Decision Maker configuration API (#203) and priority ordering fix (#208) are in place. Manager configuration delivery and the UI remain open ([#202](https://github.com/Gthulhu/Gthulhu/issues/202)). | [Controller](../api/pkg/executionpolicy/controller/controller.go), [Decision Maker](../api/decisionmaker/service/execution_plan_controller.go) |
 
 Runtime adjustments depend on the static plan and its provenance.
@@ -72,6 +72,49 @@ With no sample for the controlled role, it returns to the static plan.
 The remaining research tracks cover device-local execution domains ([#181](https://github.com/Gthulhu/Gthulhu/issues/181)),
 shared-device interference ([#182](https://github.com/Gthulhu/Gthulhu/issues/182)), health-aware degradation ([#183](https://github.com/Gthulhu/Gthulhu/issues/183)) and
 cooperative reclamation ([#184](https://github.com/Gthulhu/Gthulhu/issues/184)). Issue [#185](https://github.com/Gthulhu/Gthulhu/issues/185) tracks the evaluation harness.
+
+### Workload adapters
+
+An adapter maps the threads of one Pod to roles. It sees only
+[node-local data](../api/decisionmaker/domain/workload_adapter.go): the Pod's metadata,
+its threads with their container names, and thread registrations. The Manager
+sends the metadata with the policies, so matching needs no Kubernetes request (I10).
+
+An explicit match needs two declarations:
+
+1. **The container's role**, as a Pod annotation. A container that does the work of
+   several roles lists them all and is then ambiguous:
+
+   ```yaml
+   metadata:
+     annotations:
+       role.scheduling.gthulhu.io/worker: decode   # "worker" is the container's name
+   ```
+
+   Only this annotation proves a role. A Pod label covers all containers, so a role taken
+   from one is `inferred`.
+
+2. **The thread**, as a registration with its TGID, TID and start time in the host PID
+   namespace. How workloads submit registrations is still open
+   ([#214](https://github.com/Gthulhu/Gthulhu/issues/214)), so only fixtures have them today.
+
+The Decision Maker checks both against its own copy of the data, so an adapter can't
+make a match explicit by itself. A thread whose hints name several roles is ambiguous,
+even if the policy uses only one of them or different adapters found them.
+
+With `requirePreview`, a preview approves the role hints it saw, shown as `roleHints`. If
+one changes, the plan waits for a new preview. Restarted threads don't need one.
+
+| Result | Shown in the preview as | Affects scheduling |
+|---|---|---|
+| `explicit` match: both are declared | `assignments` | Yes |
+| `inferred` match: anything else, such as a thread name | `previewOnlyMatches` | No |
+| Missing hint or ambiguous role | `roleIssues` | No |
+| Failed adapter | `assignmentWarnings`; other adapters still count | No |
+
+Adapters are tested by replaying [fixtures](../api/decisionmaker/service/testdata/workload_adapters)
+with the [adaptertest](../api/decisionmaker/service/adaptertest/fixture.go) package, which also
+documents the format and what must be redacted.
 
 ## 3. Correctness invariants
 

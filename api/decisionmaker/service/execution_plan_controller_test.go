@@ -35,10 +35,7 @@ func controllerSetup(t *testing.T, classes executionpolicy.ClassTable, rules con
 	req.Policy.Spec.Safety.RequirePreview = boolPtr(requirePreview)
 	req.Workloads = req.Workloads[:1]
 
-	require.NoError(t, svc.WorkloadAdapters().Register(NewFixtureWorkloadAdapter("fixture", []CommRule{
-		{Comm: "decode", Role: "decode"},
-		{Comm: "sidecar", Role: "checkpoint"},
-	})))
+	registerExplicit(t, svc, CommRule{Comm: "decode", Role: "decode"}, CommRule{Comm: "sidecar", Role: "checkpoint"})
 
 	stats := map[int]controller.SchedDelta{}
 	var statsMu sync.Mutex
@@ -226,6 +223,7 @@ func TestRuntimeControllerTIDReuseDoesNotMixCounters(t *testing.T) {
 	stats[10] = controller.SchedDelta{WaitTimeNs: int64(1 * time.Millisecond), CPUTimeNs: int64(10 * time.Millisecond), RunCount: 2}
 	stats[11] = controller.SchedDelta{WaitTimeNs: int64(1 * time.Millisecond), CPUTimeNs: int64(10 * time.Millisecond), RunCount: 2}
 	stats[20] = controller.SchedDelta{WaitTimeNs: int64(1 * time.Millisecond), CPUTimeNs: int64(10 * time.Millisecond), RunCount: 2}
+	svc.taskSource = &fakeTaskSource{tasks: tasks}
 	require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasks, t0), 2)
 
 	// Both decode TIDs are reused by new threads (new StartTime): old baselines must be ignored (I3/I9).
@@ -236,6 +234,7 @@ func TestRuntimeControllerTIDReuseDoesNotMixCounters(t *testing.T) {
 	stats[11] = controller.SchedDelta{WaitTimeNs: int64(50 * time.Millisecond), CPUTimeNs: int64(10 * time.Millisecond), RunCount: 4}
 	stats[20] = controller.SchedDelta{WaitTimeNs: int64(2 * time.Millisecond), CPUTimeNs: int64(20 * time.Millisecond), RunCount: 4}
 
+	svc.taskSource = &fakeTaskSource{tasks: reused} // the new thread is registered too
 	intents := svc.resolveExecutionPlanIntents(context.Background(), reused, t0.Add(time.Second))
 	require.Len(t, intents, 2)
 	assert.Equal(t, 12, intents[0].Priority, "reused TIDs start fresh baselines and fail closed to static")

@@ -16,6 +16,18 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
+// workloadOf is the Pod metadata a Decision Maker gets with a policy.
+func workloadOf(pod *domain.Pod) executionpolicy.PreviewWorkload {
+	containers := make([]executionpolicy.WorkloadContainer, 0, len(pod.Containers))
+	for _, c := range pod.Containers {
+		containers = append(containers, executionpolicy.WorkloadContainer{Name: c.Name, ID: c.ContainerID})
+	}
+	return executionpolicy.PreviewWorkload{
+		PodUID: types.UID(pod.PodID), Namespace: pod.K8SNamespace, Name: pod.Name,
+		Labels: pod.Labels, Annotations: pod.Annotations, Containers: containers,
+	}
+}
+
 // PreviewDRAExecutionPolicy selects the Pods a DRAExecutionPolicy applies to
 // and asks the Decision Maker on each of their nodes to compile plans with
 // its node-local inputs. Nothing is persisted or applied. A node whose
@@ -52,9 +64,7 @@ func (svc *Service) PreviewDRAExecutionPolicy(ctx context.Context, policy *execu
 		if pod.NodeID == "" || pod.K8SNamespace != policy.Namespace || !selector.Matches(labels.Set(pod.Labels)) {
 			continue
 		}
-		workloadsByNode[pod.NodeID] = append(workloadsByNode[pod.NodeID], executionpolicy.PreviewWorkload{
-			PodUID: types.UID(pod.PodID), Namespace: pod.K8SNamespace, Name: pod.Name, Labels: pod.Labels,
-		})
+		workloadsByNode[pod.NodeID] = append(workloadsByNode[pod.NodeID], workloadOf(pod))
 	}
 
 	result := &executionpolicy.ClusterPreview{Policy: *policy, Nodes: []executionpolicy.NodePreview{}, Errors: []executionpolicy.NodeError{}}

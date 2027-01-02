@@ -24,6 +24,7 @@ import (
 	"github.com/Gthulhu/api/pkg/util"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/fx"
+	"k8s.io/apimachinery/pkg/types"
 )
 
 type Params struct {
@@ -72,6 +73,8 @@ func NewService(params Params) (*Service, error) {
 }
 
 type Service struct {
+	// threadRegistrations returns a Pod's registrations, see matchRoles.
+	threadRegistrations  func(types.UID) []domain.ThreadRegistration
 	procRoot             string
 	schedulingIntentsMap *util.GenericMap[string, []*domain.SchedulingIntents]
 	metricCollector      *MetricCollector

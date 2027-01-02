@@ -1,0 +1,65 @@
+{
+  "formatVersion": 1,
+  "description": "The thread is registered, but its container declares no role. Its comm is not used instead.",
+  "capture": {
+    "workload": "synthetic"
+  },
+  "input": {
+    "pod": {
+      "namespace": "example",
+      "name": "worker-0",
+      "labels": {
+        "app": "example"
+      },
+      "annotations": {},
+      "containers": [
+        {
+          "name": "worker"
+        },
+        {
+          "name": "sidecar"
+        }
+      ]
+    },
+    "tasks": [
+      {
+        "tgid": 4200,
+        "tid": 4200,
+        "startTime": 1000,
+        "comm": "server",
+        "container": "worker"
+      },
+      {
+        "tgid": 4200,
+        "tid": 4201,
+        "startTime": 1002,
+        "comm": "engine",
+        "container": "worker"
+      }
+    ],
+    "registrations": [
+      {
+        "tgid": 4200,
+        "tid": 4201,
+        "startTime": 1002
+      }
+    ]
+  },
+  "expected": {
+    "matches": [],
+    "issues": [
+      {
+        "kind": "missing_hint",
+        "tid": 4201,
+        "container": "worker",
+        "evidence": [
+          {
+            "source": "thread_registration",
+            "key": "tid",
+            "value": "4201"
+          }
+        ]
+      }
+    ]
+  }
+}

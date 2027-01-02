@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"maps"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 func applySetup(t *testing.T, requirePreview bool) (*Service, executionpolicy.PreviewRequest) {
 	t.Helper()
 	svc, req := previewSetup(t)
-	require.NoError(t, svc.WorkloadAdapters().Register(NewFixtureWorkloadAdapter("fixture", []CommRule{{Comm: "decode", Role: "decode"}})))
+	registerExplicit(t, svc, CommRule{Comm: "decode", Role: "decode"})
 	req.Policy.Spec.Safety.RequirePreview = &requirePreview
 	req.Workloads = req.Workloads[:1]
 	require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{
@@ -82,6 +83,67 @@ func TestExecutionPlanRecompilesOnReallocationAndNeedsNewPreview(t *testing.T) {
 	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()),
 		"a reallocated claim yields a new plan, which must be previewed again")
 	assert.Equal(t, "gpu1", svc.ExecutionPlans()[0].Claims[0].Device)
+}
+
+// A preview approves the role hints it saw. The plan itself isn't recompiled
+// when a hint changes, so this must not depend on a recompile.
+func TestExecutionPlanChangedRoleHintsNeedNewPreview(t *testing.T) {
+	hint := domain.RoleHintAnnotationPrefix
+	for name, tt := range map[string]struct {
+		change  func(annotations map[string]string)
+		applied bool
+	}{
+		"another container gets the role": {func(a map[string]string) { a[hint+"sidecar"] = "decode" }, false},
+		"new hint":                        {func(a map[string]string) { a[hint+"init"] = "decode" }, false},
+		"hint removed":                    {func(a map[string]string) { delete(a, hint+"sidecar") }, false},
+		"spaces only":                     {func(a map[string]string) { a[hint+"worker"] = " decode ," }, true},
+		"other annotation":                {func(a map[string]string) { a[domain.HintAnnotationDomain+"/note"] = "x" }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, req := applySetup(t, true)
+			apply := func() []*domain.SchedulingIntents {
+				return svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+			}
+			preview, err := svc.PreviewExecutionPlans(context.Background(), req)
+			require.NoError(t, err)
+			assert.Equal(t, map[string][]string{"worker": {"decode"}, "sidecar": {"checkpoint"}}, preview.Plans[0].RoleHints)
+			require.Len(t, apply(), 2)
+
+			req.Workloads[0].Annotations = maps.Clone(req.Workloads[0].Annotations)
+			tt.change(req.Workloads[0].Annotations)
+			require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{
+				NodeName: "node-a", Policies: []executionpolicy.PolicyWorkloads{{Policy: req.Policy, Workloads: req.Workloads}},
+			}))
+			if tt.applied {
+				assert.Len(t, apply(), 2)
+				return
+			}
+			assert.Empty(t, apply())
+			removals := svc.RecentStrategyRemovals(time.Now())
+			require.Len(t, removals, 2)
+			for _, r := range removals {
+				assert.Equal(t, domain.RemovalAwaitingPreview, r.Reason)
+				assert.Equal(t, "the Pod's role hints changed since the plan was previewed", r.Detail)
+			}
+			assert.Empty(t, apply(), "still waiting in the next cycle")
+
+			_, err = svc.PreviewExecutionPlans(context.Background(), req)
+			require.NoError(t, err)
+			assert.NotEmpty(t, apply(), "applied after a new preview")
+		})
+	}
+}
+
+// Workers restart: a new thread ID must not need a new preview.
+func TestExecutionPlanRestartedThreadsKeepApproval(t *testing.T) {
+	svc, req := applySetup(t, true)
+	_, err := svc.PreviewExecutionPlans(context.Background(), req)
+	require.NoError(t, err)
+	tasks := svc.taskSource.(*fakeTaskSource).tasks
+	tasks[1].TID, tasks[1].StartTime = 12, 500
+	intents := svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+	require.Len(t, intents, 2)
+	assert.Equal(t, 12, intents[1].PID)
 }
 
 func TestExecutionPlanStaleBindingsFallBack(t *testing.T) {
@@ -221,7 +283,7 @@ func TestDecisionMakerRestartReconstructsOnlyValidState(t *testing.T) {
 
 	// A fresh Decision Maker: no bindings, no policies, no preview history.
 	after := &Service{taskSource: before.taskSource}
-	require.NoError(t, after.WorkloadAdapters().Register(NewFixtureWorkloadAdapter("fixture", []CommRule{{Comm: "decode", Role: "decode"}})))
+	registerExplicit(t, after, CommRule{Comm: "decode", Role: "decode"})
 	intents, err := after.executionPlanIntents(context.Background())
 	require.NoError(t, err)
 	assert.Empty(t, intents, "nothing is applied before the Manager pushes state")
@@ -348,4 +410,49 @@ func TestRemovalRetainedFromRecordingTime(t *testing.T) {
 	require.Len(t, removals, 2, "a late-recorded withdrawal is still reported")
 	assert.Equal(t, domain.RemovalBoostExpired, removals[0].Reason)
 	assert.True(t, removals[0].ReleasedAt.Before(removals[0].RecordedAt))
+}
+
+// A strategies request that is cancelled while adapters run must not withdraw
+// the strategies that are still published.
+func TestCancelledRequestKeepsStrategies(t *testing.T) {
+	svc, _ := applySetup(t, false)
+	require.Len(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()), 2)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	tasks := tasksOf(t, svc)
+	cancel()
+	assert.Empty(t, svc.resolveExecutionPlanIntents(ctx, tasks, time.Now()))
+	assert.Empty(t, svc.RecentStrategyRemovals(time.Now()))
+
+	ctx, cancel = context.WithCancel(context.Background())
+	svc.taskSource = &cancellingTaskSource{tasks: tasks, cancel: cancel}
+	_, err := svc.executionPlanIntents(ctx)
+	assert.ErrorIs(t, err, context.Canceled, "an incomplete result is not an empty one")
+	assert.Empty(t, svc.RecentStrategyRemovals(time.Now()))
+}
+
+// A preview that fails was never shown, so it must not approve the plan.
+func TestFailedPreviewDoesNotApprove(t *testing.T) {
+	svc, req := applySetup(t, true)
+	tasks := tasksOf(t, svc)
+	ctx, cancel := context.WithCancel(context.Background())
+	source := svc.taskSource
+	svc.taskSource = &cancellingTaskSource{tasks: tasks, cancel: cancel}
+	_, err := svc.PreviewExecutionPlans(ctx, req)
+	require.ErrorIs(t, err, context.Canceled)
+	svc.taskSource = source
+	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasks, time.Now()))
+}
+
+// cancellingTaskSource cancels the request after the snapshot.
+type cancellingTaskSource struct {
+	tasks  []domain.TaskInfo
+	cancel context.CancelFunc
+}
+
+func (s *cancellingTaskSource) Snapshot(context.Context) ([]domain.TaskInfo, error) {
+	if s.cancel != nil {
+		s.cancel()
+	}
+	return s.tasks, nil
 }

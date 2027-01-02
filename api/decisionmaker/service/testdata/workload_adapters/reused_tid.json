@@ -1,0 +1,80 @@
+{
+  "formatVersion": 1,
+  "description": "The registration names an earlier thread with the same TID. The start time differs, so the live thread is not registered.",
+  "capture": {
+    "workload": "synthetic"
+  },
+  "input": {
+    "pod": {
+      "namespace": "example",
+      "name": "worker-0",
+      "labels": {
+        "app": "example"
+      },
+      "annotations": {
+        "role.scheduling.gthulhu.io/worker": "decode"
+      },
+      "containers": [
+        {
+          "name": "worker"
+        },
+        {
+          "name": "sidecar"
+        }
+      ]
+    },
+    "tasks": [
+      {
+        "tgid": 4200,
+        "tid": 4200,
+        "startTime": 1000,
+        "comm": "server",
+        "container": "worker"
+      },
+      {
+        "tgid": 4200,
+        "tid": 4201,
+        "startTime": 9000,
+        "comm": "other",
+        "container": "worker"
+      }
+    ],
+    "registrations": [
+      {
+        "tgid": 4200,
+        "tid": 4201,
+        "startTime": 1002
+      }
+    ]
+  },
+  "expected": {
+    "matches": [],
+    "issues": [
+      {
+        "kind": "missing_hint",
+        "tid": 4201,
+        "evidence": [
+          {
+            "source": "thread_registration",
+            "key": "tid",
+            "value": "4201"
+          }
+        ]
+      },
+      {
+        "kind": "missing_hint",
+        "container": "worker",
+        "candidates": [
+          "decode"
+        ],
+        "evidence": [
+          {
+            "source": "pod_annotation",
+            "key": "role.scheduling.gthulhu.io/worker",
+            "value": "decode"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,137 @@
+{
+  "formatVersion": 1,
+  "description": "The prefill worker registered its thread but declares no role. The decode worker declares a role but registered no thread. Both are reported.",
+  "capture": {
+    "workload": "synthetic, shaped like the vLLM 0.32.0 run described in issue 214",
+    "notes": [
+      "Not a capture: thread IDs, start times and the API and tokenizer thread names are made up."
+    ]
+  },
+  "input": {
+    "pod": {
+      "namespace": "example",
+      "name": "vllm-0",
+      "annotations": {
+        "role.scheduling.gthulhu.io/decode": "decode"
+      },
+      "containers": [
+        {
+          "name": "prefill"
+        },
+        {
+          "name": "decode"
+        }
+      ]
+    },
+    "tasks": [
+      {
+        "tgid": 1000,
+        "tid": 1000,
+        "startTime": 10000,
+        "comm": "vllm",
+        "container": "prefill"
+      },
+      {
+        "tgid": 1000,
+        "tid": 1001,
+        "startTime": 10001,
+        "comm": "tokenizer",
+        "container": "prefill"
+      },
+      {
+        "tgid": 1010,
+        "tid": 1010,
+        "startTime": 10020,
+        "comm": "VLLM::EngineCor",
+        "container": "prefill"
+      },
+      {
+        "tgid": 1010,
+        "tid": 1011,
+        "startTime": 10030,
+        "comm": "VLLM::EngineCor",
+        "container": "prefill"
+      },
+      {
+        "tgid": 1010,
+        "tid": 1012,
+        "startTime": 10031,
+        "comm": "VLLM::EngineCor",
+        "container": "prefill"
+      },
+      {
+        "tgid": 2000,
+        "tid": 2000,
+        "startTime": 20000,
+        "comm": "vllm",
+        "container": "decode"
+      },
+      {
+        "tgid": 2000,
+        "tid": 2001,
+        "startTime": 20001,
+        "comm": "tokenizer",
+        "container": "decode"
+      },
+      {
+        "tgid": 2010,
+        "tid": 2010,
+        "startTime": 20020,
+        "comm": "VLLM::EngineCor",
+        "container": "decode"
+      },
+      {
+        "tgid": 2010,
+        "tid": 2011,
+        "startTime": 20030,
+        "comm": "VLLM::EngineCor",
+        "container": "decode"
+      },
+      {
+        "tgid": 2010,
+        "tid": 2012,
+        "startTime": 20031,
+        "comm": "VLLM::EngineCor",
+        "container": "decode"
+      }
+    ],
+    "registrations": [
+      {
+        "tgid": 1010,
+        "tid": 1011,
+        "startTime": 10030
+      }
+    ]
+  },
+  "expected": {
+    "matches": [],
+    "issues": [
+      {
+        "kind": "missing_hint",
+        "tid": 1011,
+        "container": "prefill",
+        "evidence": [
+          {
+            "source": "thread_registration",
+            "key": "tid",
+            "value": "1011"
+          }
+        ]
+      },
+      {
+        "kind": "missing_hint",
+        "container": "decode",
+        "candidates": [
+          "decode"
+        ],
+        "evidence": [
+          {
+            "source": "pod_annotation",
+            "key": "role.scheduling.gthulhu.io/decode",
+            "value": "decode"
+          }
+        ]
+      }
+    ]
+  }
+}

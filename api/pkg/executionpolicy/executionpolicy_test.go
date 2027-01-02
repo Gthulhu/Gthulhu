@@ -671,3 +671,32 @@ func TestFingerprintIncludesBoostDuration(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, long.Fingerprint(), short.Fingerprint(), "approving a 1s boost must not approve a 30s one")
 }
+
+func TestFingerprintCoversRoleHints(t *testing.T) {
+	hints := func(annotations map[string]string) map[string][]string {
+		return PreviewWorkload{Annotations: annotations}.RoleHints()
+	}
+	prefix := dmdomain.RoleHintAnnotationPrefix
+	assert.Nil(t, hints(map[string]string{prefix + "worker": " , ", prefix: "decode", "other.example.com/worker": "decode"}))
+	combined := hints(map[string]string{prefix + "worker": "prefill, decode"})
+	assert.Equal(t, map[string][]string{"worker": {"decode", "prefill"}}, combined)
+	assert.Equal(t, combined, hints(map[string]string{prefix + "worker": "decode,prefill"}), "order and spaces don't matter")
+
+	plan := ExecutionPlan{PolicyName: "p", State: PlanReady}
+	// Plans without hints keep the fingerprint they had before hints existed.
+	assert.Equal(t, "3f61509ecfb34ea32355d4eec7aa4ace5494a10e09cb03cb150a4de210cc9c5e", plan.Fingerprint())
+
+	with := plan
+	with.RoleHints = hints(map[string]string{prefix + "a": "decode", prefix + "b": "x"})
+	swapped := plan
+	swapped.RoleHints = hints(map[string]string{prefix + "a": "x", prefix + "b": "decode"})
+	assert.NotEqual(t, plan.Fingerprint(), with.Fingerprint())
+	assert.NotEqual(t, with.Fingerprint(), swapped.Fingerprint())
+
+	// The Manager computes the fingerprint from the plan it received as JSON.
+	data, err := json.Marshal(with)
+	require.NoError(t, err)
+	var received ExecutionPlan
+	require.NoError(t, json.Unmarshal(data, &received))
+	assert.Equal(t, with.Fingerprint(), received.Fingerprint())
+}
