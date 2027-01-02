@@ -59,6 +59,13 @@ func newDMClient(api config.ApiConfig) (*dmClient, error) {
 }
 
 func mtlsTransport(cfg config.MTLSConfig) (*http.Transport, error) {
+	// With mtls.existingSecret the pod supplies all three values. Keep them
+	// out of the daemon's runtime YAML and never mix credential sources.
+	if cfg.CertPem == "" && cfg.KeyPem == "" && cfg.CAPem == "" {
+		cfg.CertPem = os.Getenv("GTHULHU_MTLS_CERT_PEM")
+		cfg.KeyPem = os.Getenv("GTHULHU_MTLS_KEY_PEM")
+		cfg.CAPem = os.Getenv("GTHULHU_MTLS_CA_PEM")
+	}
 	cert, err := tls.X509KeyPair([]byte(cfg.CertPem), []byte(cfg.KeyPem))
 	if err != nil {
 		return nil, fmt.Errorf("load mTLS client certificate: %w", err)

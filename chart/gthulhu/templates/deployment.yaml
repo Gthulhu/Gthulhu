@@ -80,6 +80,23 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: spec.nodeName
+            {{- if and .Values.mtls.enabled .Values.mtls.existingSecret }}
+            - name: GTHULHU_MTLS_CERT_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gthulhu.mtlsSecretName" . }}
+                  key: manager.crt
+            - name: GTHULHU_MTLS_KEY_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gthulhu.mtlsSecretName" . }}
+                  key: manager.key
+            - name: GTHULHU_MTLS_CA_PEM
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gthulhu.mtlsSecretName" . }}
+                  key: ca.crt
+            {{- end }}
           resources:
             {{- toYaml .Values.scheduler.resources | nindent 12 }}
           {{- if .Values.monitoring.enabled }}

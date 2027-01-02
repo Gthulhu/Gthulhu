@@ -331,7 +331,7 @@ openssl ecparam -name prime256v1 -genkey -noout -out dm.key
 openssl req -new -key dm.key -out dm.csr \
   -subj "/CN=gthulhu-decisionmaker"
 
-openssl x509 -req -days 730 \
+openssl x509 -req -sha256 -days 730 \
   -in dm.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
   -extfile <(printf "subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:*.svc.cluster.local\nextendedKeyUsage=serverAuth,clientAuth") \
   -out dm.crt
@@ -348,7 +348,7 @@ openssl ecparam -name prime256v1 -genkey -noout -out manager.key
 openssl req -new -key manager.key -out manager.csr \
   -subj "/CN=gthulhu-manager"
 
-openssl x509 -req -days 730 \
+openssl x509 -req -sha256 -days 730 \
   -in manager.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
   -extfile <(printf "extendedKeyUsage=clientAuth") \
   -out manager.crt
@@ -368,7 +368,7 @@ helm install gthulhu ./gthulhu \
   --set-file mtls.manager.key=manager.key
 ```
 
-**Option B — pre-created Kubernetes Secret:**
+**Option B. Use an existing Kubernetes Secret**
 
 ```bash
 kubectl create secret generic my-gthulhu-mtls \
@@ -385,7 +385,10 @@ helm install gthulhu ./gthulhu \
 
 ### Certificate Rotation
 
-Run `helm upgrade` with the new files, then restart the pods so that they read them:
+If you use `mtls.existingSecret`, update the five files in that Secret and restart the
+scheduler DaemonSet and Manager Deployment. Both read the certificates at startup.
+
+If you supply the files through Helm, upgrade the chart and restart the pods.
 
 ```bash
 helm upgrade gthulhu ./gthulhu \
@@ -416,8 +419,10 @@ kubectl rollout restart daemonset/gthulhu-scheduler deployment/gthulhu-manager
   Use a Kubernetes Ingress with TLS termination for external HTTPS.
 - When mTLS is enabled, health-check probes on the DM sidecar switch from
   `httpGet` to `tcpSocket` because the kubelet cannot present a client certificate.
-- The scheduler config is stored in a Kubernetes **Secret** (not a ConfigMap)
-  when mTLS is enabled, because it contains private-key material inline.
+- With mTLS enabled, the chart stores the scheduler configuration in a Secret.
+  When you set `mtls.existingSecret`, the scheduler reads `manager.crt`,
+  `manager.key` and `ca.crt` from that Secret through environment variables.
+  Helm leaves the PEM values out of the scheduler configuration.
 
 ## Development
 
