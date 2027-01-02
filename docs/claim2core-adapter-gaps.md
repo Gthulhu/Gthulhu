@@ -1,6 +1,7 @@
 # Workload adapters: design for the open gaps
 
-Status: **proposal**. Nothing on this page is implemented unless it says so.
+Status: **proposal**, except for two parts that were approved and are in #244. See
+[Decisions](#decisions).
 
 PR [#244](https://github.com/Gthulhu/Gthulhu/pull/244) defines the workload adapter
 contract. It leaves four questions open, and this page proposes an answer to each:
@@ -214,8 +215,7 @@ Suppose two adapters look at the same vLLM thread, 2013.
 
 ### What #244 does today
 
-- A role counts only if the container's annotation or a Pod label names it, and the thread is
-  registered. An adapter can't make up a role.
+- A role counts only if the container's annotation names it, and the thread is registered. An adapter can't make up a role.
 - If the annotation says `prefill,decode`, the thread is ambiguous and gets no role.
 - If any adapter calls the thread ambiguous, it gets no role.
 
@@ -271,10 +271,10 @@ The complete order is then:
 
 Steps 3 and 4 exist already.
 
-**Change in #244: no role from a Pod label.** #244 also accepts a label as proof of a role. A
-label belongs to the whole Pod. With `role: decode` on the vLLM Pod, a registered thread in
+**Change in #244: no role from a Pod label.** #244 first accepted a label as proof of a role
+too. A label belongs to the whole Pod. With `role: decode` on the vLLM Pod, a registered thread in
 the `prefill` container could become `decode`. No adapter needs labels yet, so a role from a
-label should count as `inferred`.
+label now counts as `inferred`.
 
 **An adapter that hangs.** A failing adapter is already isolated, but one that never returns
 would stop strategy updates for the whole node. Before a second adapter is enabled, give each
@@ -284,9 +284,10 @@ one a time limit, and skip it while it is still running. Tracked with C.
 
 With `requirePreview`, a plan is applied only after someone has previewed it. The Decision
 Maker compares fingerprints. A fingerprint covers the policy, the Pod, the claims, the CPUs
-and the roles' priorities. It covers **neither the role hints nor the threads**.
+and the roles' priorities. Before the change in #244, it covered **neither the role hints nor
+the threads**.
 
-What can go wrong with vLLM:
+What could go wrong with vLLM:
 
 1. An administrator previews the plan. `decode` has one registered thread. Approved.
 2. Someone changes the annotation of the `api` container to `decode`.
@@ -326,14 +327,14 @@ What can go wrong with vLLM:
 
 C covers *what* was approved, D covers *how much*.
 
-**C belongs in #244**, because #244 makes hints decide roles. Details:
+**C is in #244**, because #244 makes hints decide roles. Details:
 
-- Use the sorted container names with their parsed roles. Spaces or an unrelated annotation
+- It uses the sorted container names with their parsed roles. Spaces or an unrelated annotation
   then change nothing.
-- Leave the field out if the Pod has no hints. Existing plans keep their fingerprints.
+- Without hints, the field is left out, so existing plans keep their fingerprints.
 - If the Manager is older than the Decision Maker, it computes another fingerprint. The plan
   then waits for a preview after a Decision Maker restart, which is the safe direction.
-- When a plan waits because of this, the reason should say that the role hints changed.
+- When a boost is withdrawn because of this, the reason says that the role hints changed.
 
 **D comes with the registrar.** It is a new optional field in `DRAExecutionPolicy`.
 
@@ -419,7 +420,7 @@ measurements.
 
 ## What lands where
 
-**In #244**, two small changes:
+**In #244**, two small changes, approved by Chen on 2027-01-02:
 
 1. Accept only the annotation as proof of a role, not a Pod label.
 2. Add the role hints to the plan's fingerprint.
@@ -437,8 +438,13 @@ measurements.
 F1 is the only one that the first vLLM adapter needs for live use. Its first PR uses fixtures
 only, so it needs just #244.
 
-## Decisions needed
+## Decisions
 
-1. Registration over a Unix socket, with the registrar inside the Decision Maker?
-2. Stored registrations after a Decision Maker restart, rather than an open connection?
-3. Both changes in #244, or merge it as it is and make them before F1?
+| Question | Status |
+|---|---|
+| Take roles only from the annotation, not from a Pod label | **Approved** by Chen on 2027-01-02, in #244 |
+| Add the role hints to the plan's fingerprint | **Approved** by Chen on 2027-01-02, in #244 |
+| Registration over a Unix socket, with the registrar inside the Decision Maker | **Open** |
+| Reload stored registrations after a Decision Maker restart, rather than keep a connection open | **Open** |
+
+The registrar (F1) waits for the two open questions.
