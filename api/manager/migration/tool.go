@@ -38,11 +38,11 @@ func RunMongoMigration(mongodbCfg config.MongoDBConfig) error {
 	}
 	client, err := mongo.Connect(ctx, mongoOpts)
 	if err != nil {
-		return fmt.Errorf("connect to mongodb: %w, uri:%s hasCa:%+v", err, uri, hasCa)
+		return fmt.Errorf("connect to mongodb: %w, host:%s hasCa:%+v", err, mongodbCfg.Host, hasCa)
 	}
 	err = client.Ping(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("ping mongodb: %w, uri:%s, hasCa:%+v", err, uri, hasCa)
+		return fmt.Errorf("ping mongodb: %w, host:%s, hasCa:%+v", err, mongodbCfg.Host, hasCa)
 	}
 
 	driverConfig := &mongodbmigrate.Config{
@@ -63,13 +63,13 @@ func RunMongoMigration(mongodbCfg config.MongoDBConfig) error {
 		driver,
 	)
 	if err != nil {
-		return fmt.Errorf("migrate init error: %w, uri:%s", err, uri)
+		return fmt.Errorf("migrate init error: %w, host:%s", err, mongodbCfg.Host)
 	}
 
 	err = m.Up()
 
 	if err != nil && err != migrate.ErrNoChange {
-		return fmt.Errorf("migrate up error: %w, uri:%s", err, uri)
+		return fmt.Errorf("migrate up error: %w, host:%s", err, mongodbCfg.Host)
 	}
 
 	return nil

@@ -44,7 +44,11 @@ if ! kubectl get secret -n "$NS" manager-auth >/dev/null 2>&1; then
   rm -r "$KEYS"
 fi
 
-kubectl apply -n "$NS" -f "$PROJECT_ROOT/deployment/kind/mongo/secret.yaml" 
+if ! kubectl get secret -n "$NS" mongo-auth >/dev/null 2>&1; then
+  kubectl create secret generic mongo-auth -n "$NS" --from-literal=MONGO_INITDB_ROOT_USERNAME=admin \
+    --from-literal=MONGO_INITDB_ROOT_PASSWORD="$(openssl rand -hex 16)"
+  kubectl create secret generic mongo-keyfile -n "$NS" --from-literal=keyfile="$(openssl rand -base64 756)"
+fi
 kubectl apply -n "$NS" -f "$PROJECT_ROOT/deployment/kind/mongo/service.yaml" 
 kubectl apply -n "$NS" -f "$PROJECT_ROOT/deployment/kind/mongo/statefulset.yaml"
 

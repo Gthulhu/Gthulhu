@@ -67,3 +67,10 @@ MongoDB auth secret name
 {{- include "mongodb.fullname" . }}-auth
 {{- end }}
 {{- end }}
+
+{{/*
+MongoDB keyfile secret name
+*/}}
+{{- define "mongodb.keyfileSecretName" -}}
+{{- .Values.auth.existingKeyfileSecret | default (printf "%s-keyfile" (include "mongodb.fullname" .)) }}
+{{- end }}

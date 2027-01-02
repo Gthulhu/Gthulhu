@@ -7,7 +7,6 @@ on:
       - 'chart/gthulhu/**'
       - '.github/workflows/helm-lint.yaml'
   pull_request:
-    branches: [ main, develop ]
     paths:
       - 'chart/gthulhu/**'
       - '.github/workflows/helm-lint.yaml'
@@ -93,7 +92,10 @@ jobs:
           helm upgrade gthulhu chart/gthulhu --no-hooks
           [ "$(kubectl get crd "$crd" -o jsonpath="$field")" = string ]
           # A second upgrade must keep it too, and also the generated credentials.
-          auth() { kubectl get secret gthulhu-manager-auth gthulhu-node-auth -o jsonpath='{.items[*].data}'; }
+          auth() {
+            kubectl get secret gthulhu-manager-auth gthulhu-node-auth gthulhu-mongodb-auth gthulhu-mongodb-keyfile \
+              -o jsonpath='{.items[*].data}'
+          }
           before=$(auth)
           helm upgrade gthulhu chart/gthulhu --no-hooks
           [ -n "$before" ] && [ "$(auth)" = "$before" ]
@@ -115,3 +117,75 @@ jobs:
           [ -z "$(kubectl get crd "$crd" -o jsonpath="$field")" ]
           helm upgrade gthulhu chart/gthulhu --no-hooks --set mongodb.enabled=false
           [ "$(kubectl get crd "$crd" -o jsonpath="$field")" = string ]
+
+  mongodb-upgrade:
+    name: Upgrade MongoDB from v2.1.0
+    runs-on: ubuntu-latest
+    env:
+      # Only MongoDB runs. The Manager and the scheduler need images that aren't built here.
+      ONLY_MONGODB: --set scheduler.enabled=false --set manager.enabled=false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create kind cluster
+        run: kind create cluster
+
+      - name: Install v2.1.0 and store data
+        run: |
+          git worktree add --detach ../v2.1.0 v2.1.0
+          kubectl apply --server-side -f chart/kube-prometheus-stack/charts/crds/crds/crd-servicemonitors.yaml
+          kubectl wait --for=condition=established crd/servicemonitors.monitoring.coreos.com --timeout=60s
+          cat > query <<'EOF'
+          #!/bin/bash
+          # query <password> <JavaScript>
+          kubectl exec gthulhu-mongodb-0 -c mongo -- \
+            mongosh --quiet -u admin -p "$1" --authenticationDatabase admin manager --eval "$2"
+          EOF
+          cat > password <<'EOF'
+          #!/bin/bash
+          kubectl get secret gthulhu-mongodb-auth -o jsonpath='{.data.MONGO_INITDB_ROOT_PASSWORD}' | base64 -d
+          EOF
+          chmod +x query password
+          helm install gthulhu ../v2.1.0/chart/gthulhu $ONLY_MONGODB
+          kubectl rollout status statefulset/gthulhu-mongodb --timeout=300s
+          ./query "$(./password)" 'db.check.insertOne({ kept: true })'
+
+      - name: Upgrade and check the data and the new password
+        run: |
+          old=$(./password)
+          helm upgrade gthulhu chart/gthulhu $ONLY_MONGODB
+          kubectl rollout status statefulset/gthulhu-mongodb --timeout=300s
+          kubectl logs gthulhu-mongodb-0 -c mongo | grep 'MongoDB is set up'
+          [ "$(./password)" != "$old" ]
+          [ "$(./query "$(./password)" 'db.check.countDocuments()')" = 1 ]
+          if ./query "$old" 'db.check.countDocuments()'; then exit 1; fi
+
+      - name: Go back to v2.1.0 with the current password, then upgrade again
+        run: |
+          new=$(./password)
+          helm upgrade gthulhu ../v2.1.0/chart/gthulhu $ONLY_MONGODB --set mongodb.auth.rootPassword="$new"
+          kubectl rollout status statefulset/gthulhu-mongodb --timeout=300s
+          [ "$(./query "$new" 'db.check.countDocuments()')" = 1 ]
+          helm upgrade gthulhu chart/gthulhu $ONLY_MONGODB
+          kubectl rollout status statefulset/gthulhu-mongodb --timeout=300s
+          [ "$(./query "$new" 'db.check.countDocuments()')" = 1 ]
+
+      # The steps in UPGRADING.md for users who ran "helm rollback" anyway.
+      - name: Recover after helm rollback
+        run: |
+          helm rollback gthulhu 1
+          # Let the pod restart with the old password and fail.
+          sleep 45
+          helm upgrade gthulhu chart/gthulhu $ONLY_MONGODB
+          kubectl delete pod gthulhu-mongodb-0
+          kubectl rollout status statefulset/gthulhu-mongodb --timeout=300s
+          [ "$(./query "$(./password)" 'db.check.countDocuments()')" = 1 ]
+
+      - name: Show MongoDB on failure
+        if: failure()
+        run: |
+          kubectl get pods,events
+          kubectl logs gthulhu-mongodb-0 -c mongo --tail=100 | cut -c1-300
