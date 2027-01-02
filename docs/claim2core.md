@@ -91,6 +91,9 @@ An explicit match needs two declarations:
        role.scheduling.gthulhu.io/worker: decode   # "worker" is the container's name
    ```
 
+   Only this annotation proves a role. A Pod label covers all containers, so a role taken
+   from one is `inferred`.
+
 2. **The thread**, as a registration with its TGID, TID and start time in the host PID
    namespace. How workloads submit registrations is still open
    ([#214](https://github.com/Gthulhu/Gthulhu/issues/214)), so only fixtures have them today.
@@ -98,6 +101,9 @@ An explicit match needs two declarations:
 The Decision Maker checks both against its own copy of the data, so an adapter can't
 make a match explicit by itself. A thread whose hints name several roles is ambiguous,
 even if the policy uses only one of them or different adapters found them.
+
+With `requirePreview`, a preview approves the role hints it saw, shown as `roleHints`. If
+one changes, the plan waits for a new preview. Restarted threads don't need one.
 
 | Result | Shown in the preview as | Affects scheduling |
 |---|---|---|

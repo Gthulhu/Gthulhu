@@ -129,7 +129,7 @@ type MatchConfidence string
 
 const (
 	// ConfidenceExplicit means the workload's owner declared both the role
-	// (a Pod annotation or label) and the thread (a registration), and that
+	// (a Pod annotation) and the thread (a registration), and that
 	// the WorkloadAdapterRegistry found both in the adapter's input. Only
 	// explicit matches may affect scheduling.
 	ConfidenceExplicit MatchConfidence = "explicit"
@@ -143,7 +143,7 @@ type EvidenceSource string
 
 const (
 	EvidencePodAnnotation      EvidenceSource = "pod_annotation"      // Key: the container's role hint
-	EvidencePodLabel           EvidenceSource = "pod_label"           // Key: label key, Value: the role
+	EvidencePodLabel           EvidenceSource = "pod_label"           // Key: label key, Value: label value; never proves a role
 	EvidenceThreadRegistration EvidenceSource = "thread_registration" // Key: "tid", Value: the thread's own TID
 	EvidenceContainer          EvidenceSource = "container"           // Key: "name"
 	EvidenceComm               EvidenceSource = "comm"                // Key: "comm"

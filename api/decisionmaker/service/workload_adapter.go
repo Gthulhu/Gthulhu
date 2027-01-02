@@ -23,7 +23,8 @@ import (
 //  2. use only the given domain.AdapterInput. Don't call the Kubernetes API
 //     or read /proc: Match runs on the scheduling path (invariant I10);
 //  3. return a domain.ConfidenceExplicit match only if the workload's owner
-//     declared both the role (AdapterPod.RoleHint, or a label) and the thread
+//     declared both the role (AdapterPod.RoleHint, never a label, as a label
+//     can't say which container it means) and the thread
 //     (a domain.ThreadRegistration), and list both as Evidence. The registry
 //     checks them against the input, see verifier. Anything
 //     derived from a thread name or behaviour is domain.ConfidenceInferred,
@@ -196,14 +197,15 @@ func (v verifier) verify(m domain.RoleMatch) string {
 			}
 			role = true
 		case domain.EvidencePodLabel:
-			if value, ok := v.pod.Labels[e.Key]; !ok || value != e.Value || value != m.Role {
-				return "the cited label does not give this Pod the role"
+			// Extra information only. A label belongs to the whole Pod, so it
+			// could give one container's role to another container's thread.
+			if value, ok := v.pod.Labels[e.Key]; !ok || value != e.Value {
+				return "the cited label is not on this Pod"
 			}
-			role = true
 		}
 	}
 	if !role || !thread {
-		return "it needs both a role hint and a thread registration as evidence"
+		return "it needs both a role hint annotation and a thread registration as evidence"
 	}
 	return ""
 }

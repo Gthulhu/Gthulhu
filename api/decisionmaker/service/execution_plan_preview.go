@@ -90,6 +90,7 @@ func (svc *Service) PreviewExecutionPlans(ctx context.Context, req executionpoli
 		if cpuErr != nil {
 			plan.Warnings = append(plan.Warnings, fmt.Sprintf("allocated cpuset unknown: %v", cpuErr))
 		}
+		plan.RoleHints = w.RoleHints()
 		if plan.State == executionpolicy.PlanReady {
 			podTasks := tasksOfPod(tasks, w.PodUID)
 			report, err := svc.matchRoles(ctx, w, podTasks)

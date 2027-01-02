@@ -289,6 +289,10 @@ type ExecutionPlan struct {
 	Domain ExecutionDomain   `json:"domain"`
 	// Roles is empty unless State is PlanReady.
 	Roles []RolePlan `json:"roles,omitempty"`
+	// RoleHints are the Pod's role hints: the sorted roles of each container.
+	// They decide which threads get Roles, so they are part of what a preview
+	// approves.
+	RoleHints map[string][]string `json:"roleHints,omitempty"`
 
 	// Assignments are the concrete tasks bound to Roles (AssignTasks);
 	// AssignmentConflicts records tasks several roles or plans claimed.

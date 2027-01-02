@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -340,7 +341,14 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 
 	// Assignments are recomputed every cycle: threads come and go, while
 	// the plan (and its approval) stays the same.
+	hintsChanged := make(map[*executionpolicy.ExecutionPlan]bool)
 	for _, plan := range active {
+		// A changed hint can give a role to other threads without a recompile,
+		// so the approval has to cover the current hints.
+		if hints := workloads[plan.PodUID].RoleHints(); !reflect.DeepEqual(hints, plan.RoleHints) {
+			hintsChanged[plan] = s.wasPreviewed(plan.Fingerprint())
+			plan.RoleHints = hints
+		}
 		if plan.State != executionpolicy.PlanReady {
 			plan.Assignments, plan.AssignmentConflicts = nil, nil
 			plan.PreviewOnlyMatches, plan.RoleIssues = nil, nil
@@ -368,7 +376,11 @@ func (svc *Service) resolveExecutionPlanIntents(ctx context.Context, tasks []dom
 		key := planKey(plan.PolicyNamespace, plan.PolicyName, plan.PodUID)
 		planned := s.planIntents(ctx, plan, overrides[key], taskCPUs, now)
 		if plan.State == executionpolicy.PlanReady && plan.RequirePreview && !s.wasPreviewed(plan.Fingerprint()) {
-			s.setKeyReason(key, domain.RemovalAwaitingPreview, "the recompiled plan has not been previewed", now)
+			detail := "the recompiled plan has not been previewed"
+			if hintsChanged[plan] {
+				detail = "the Pod's role hints changed since the plan was previewed"
+			}
+			s.setKeyReason(key, domain.RemovalAwaitingPreview, detail, now)
 		}
 		for _, in := range planned {
 			keyOf[in.PID] = key

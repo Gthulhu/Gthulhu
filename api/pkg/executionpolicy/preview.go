@@ -1,6 +1,12 @@
 package executionpolicy
 
-import "k8s.io/apimachinery/pkg/types"
+import (
+	"slices"
+	"strings"
+
+	dmdomain "github.com/Gthulhu/api/decisionmaker/domain"
+	"k8s.io/apimachinery/pkg/types"
+)
 
 // PreviewWorkload is one Pod the Manager selected for a policy. The Manager
 // owns Pod metadata (namespace, labels); the Decision Maker on the Pod's
@@ -14,6 +20,25 @@ type PreviewWorkload struct {
 	// (decisionmaker domain.IsHintAnnotation).
 	Annotations map[string]string   `json:"annotations,omitempty"`
 	Containers  []WorkloadContainer `json:"containers,omitempty"`
+}
+
+// RoleHints returns the sorted roles that the Pod declares for each container,
+// or nil if it declares none. Spaces and the order of the roles don't matter.
+func (w PreviewWorkload) RoleHints() map[string][]string {
+	var hints map[string][]string
+	for key, value := range w.Annotations {
+		container, ok := strings.CutPrefix(key, dmdomain.RoleHintAnnotationPrefix)
+		roles := dmdomain.ParseRoleHint(value)
+		if !ok || container == "" || len(roles) == 0 {
+			continue
+		}
+		if hints == nil {
+			hints = make(map[string][]string)
+		}
+		slices.Sort(roles)
+		hints[container] = roles
+	}
+	return hints
 }
 
 // WorkloadContainer names one container of a workload. ID is the runtime's

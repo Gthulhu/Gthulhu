@@ -24,7 +24,8 @@ type NodePolicySet struct {
 }
 
 // Fingerprint identifies the decision content of a plan: policy and
-// generation, Pod, allocation provenance, execution domain, roles and state.
+// generation, Pod, allocation provenance, execution domain, roles, role hints
+// and state.
 // It leaves out compile time, the absolute boost deadline and task
 // assignments (threads come and go), so a plan approved through preview
 // keeps its fingerprint when it is recompiled from the same inputs; the
@@ -50,7 +51,9 @@ func (p *ExecutionPlan) Fingerprint() string {
 		Claims          []ClaimProvenance
 		Domain          ExecutionDomain
 		Roles           []role
-	}{p.PolicyNamespace, p.PolicyName, p.PolicyGeneration, string(p.PodUID), p.NodeName, p.State, p.Claims, p.Domain, nil}
+		// Left out without hints, so that such a plan keeps its fingerprint.
+		RoleHints map[string][]string `json:",omitempty"`
+	}{p.PolicyNamespace, p.PolicyName, p.PolicyGeneration, string(p.PodUID), p.NodeName, p.State, p.Claims, p.Domain, nil, p.RoleHints}
 	for _, r := range p.Roles {
 		content.Roles = append(content.Roles, role{r.Name, r.RegisteredRole, r.ExecutionClass, r.Priority, r.TimeSliceNs, r.PreferredCPUs, r.BoostDurationNs, r.Bounds})
 	}

@@ -178,23 +178,23 @@ func TestWorkloadAdapterRegistryMatchAllVerifiesEvidence(t *testing.T) {
 		match domain.RoleMatch
 		want  domain.MatchConfidence
 	}{
-		"annotation and registration":      {explicitMatch(registered, "decode", hint, thread), domain.ConfidenceExplicit},
-		"label and registration":           {explicitMatch(registered, "decode", label, thread, comm), domain.ConfidenceExplicit},
-		"sibling with the same evidence":   {explicitMatch(sibling, "decode", hint, thread), domain.ConfidenceInferred},
-		"sibling with its own TID":         {explicitMatch(sibling, "decode", hint, registrationEvidence(22)), domain.ConfidenceInferred},
-		"registration of another TID":      {explicitMatch(registered, "decode", hint, registrationEvidence(22)), domain.ConfidenceInferred},
-		"reused TID":                       {explicitMatch(with(func(i *domain.TaskIdentity) { i.Starttime++ }), "decode", hint, thread), domain.ConfidenceInferred},
-		"other TGID":                       {explicitMatch(with(func(i *domain.TaskIdentity) { i.TGID++ }), "decode", hint, thread), domain.ConfidenceInferred},
-		"hint of another container":        {explicitMatch(registered, "prefill", hintEvidence("other", []string{"prefill"}), thread), domain.ConfidenceInferred},
-		"hint with another value":          {explicitMatch(registered, "decode", hintEvidence("worker", []string{"decode", "x"}), thread), domain.ConfidenceInferred},
-		"role that the hint doesn't give":  {explicitMatch(registered, "prefill", hint, thread), domain.ConfidenceInferred},
-		"label that the Pod doesn't have":  {explicitMatch(registered, "decode", domain.Evidence{Source: domain.EvidencePodLabel, Key: "no", Value: "decode"}, thread), domain.ConfidenceInferred},
-		"role that the label doesn't give": {explicitMatch(registered, "prefill", label, thread), domain.ConfidenceInferred},
-		"one of two hints is false":        {explicitMatch(registered, "decode", hint, hintEvidence("other", []string{"decode"}), thread), domain.ConfidenceInferred},
-		"role without thread":              {explicitMatch(registered, "decode", hint, comm), domain.ConfidenceInferred},
-		"thread without role":              {explicitMatch(registered, "decode", thread), domain.ConfidenceInferred},
-		"no evidence":                      {explicitMatch(registered, "decode"), domain.ConfidenceInferred},
-		"unset confidence":                 {unset, domain.ConfidenceInferred},
+		"annotation and registration":     {explicitMatch(registered, "decode", hint, thread), domain.ConfidenceExplicit},
+		"label and registration":          {explicitMatch(registered, "decode", label, thread), domain.ConfidenceInferred},
+		"label besides the annotation":    {explicitMatch(registered, "decode", hint, label, thread, comm), domain.ConfidenceExplicit},
+		"sibling with the same evidence":  {explicitMatch(sibling, "decode", hint, thread), domain.ConfidenceInferred},
+		"sibling with its own TID":        {explicitMatch(sibling, "decode", hint, registrationEvidence(22)), domain.ConfidenceInferred},
+		"registration of another TID":     {explicitMatch(registered, "decode", hint, registrationEvidence(22)), domain.ConfidenceInferred},
+		"reused TID":                      {explicitMatch(with(func(i *domain.TaskIdentity) { i.Starttime++ }), "decode", hint, thread), domain.ConfidenceInferred},
+		"other TGID":                      {explicitMatch(with(func(i *domain.TaskIdentity) { i.TGID++ }), "decode", hint, thread), domain.ConfidenceInferred},
+		"hint of another container":       {explicitMatch(registered, "prefill", hintEvidence("other", []string{"prefill"}), thread), domain.ConfidenceInferred},
+		"hint with another value":         {explicitMatch(registered, "decode", hintEvidence("worker", []string{"decode", "x"}), thread), domain.ConfidenceInferred},
+		"role that the hint doesn't give": {explicitMatch(registered, "prefill", hint, thread), domain.ConfidenceInferred},
+		"label that the Pod doesn't have": {explicitMatch(registered, "decode", hint, domain.Evidence{Source: domain.EvidencePodLabel, Key: "no", Value: "decode"}, thread), domain.ConfidenceInferred},
+		"one of two hints is false":       {explicitMatch(registered, "decode", hint, hintEvidence("other", []string{"decode"}), thread), domain.ConfidenceInferred},
+		"role without thread":             {explicitMatch(registered, "decode", hint, comm), domain.ConfidenceInferred},
+		"thread without role":             {explicitMatch(registered, "decode", thread), domain.ConfidenceInferred},
+		"no evidence":                     {explicitMatch(registered, "decode"), domain.ConfidenceInferred},
+		"unset confidence":                {unset, domain.ConfidenceInferred},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -315,8 +315,8 @@ func TestWorkloadAdapterRegistryMatchAllStampsRegisteredAdapterName(t *testing.T
 	assert.Equal(t, "real-name", report.Matches[0].Adapter)
 }
 
-// Conflicting hints must never leave a thread with one of the roles, whether
-// one adapter reads both, each of two adapters reads one, or an adapter
+// A combined hint must never leave a thread with one of the roles, whether one
+// adapter reports both, each of two adapters reports one, or an adapter
 // overlooks the other role.
 func TestWorkloadAdapterRegistryMatchAllConflictingExplicitRolesAreAmbiguous(t *testing.T) {
 	in, id, _ := verifiedInput()
@@ -325,37 +325,53 @@ func TestWorkloadAdapterRegistryMatchAllConflictingExplicitRolesAreAmbiguous(t *
 	thread := registrationEvidence(21)
 	annotation := hintEvidence("worker", []string{"decode"})
 	both := hintEvidence("worker", []string{"decode", "prefill"})
-	label := domain.Evidence{Source: domain.EvidencePodLabel, Key: "phase", Value: "prefill"}
-	decode, prefill := explicitMatch(id, "decode", annotation, thread), explicitMatch(id, "prefill", label, thread)
+	decode, prefill := explicitMatch(id, "decode", both, thread), explicitMatch(id, "prefill", both, thread)
 
 	for name, tt := range map[string]struct {
-		in       domain.AdapterInput
 		adapters []WorkloadAdapter
 		by       string
-		evidence []domain.Evidence
 	}{
-		"one adapter":             {in, []WorkloadAdapter{stub("a", decode, prefill)}, "a", []domain.Evidence{annotation, thread, label}},
-		"two adapters":            {in, []WorkloadAdapter{stub("a", decode), stub("b", prefill)}, "a, b", []domain.Evidence{annotation, thread, label}},
-		"part of a combined hint": {combined, []WorkloadAdapter{stub("a", explicitMatch(id, "decode", both, thread))}, "a", []domain.Evidence{both, thread}},
-		"label hides the hint":    {combined, []WorkloadAdapter{stub("a", explicitMatch(id, "prefill", label, thread))}, "a", []domain.Evidence{label, thread}},
+		"one adapter":             {[]WorkloadAdapter{stub("a", decode, prefill)}, "a"},
+		"two adapters":            {[]WorkloadAdapter{stub("a", decode), stub("b", prefill)}, "a, b"},
+		"part of a combined hint": {[]WorkloadAdapter{stub("a", decode)}, "a"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			report := matchAll(t, tt.in, tt.adapters...)
+			report := matchAll(t, combined, tt.adapters...)
 			assert.Empty(t, report.Matches)
 			require.Len(t, report.Issues, 1)
 			assert.Equal(t, domain.RoleIssueAmbiguous, report.Issues[0].Kind)
 			assert.Equal(t, tt.by, report.Issues[0].Adapter)
 			assert.ElementsMatch(t, []string{"decode", "prefill"}, report.Issues[0].Candidates)
-			assert.Equal(t, tt.evidence, report.Issues[0].Evidence)
+			assert.Equal(t, []domain.Evidence{both, thread}, report.Issues[0].Evidence)
 		})
 	}
 
 	t.Run("another adapter calls it ambiguous", func(t *testing.T) {
 		doubtful := &stubAdapter{name: "b", result: domain.AdapterResult{Issues: []domain.RoleIssue{{Kind: domain.RoleIssueAmbiguous, Identity: &id}}}}
-		report := matchAll(t, in, stub("a", decode), doubtful)
+		report := matchAll(t, in, stub("a", explicitMatch(id, "decode", annotation, thread)), doubtful)
 		assert.Empty(t, report.Matches)
 		assert.Len(t, report.Issues, 1)
 	})
+}
+
+// A Pod label covers every container, so it must neither give a thread a role
+// nor make its container's role ambiguous.
+func TestWorkloadAdapterRegistryMatchAllLabelGivesNoRole(t *testing.T) {
+	in, id, _ := verifiedInput() // container role "decode", Pod label phase=prefill
+	thread := registrationEvidence(21)
+	label := domain.Evidence{Source: domain.EvidencePodLabel, Key: "phase", Value: "prefill"}
+	prefill := explicitMatch(id, "prefill", label, thread)
+
+	report := matchAll(t, in, stub("a", explicitMatch(id, "decode", hintEvidence("worker", []string{"decode"}), thread)), stub("b", prefill))
+	assert.Empty(t, report.Issues)
+	require.Len(t, report.Matches, 2)
+	assert.Equal(t, domain.ConfidenceExplicit, report.Matches[0].Confidence)
+	assert.Equal(t, domain.ConfidenceInferred, report.Matches[1].Confidence, "role from the label")
+
+	delete(in.Pod.Annotations, domain.RoleHintAnnotationPrefix+"worker")
+	report = matchAll(t, in, stub("b", prefill))
+	require.Len(t, report.Matches, 1)
+	assert.Equal(t, domain.ConfidenceInferred, report.Matches[0].Confidence, "no annotation at all")
 }
 
 func inputOf(tasks ...domain.TaskIdentity) domain.AdapterInput {

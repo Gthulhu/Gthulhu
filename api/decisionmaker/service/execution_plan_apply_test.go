@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"maps"
 	"testing"
 	"time"
 
@@ -82,6 +83,67 @@ func TestExecutionPlanRecompilesOnReallocationAndNeedsNewPreview(t *testing.T) {
 	assert.Empty(t, svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now()),
 		"a reallocated claim yields a new plan, which must be previewed again")
 	assert.Equal(t, "gpu1", svc.ExecutionPlans()[0].Claims[0].Device)
+}
+
+// A preview approves the role hints it saw. The plan itself isn't recompiled
+// when a hint changes, so this must not depend on a recompile.
+func TestExecutionPlanChangedRoleHintsNeedNewPreview(t *testing.T) {
+	hint := domain.RoleHintAnnotationPrefix
+	for name, tt := range map[string]struct {
+		change  func(annotations map[string]string)
+		applied bool
+	}{
+		"another container gets the role": {func(a map[string]string) { a[hint+"sidecar"] = "decode" }, false},
+		"new hint":                        {func(a map[string]string) { a[hint+"init"] = "decode" }, false},
+		"hint removed":                    {func(a map[string]string) { delete(a, hint+"sidecar") }, false},
+		"spaces only":                     {func(a map[string]string) { a[hint+"worker"] = " decode ," }, true},
+		"other annotation":                {func(a map[string]string) { a[domain.HintAnnotationDomain+"/note"] = "x" }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, req := applySetup(t, true)
+			apply := func() []*domain.SchedulingIntents {
+				return svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+			}
+			preview, err := svc.PreviewExecutionPlans(context.Background(), req)
+			require.NoError(t, err)
+			assert.Equal(t, map[string][]string{"worker": {"decode"}, "sidecar": {"checkpoint"}}, preview.Plans[0].RoleHints)
+			require.Len(t, apply(), 2)
+
+			req.Workloads[0].Annotations = maps.Clone(req.Workloads[0].Annotations)
+			tt.change(req.Workloads[0].Annotations)
+			require.NoError(t, svc.SetExecutionPolicies(context.Background(), executionpolicy.NodePolicySet{
+				NodeName: "node-a", Policies: []executionpolicy.PolicyWorkloads{{Policy: req.Policy, Workloads: req.Workloads}},
+			}))
+			if tt.applied {
+				assert.Len(t, apply(), 2)
+				return
+			}
+			assert.Empty(t, apply())
+			removals := svc.RecentStrategyRemovals(time.Now())
+			require.Len(t, removals, 2)
+			for _, r := range removals {
+				assert.Equal(t, domain.RemovalAwaitingPreview, r.Reason)
+				assert.Equal(t, "the Pod's role hints changed since the plan was previewed", r.Detail)
+			}
+			assert.Empty(t, apply(), "still waiting in the next cycle")
+
+			_, err = svc.PreviewExecutionPlans(context.Background(), req)
+			require.NoError(t, err)
+			assert.NotEmpty(t, apply(), "applied after a new preview")
+		})
+	}
+}
+
+// Workers restart: a new thread ID must not need a new preview.
+func TestExecutionPlanRestartedThreadsKeepApproval(t *testing.T) {
+	svc, req := applySetup(t, true)
+	_, err := svc.PreviewExecutionPlans(context.Background(), req)
+	require.NoError(t, err)
+	tasks := svc.taskSource.(*fakeTaskSource).tasks
+	tasks[1].TID, tasks[1].StartTime = 12, 500
+	intents := svc.resolveExecutionPlanIntents(context.Background(), tasksOf(t, svc), time.Now())
+	require.Len(t, intents, 2)
+	assert.Equal(t, 12, intents[1].PID)
 }
 
 func TestExecutionPlanStaleBindingsFallBack(t *testing.T) {
