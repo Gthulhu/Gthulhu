@@ -2,6 +2,29 @@
 
 Steps for releases that need action from users. `scripts/release.sh notes` puts a version's section at the top of its release notes.
 
+## v3.1.0
+
+### Busy CPUs are divided by CPU requests
+
+**Who is affected:** everyone who uses Gthulhu's own scheduler (`mode: gthulhu`, the default). No configuration has to change, but pods can get a different share of a busy node. Nodes with idle CPUs, `mode: scx` and monitoring-only installations are not affected.
+
+**What changed:** Gthulhu used to ignore cgroup v2 `cpu.weight`, which Kubernetes sets from CPU requests, and shared busy CPUs between threads. It now shares them between cgroups by weight, as the kernel's default scheduler does:
+
+- A pod with a larger CPU request gets more CPU time than one with a smaller request.
+- More threads no longer give a pod more CPU time. This is also true when all weights are the same.
+- **Pods without a CPU request have the lowest weight.** On a busy node they can get very little CPU time. They still run about once a second.
+- Priorities keep their meaning. Threads with priorities 1 through 9 still go before all others, whatever their weight.
+
+This applies to kernel mode and to user mode with the default plugin. CPU limits are still not enforced while Gthulhu schedules a node.
+
+**What to do:** before you upgrade, check that pods which need CPU time on busy nodes have a CPU request. This lists the containers without one:
+
+```bash
+kubectl get pods -A -o json | jq -r '.items[] | . as $p | .spec.containers[] | select(.resources.requests.cpu == null) | "\($p.metadata.namespace)/\($p.metadata.name) \(.name)"'
+```
+
+There is no setting for the old behavior. If you need it, stay on v3.0.0.
+
 ## v3.0.0
 
 ### New credentials for the Manager and the Decision Maker

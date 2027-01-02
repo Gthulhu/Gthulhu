@@ -71,7 +71,7 @@ LIBBPF_DESTDIR = $(abspath ./$(OUTPUT))
 # qumun's BPF scheduler is written in Go (qumun/ebpf/main.go) and built with tinybpf, which qumun/ebpf/go.mod pins
 # and which runs TinyGo and LLVM's llvm-link, opt, and llc (LLVM_DIR, by default LLVM 22's).
 BPF_OBJ = qumun/ebpf/main.bpf.o
-BPF_SRC = $(addprefix qumun/ebpf/,main.go go.mod go.sum tinybpf.json)
+BPF_SRC = $(addprefix qumun/ebpf/,main.go cgroup.go go.mod go.sum tinybpf.json)
 LLVM_DIR ?= $(firstword $(wildcard /usr/lib/llvm-22/bin /usr/lib/llvm-23/bin /usr/local/opt/llvm/bin))
 TINYGO ?= tinygo
 TINYBPF_FLAGS = --tinygo "$(shell command -v $(TINYGO))"
