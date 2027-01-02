@@ -13,7 +13,7 @@ Gthulhu optimizes cloud-native workloads using the Linux Scheduler Extension (sc
 
 - Kubernetes 1.19+
 - Helm 3.0+
-- Linux kernel 6.12+ with sched-ext support on worker nodes
+- Linux kernel 6.12.11 or later with sched-ext support on worker nodes
 - Container runtime with BPF capabilities
 
 ## Installation
@@ -266,7 +266,7 @@ kubectl logs -l app.kubernetes.io/component=api
 
 ### Common Issues
 
-1. **Kernel Compatibility**: Ensure your nodes have Linux kernel 6.12+ with sched-ext support
+1. **Kernel Compatibility**: Ensure your nodes have Linux kernel 6.12.11 or later with sched-ext support
 2. **BPF Capabilities**: Verify that your container runtime supports BPF operations
 3. **Privileges**: The scheduler requires privileged access and host PID namespace
 

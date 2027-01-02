@@ -7,7 +7,7 @@ Before installing Gthulhu, ensure your cluster meets the following requirements:
 ### System Requirements
 - Kubernetes 1.19+
 - Helm 3.0+
-- Linux kernel 6.12+ with sched-ext support on worker nodes
+- Linux kernel 6.12.11 or later with sched-ext support on worker nodes
 - Container runtime with BPF capabilities
 
 ### Verify Prerequisites
