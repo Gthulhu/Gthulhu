@@ -14,8 +14,9 @@ import (
 const fixtureJSON = `{
   "formatVersion": 1,
   "description": "one thread",
-  "capture": {"workload": "vLLM 0.32.0", "environment": "Linux 6.12.11, two GPUs",
-    "syntheticFields": ["input.pod"], "notes": ["outputs matched 4/6, or 6/6 with VLLM_BATCH_INVARIANT=1"]},
+  "capture": {"workload": "vLLM 0.32.0+cu129", "environment": "one host outside Kubernetes, two RTX 3090, shared cgroup",
+    "syntheticFields": ["input.pod", "input.tasks.container"],
+    "notes": ["0.32.0 instead of 0.35.0 because of the host driver", "greedy outputs matched 4/6, or 6/6 with VLLM_BATCH_INVARIANT=1"]},
   "input": {
     "pod": {"namespace": "llm", "name": "decode-0", "containers": [{"name": "worker"}],
       "annotations": {"role.scheduling.gthulhu.io/worker": "decode"}},
@@ -28,6 +29,9 @@ const fixtureJSON = `{
 func TestParse(t *testing.T) {
 	f, err := Parse([]byte(fixtureJSON))
 	require.NoError(t, err)
+	assert.Equal(t, "vLLM 0.32.0+cu129", f.Capture.Workload)
+	assert.Equal(t, []string{"input.pod", "input.tasks.container"}, f.Capture.SyntheticFields)
+	assert.Len(t, f.Capture.Notes, 2)
 	assert.Equal(t, "worker", f.Input.Tasks[0].Container)
 	assert.Equal(t, "VLLM::EngineCor", f.Input.Tasks[0].Comm)
 	assert.Equal(t, uint64(12345678901234), f.Input.Registrations[0].StartTime)
@@ -38,7 +42,7 @@ func TestParseRejects(t *testing.T) {
 		"environ":               {`"comm":`, `"environ": "A=1", "comm":`},
 		"command line field":    {`"comm":`, `"cmdline": "x", "comm":`},
 		"unknown version":       {`"formatVersion": 1`, `"formatVersion": 2`},
-		"no provenance":         {`"workload": "vLLM 0.32.0", `, ``},
+		"no provenance":         {`"workload": "vLLM 0.32.0+cu129", `, ``},
 		"unknown container":     {`"container": "worker"`, `"container": "other"`},
 		"bad TID":               {`"tid": 11, "startTime": 12345678901234, "comm"`, `"tid": 0, "startTime": 1, "comm"`},
 		"other annotation":      {`"role.scheduling.gthulhu.io/worker"`, `"example.com/worker"`},

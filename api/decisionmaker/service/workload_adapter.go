@@ -90,8 +90,9 @@ func (r *WorkloadAdapterRegistry) Names() []string {
 // Adapters are isolated from each other. If one fails, its results are
 // dropped and a warning is added, and the others still count. MatchAll also
 // enforces the contract: a match without the evidence for its confidence
-// becomes inferred, and a task that an adapter calls ambiguous gets no role
-// from that adapter. The only error is a cancelled context.
+// becomes inferred. A task that an adapter calls ambiguous, or gives several
+// explicit roles, gets no role from that adapter. The only error is a
+// cancelled context.
 func (r *WorkloadAdapterRegistry) MatchAll(ctx context.Context, in domain.AdapterInput) (domain.MatchReport, error) {
 	r.mu.RLock()
 	adapters := maps.Clone(r.adapters)
@@ -131,6 +132,38 @@ func addAdapterResult(report *domain.MatchReport, name string, found domain.Adap
 		issues[i].Adapter = name
 		if id := issues[i].Identity; id != nil && issues[i].Kind == domain.RoleIssueAmbiguous {
 			ambiguous[taskKey{id.TID, id.Starttime}] = true
+		}
+	}
+
+	// Conflicting hints are ambiguous even if the adapter doesn't say so.
+	// This must happen here: a policy may use only one of the roles, and
+	// would then see no conflict.
+	explicit := make(map[taskKey]*domain.RoleIssue)
+	for _, m := range found.Matches {
+		key := taskKey{m.Identity.TID, m.Identity.Starttime}
+		if ambiguous[key] || m.EffectiveConfidence() != domain.ConfidenceExplicit {
+			continue
+		}
+		issue := explicit[key]
+		if issue == nil {
+			identity := m.Identity
+			issue = &domain.RoleIssue{Kind: domain.RoleIssueAmbiguous, Adapter: name, Identity: &identity,
+				Detail: "the adapter found several explicit roles for this thread"}
+			explicit[key] = issue
+		}
+		if !slices.Contains(issue.Candidates, m.Role) {
+			issue.Candidates = append(issue.Candidates, m.Role)
+			for _, e := range m.Evidence {
+				if !slices.Contains(issue.Evidence, e) {
+					issue.Evidence = append(issue.Evidence, e)
+				}
+			}
+		}
+	}
+	for key, issue := range explicit {
+		if len(issue.Candidates) > 1 {
+			ambiguous[key] = true
+			issues = append(issues, *issue)
 		}
 	}
 

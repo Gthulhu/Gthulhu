@@ -226,6 +226,26 @@ func TestWorkloadAdapterRegistryMatchAllStampsRegisteredAdapterName(t *testing.T
 	assert.Equal(t, "real-name", report.Matches[0].Adapter)
 }
 
+// An adapter that reads two conflicting hints must not end up with one role.
+func TestWorkloadAdapterRegistryMatchAllConflictingExplicitRolesAreAmbiguous(t *testing.T) {
+	id := domain.TaskIdentity{TGID: 1, TID: 1, Comm: "VLLM::EngineCor"}
+	thread := registrationEvidence(1)
+	annotation := hintEvidence("worker", []string{"decode"})
+	label := domain.Evidence{Source: domain.EvidencePodLabel, Key: "role", Value: "prefill"}
+	reg := NewWorkloadAdapterRegistry()
+	require.NoError(t, reg.Register(&stubAdapter{name: "stub", result: domain.AdapterResult{Matches: []domain.RoleMatch{
+		{Identity: id, Role: "decode", Confidence: domain.ConfidenceExplicit, Evidence: []domain.Evidence{annotation, thread}},
+		{Identity: id, Role: "prefill", Confidence: domain.ConfidenceExplicit, Evidence: []domain.Evidence{label, thread}},
+	}}}))
+	report, err := reg.MatchAll(context.Background(), inputOf(id))
+	require.NoError(t, err)
+	assert.Empty(t, report.Matches)
+	require.Len(t, report.Issues, 1)
+	assert.Equal(t, domain.RoleIssueAmbiguous, report.Issues[0].Kind)
+	assert.Equal(t, []string{"decode", "prefill"}, report.Issues[0].Candidates)
+	assert.Equal(t, []domain.Evidence{annotation, thread, label}, report.Issues[0].Evidence)
+}
+
 func inputOf(tasks ...domain.TaskIdentity) domain.AdapterInput {
 	var in domain.AdapterInput
 	for _, t := range tasks {
