@@ -1,0 +1,188 @@
+Plan for the cpu.weight sessions, committed before their first run.
+
+New build: Gthulhu 2dfd190 with qumun bb5c623 (main sha256 5398d7898c770118...).
+Old build: Gthulhu 2dfd190 with qumun be1b396 (main sha256 ef36c173e4181744...), as arms "old"
+(no policy) and "old-boost", shuffled into the same sessions.
+
+Guests: QEMU 8.2.2 TCG, kernel 7.0.0-56-generic, 3 vCPUs (seed 20261230), then 4 vCPUs
+(seed 20261231). 5 repetitions of 60 s after 10 s of warmup, 2 batch processes per vCPU.
+Workload parameters are those of the sessions of 28 December, unchanged:
+
+game-server     --hz 64 --tick-us 4000 --matches 2                  primary: tick p99
+game-streaming  --width 480 --height 270 --fps 30 --enc-threads 2   primary: frame p99
+rocksdb         --interval-us 10000 --gets 4 --writes-per-s 1500    primary: get p99
+colocation      --interval-us 10000 --service-us 2000               primary: request p99
+
+Arms: eevdf-weighted, eevdf-nice, eevdf-fifo (not in colocation, which has no helpers),
+gthulhu-kernel, gthulhu-kernel-boost, old, old-boost.
+
+Rule, as before: A "beats" B if the median of the metric is at least 10% better and at
+least 4 of 5 repetitions are better, in both guests. "Loses" is the mirror image.
+Anything else is a tie or inconclusive.
+
+Questions:
+1. Without a policy, is Gthulhu no worse than EEVDF with weights? Yes, if it does not
+   lose on the primary metric in any case, and no game-server run has 50% overruns.
+2. Do helper threads keep their share? Yes, if the median helper units per second of
+   gthulhu-kernel and of gthulhu-kernel-boost are at least 90% of eevdf-weighted's, in
+   both guests. In rocksdb: L0 files at the end, reported without a verdict.
+3. Is RocksDB's p99.9 with a policy lower than before? Yes, if gthulhu-kernel-boost
+   beats old-boost on it.
+4. With a policy, against weights, nice 19 and SCHED_FIFO: the rule on the primary metric.
+Batch throughput and p99.9 are always reported, also where they got worse.
+
+Known before this plan: two pilots on 4 vCPUs of one 20 or 30 s run per arm, with other
+seeds (game-server 777, rocksdb 778), and functional tests. The code did not change after
+them except for the removal of an unused function. No parameter changes after this point,
+and every run is reported.
+
+------------------------------------------------------------------------------
+Second round, committed before its first run and after all results of the first.
+
+Why: traces of the RocksDB case, taken after the first round, showed a defect in the new
+build. A heavy thread could take the CPU from a priority thread for a whole slice, 1 to 6
+times per run. qumun db1ba78 fixes it, with a test that failed before. The first round was
+measured with the defect.
+
+Build: Gthulhu 2dfd190 with qumun db1ba78 (main sha256 da735eadb6063d41...). The build of the first
+round takes part as the arm "before-fix" (with a policy).
+Arms: eevdf-weighted, eevdf-nice, eevdf-fifo (not in colocation), gthulhu-kernel,
+gthulhu-kernel-boost, before-fix. The old build does not take part again: comparisons
+with it are those of the first round, and say so.
+Seeds: 20261232 (3 vCPUs), 20261233 (4 vCPUs). Everything else, the rule and questions 1, 2
+and 4 included, is as in the first round. Added question 5: does the fix lower RocksDB's
+p99.9 with a policy? Yes, if gthulhu-kernel-boost beats before-fix on it.
+The kit now waits 120 s instead of 30 s for Gthulhu to attach, because two runs of the first
+round started too slowly in the emulator.
+
+The results of the second round are the ones to quote for the final code. Both rounds are
+published in full, whichever looks better.
+
+------------------------------------------------------------------------------
+Third round, committed before its first run.
+
+What changed: qumun 1ae960b. A task preempts one of similar weight whose burst is at least 5 ms longer (counted to 40 ms),
+once that has had the CPU for 5 ms ("equal rule"). A running task whose slice is extended is brought up to the global
+vruntime. Tasks whose previous burst took 15 ms or more, or whose current one has reached 40 ms, preempt nothing ("gate A").
+User mode uses cpu.weight too.
+
+Basis of the 15 ms: traces of the kits' own threads with the second round's build. A helper's burst takes 17 to 22 ms,
+depending on the boot; 95% of the game ticks stay below 15 ms, and RocksDB's readers below 4 ms. So the value is fitted to
+these workloads. It was 20 ms at first, which some boots' helpers stayed below.
+
+Builds (Gthulhu 2dfd190, sha256 of main):
+  new         qumun 1ae960b                                 eb6164681134992c...
+  equal-only  the same with isLongRunner returning false    664122c45d465604...
+  before      qumun db1ba78, as in the second round         da735eadb6063d41...
+
+Arms, shuffled within each repetition:
+  eevdf-weighted
+  kernel mode, no policy: before, equal-only, gthulhu-kernel (new)
+  kernel mode, policy:    before-boost, gthulhu-kernel-boost (new)
+  user mode, no policy:   before-user, gthulhu-user (new)
+  user mode, policy:      before-user-boost, gthulhu-user-boost (new)
+
+Guests: QEMU 8.2.2 TCG, kernel 7.0.0-56-generic, 3 vCPUs and 4 vCPUs. Workload parameters, warmup (10 s) and batch load as in
+the first round. game-server, game-streaming, colocation: 5 repetitions of 60 s, seeds 20261234 (3 vCPUs) and 20261235 (4).
+rocksdb: 10 repetitions of 120 s in three boots of 4, 3 and 3, seeds 20261236 to 20261238 (3) and 20261239 to 20261241 (4).
+Traces: rocksdb, 3 vCPUs, 60 s, new build: 12 runs without a policy (seeds 1 to 12), 4 with (seeds 1 to 4).
+
+Criteria for the new build in kernel mode, on medians, in both guests unless noted:
+1. rocksdb p99.9 without a policy at most 10% above eevdf-weighted.
+2. The same at least 10% below "before" in at least 8 of 10 repetitions, 3 vCPUs.
+3. At most 3 waits of 10 ms or more for a CPU, by a reader or writer, in the 12 traces (before: 27).
+4. Batch work at least 90% of eevdf-weighted in game-server, game-streaming and rocksdb, without a policy and with one.
+5. Batch work at least 97% of eevdf-weighted in colocation, without a policy and with one.
+6. Helper work at least 95% of eevdf-weighted in game-server and game-streaming, without a policy and with one.
+7. Primary metric with a policy at most 10% above "before-boost", in all four cases.
+8. No game-server run without a policy has 50% overruns or more.
+9. At most 1 wait of 10 ms or more per traced run with a policy.
+User mode has no criteria of its own from the discussion. The same numbers are reported for it, against its "before" arms by
+the 10% rule of the first round, and against eevdf-weighted. Any ejection is reported with its reason.
+
+Known before this plan: traces and pilots of 10 to 20 s per run on 3 vCPUs, seeds 1, 5 and 996 to 999. They led to three
+fixes in user mode and to the 15 ms. In one pilot run an earlier user-mode build was ejected 5 s after it attached ("runnable
+task stall"). The cause is not known. It did not recur in 14 later kit runs and 41 attaches of later builds.
+No parameter or code changes after this point. Invalid runs are not repeated, and every run is published.
+
+------------------------------------------------------------------------------
+Fourth round, committed before its first run.
+
+Why: the reviews of Gthulhu/qumun#33 and #34 found defects in every Gthulhu build measured so far. The fixes change scheduling.
+They are now merged into #34 and #35, so all three pull requests are measured again. The rules, criteria, workload parameters,
+repetitions and guests are those of the earlier plans. Seeds are new. The two burst rules of #35 stay in, as measured before.
+
+Builds (Gthulhu 2dfd190, sha256 of main):
+  #33 fixed       qumun 72b2da1    a63d7f2a985d5d88...
+  #34 fixed       qumun 9516db2    9e9a89e73bc11363...
+  #35 fixed       qumun 9e64f93    0b617b6d3542ec3e...
+  #35 equal-only  the same with isLongRunner returning false    7ff91414d5a62610...
+  #33 reviewed    qumun be1b396    ef36c173e4181744...
+  #34 reviewed    qumun db1ba78    da735eadb6063d41...
+  main            qumun f54c96f    da2177644773e688...
+  ported fix      qumun 80068ea    e89085a72c92f9d2...
+
+Guests: QEMU 8.2.2 TCG, kernel 7.0.0-56-generic, 3 vCPUs and 4 vCPUs, one guest at a time.
+
+#33: colocation, policy on, as in emulated-20261227-improvements.
+  Arms: eevdf-weighted, gthulhu-kernel-boost (#33 fixed), main, ported, reviewed (#33 reviewed).
+  Three sessions per guest, 5 x 60 s each, seeds 20261242, 20261243, 20261244.
+  Criterion, unchanged: a win over eevdf-weighted needs a median p99.9 at least 10% lower and at least 4 of 5 paired repetitions
+  lower, in both guests. All three sessions are reported.
+  Side effect on an interactive thread without a priority: 5 x 40 s, 4 vCPUs, 5 s warmup, seed 20261255. No criterion.
+
+#34: the four cases, 5 x 60 s, seeds 20261245 (3 vCPUs) and 20261246 (4).
+  Arms: eevdf-weighted, eevdf-nice, eevdf-fifo (not in colocation), gthulhu-kernel and -boost (#34 fixed), old and old-boost (#33
+  fixed, without cpu.weight), reviewed and reviewed-boost (#34 reviewed).
+  Rule and questions 1 to 4 of the first round, unchanged. They were asked of two rounds; one session now answers all of them.
+
+#35: the arms, criteria 1 to 9, repetitions and traces of the third round, unchanged. "before" is again #34, now with its fixes.
+  Seeds 20261247 (3 vCPUs) and 20261248 (4); rocksdb 20261249 to 20261251 (3) and 20261252 to 20261254 (4); traces 1 to 12 and 1 to 4.
+  The reviewed #35 build (1ae960b) does not take part. What changed since the third round is a comparison of ratios between
+  sessions of different days, and is weak for that reason.
+
+"reviewed" arms show what the fixes changed, by the 10% rule. That has no criterion of its own.
+Known before this plan: functional tests of the fixed builds, no kit run of any of them.
+Invalid runs are not repeated, and every run is published. A session cut off by a restart of the container starts again from
+the beginning; what it had recorded is published as discarded. No parameter or code changes after this point.
+
+------------------------------------------------------------------------------
+Fifth round, committed before its first run.
+
+Why: the fourth round showed no p99 gain of #35's two burst rules over #34, and less work for helper threads. They are removed:
+the preemption between tasks of similar weight by burst length, and gate A. Everything else of #35 stays: cpu.weight in user
+mode, the fix for stale deadlines, and the fixes in user mode. This round compares that code with #34.
+
+Builds (Gthulhu 2dfd190, sha256 of main):
+  new         qumun dc3142a   38499d5e106fd04f...
+  before      qumun 9516db2    9e9a89e73bc11363...    #34, as in the fourth round
+  with-rules  qumun 9e64f93    0b617b6d3542ec3e...    #35 with the rules, as in the fourth round
+
+Arms, shuffled within each repetition:
+  eevdf-weighted
+  kernel mode, no policy: before, with-rules, gthulhu-kernel (new)
+  kernel mode, policy:    before-boost, gthulhu-kernel-boost (new)
+  user mode, no policy:   before-user, gthulhu-user (new)
+  user mode, policy:      before-user-boost, gthulhu-user-boost (new)
+with-rules takes the place of equal-only, which no longer exists. The rest is as in the third and fourth rounds.
+
+Guests: QEMU 8.2.2 TCG, kernel 7.0.0-56-generic, 3 vCPUs and 4 vCPUs, one guest at a time. Workload parameters, warmup and batch
+load as before. game-server, game-streaming, colocation: 5 repetitions of 60 s, seeds 20270111 (3 vCPUs) and 20270112 (4).
+rocksdb: 10 repetitions of 120 s in three boots of 4, 3 and 3, seeds 20270113 to 20270115 (3) and 20270116 to 20270118 (4).
+Traces: rocksdb, 3 vCPUs, 60 s: 12 runs without a policy (seeds 1 to 12) and 4 with (1 to 4), of the new build and, which the
+fourth round lacked, of #34. 500 runs and 32 traced runs, about 17.5 hours.
+
+Criteria 1 to 9 of the third round, unchanged, for the new build in kernel mode. Criteria 2 (RocksDB p99.9 at least 10% below
+#34) and 3 (long waits in the traces) were set for the rules that are now gone. We expect to miss 2. They are still reported.
+
+Questions of this round, by the 10% rule (median at least 10% different, and at least 80% of the repetitions, in both guests):
+A. Kernel mode: does the new build lose to #34 on the primary p99 in any of the eight comparisons (four cases, with a policy and
+   without)? It should not.
+B. Kernel mode: do helper threads keep at least 95% of the work they do with #34, in game-server and game-streaming, with a policy
+   and without, in both guests? (With the rules it was 86% to 95%.)
+C. User mode: does the new build beat #34 on the primary p99 without a policy and with one? Answered per comparison.
+User mode is also compared with eevdf-weighted, and with-rules with the new build. These have no criterion.
+
+Known before this plan: functional tests of the new build, no kit run of it. Invalid runs are not repeated, and every run is
+published. A session cut off by a restart of the container starts again from the beginning; what it had recorded is published as
+discarded. No parameter or code changes after this point.

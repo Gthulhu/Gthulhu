@@ -1,0 +1,93 @@
+[    4.497297] 9pnet: Installing 9P2000 support
+[    4.553753] 9p: Installing v9fs 9p2000 file system support
+[   97.850021] sched_ext: BPF scheduler "goland" enabled
+[  169.411226] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[  198.506031] sched_ext: BPF scheduler "goland" enabled
+[  270.369447] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[  297.377724] sched_ext: BPF scheduler "goland" enabled
+[  368.879399] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[  397.185552] sched_ext: BPF scheduler "goland" enabled
+[  469.177467] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[  502.787931] sched_ext: BPF scheduler "goland" enabled
+[  574.431742] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[  604.809189] sched_ext: BPF scheduler "goland" enabled
+[  676.391675] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[  775.786991] sched_ext: BPF scheduler "goland" enabled
+[  847.231442] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[  873.324829] sched_ext: BPF scheduler "goland" enabled
+[  944.808346] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[  971.397935] sched_ext: BPF scheduler "goland" enabled
+[ 1042.879072] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1068.857897] sched_ext: BPF scheduler "goland" enabled
+[ 1140.464335] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1170.712116] sched_ext: BPF scheduler "goland" enabled
+[ 1242.282646] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1271.487037] sched_ext: BPF scheduler "goland" enabled
+[ 1343.098622] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1371.768346] sched_ext: BPF scheduler "goland" enabled
+[ 1443.245610] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1472.918483] sched_ext: BPF scheduler "goland" enabled
+[ 1544.456591] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1574.169371] sched_ext: BPF scheduler "goland" enabled
+[ 1645.653595] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1673.848952] sched_ext: BPF scheduler "goland" enabled
+[ 1745.748531] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1772.050694] sched_ext: BPF scheduler "goland" enabled
+[ 1843.747353] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 1874.451191] sched_ext: BPF scheduler "goland" enabled
+[ 1946.337634] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2115.955522] sched_ext: BPF scheduler "goland" enabled
+[ 2187.636701] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2213.541778] sched_ext: BPF scheduler "goland" enabled
+[ 2218.554172] sched_ext: BPF scheduler "goland" disabled (runnable task stall)
+[ 2218.554258] sched_ext: goland: watchdog failed to check in for 5.001s
+[ 2308.465682] sched_ext: BPF scheduler "goland" enabled
+[ 2379.899262] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2401.739898] sched_ext: BPF scheduler "goland" enabled
+[ 2473.121071] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2496.849269] sched_ext: BPF scheduler "goland" enabled
+[ 2568.307365] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2590.400372] sched_ext: BPF scheduler "goland" enabled
+[ 2662.101349] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2685.083603] sched_ext: BPF scheduler "goland" enabled
+[ 2756.501040] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2779.186893] sched_ext: BPF scheduler "goland" enabled
+[ 2850.671600] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2872.073513] sched_ext: BPF scheduler "goland" enabled
+[ 2943.482964] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 2966.292031] sched_ext: BPF scheduler "goland" enabled
+[ 3038.082160] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3060.198832] sched_ext: BPF scheduler "goland" enabled
+[ 3131.624283] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3151.664824] sched_ext: BPF scheduler "goland" enabled
+[ 3223.485449] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3248.423560] sched_ext: BPF scheduler "goland" enabled
+[ 3319.824061] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3346.329388] sched_ext: BPF scheduler "goland" enabled
+[ 3417.743252] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3438.802999] sched_ext: BPF scheduler "goland" enabled
+[ 3510.431500] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3534.745168] sched_ext: BPF scheduler "goland" enabled
+[ 3606.217011] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3629.699156] sched_ext: BPF scheduler "goland" enabled
+[ 3701.478591] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3799.126859] sched_ext: BPF scheduler "goland" enabled
+[ 3870.630968] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3902.111389] sched_ext: BPF scheduler "goland" enabled
+[ 3973.914213] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 3999.630264] sched_ext: BPF scheduler "goland" enabled
+[ 4071.058235] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 4165.560025] sched_ext: BPF scheduler "goland" enabled
+[ 4237.024810] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 4258.773235] sched_ext: BPF scheduler "goland" enabled
+[ 4330.131196] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 4353.079938] sched_ext: BPF scheduler "goland" enabled
+[ 4424.546258] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 4448.329494] sched_ext: BPF scheduler "goland" enabled
+[ 4519.820925] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 4542.732317] sched_ext: BPF scheduler "goland" enabled
+[ 4614.101011] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 4638.811628] sched_ext: BPF scheduler "goland" enabled
+[ 4710.314222] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)
+[ 4740.469908] sched_ext: BPF scheduler "goland" enabled
+[ 4812.255440] sched_ext: BPF scheduler "goland" disabled (unregistered from user space)

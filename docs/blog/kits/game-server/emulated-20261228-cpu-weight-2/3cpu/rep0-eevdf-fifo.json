@@ -1,0 +1,54 @@
+{
+ "arm": "eevdf-fifo",
+ "valid": true,
+ "invalid_reasons": [],
+ "smoke": false,
+ "scx_before": {
+  "state": "disabled",
+  "ops": "",
+  "enable_seq": "0",
+  "nr_rejected": "0"
+ },
+ "loadavg": "7.82 3.72 1.45 1/106 204",
+ "workload": {
+  "service": {
+   "expected": 7680,
+   "completed": 7680,
+   "overrun_pct": 0.013,
+   "start": {
+    "count": 7680,
+    "p50_us": 281.238,
+    "p90_us": 429.539,
+    "p99_us": 636.936,
+    "p999_us": 2190.761,
+    "max_us": 14531.025,
+    "mean_us": 306.849
+   },
+   "tick": {
+    "count": 7680,
+    "p50_us": 4697.438,
+    "p90_us": 6445.33,
+    "p99_us": 8844.632,
+    "p999_us": 10061.46,
+    "max_us": 17998.104,
+    "mean_us": 4748.542
+   },
+   "helper_units_per_s": 1364.8
+  },
+  "batch": {
+   "procs": 6,
+   "units": 68745,
+   "units_per_s": 1145.75,
+   "proc_min_units": 10992,
+   "proc_max_units": 11808
+  }
+ },
+ "scx_after": {
+  "state": "disabled",
+  "ops": "",
+  "enable_seq": "0",
+  "nr_rejected": "0"
+ },
+ "notes": [],
+ "rep": 0
+}

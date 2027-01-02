@@ -1,0 +1,39 @@
+{
+ "case": "kv",
+ "args": {
+  "gthulhu": "/mnt/lab/bin/main-ab",
+  "arms": "eevdf-solo,eevdf-weighted,eevdf-nice,eevdf-fifo,gthulhu-kernel,gthulhu-kernel-boost",
+  "reps": 5,
+  "duration": 60.0,
+  "warmup": 10.0,
+  "priority": 1,
+  "slice_us": 5000,
+  "seed": 20261229,
+  "out": "/mnt/out/n2-rocksdb",
+  "smoke": false,
+  "readers": 2,
+  "interval_us": 10000.0,
+  "gets": 4,
+  "writes_per_s": 1500.0,
+  "compactions": 4,
+  "keys": 60000,
+  "batch_procs": 8,
+  "dir": "/dev/shm/gthulhu-bench-kv",
+  "variants": {}
+ },
+ "env": {
+  "kernel": "7.0.0-56-generic",
+  "machine": "x86_64",
+  "cpu": "QEMU TCG CPU version 2.5+",
+  "nproc": 4,
+  "smt": "0",
+  "governor": "n/a",
+  "virt": "qemu",
+  "preempt": "full (lazy)",
+  "cmdline_flags": [],
+  "ipu": 757.04,
+  "sched_ext_present": true,
+  "gthulhu_sha256": "ef36c173e41817440d7a1ef75f3f77769366b5140218294ea1c19a09aefe7556",
+  "gthulhu_commit": ""
+ }
+}

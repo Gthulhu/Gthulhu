@@ -1,0 +1,10 @@
+Step 0, written before the first traced run of the deadline-logging build.
+Hypothesis: a background thread is extended past a waiting reader because the wakeup credit let it
+start its burst far behind the global vruntime, so its deadline is earlier for many ms.
+Data: RocksDB, no policy, 3 vCPUs, 60 s traced runs with logged deadlines, until >=10 waits of a kv thread
+of >=10 ms (at most 12 runs). For each: the extensions of tasks that ran during the wait.
+ lag  = global vruntime - vruntime when the runner last woke, after the clamp to the credit
+Confirmed if in >=80% of the waits
+ (a) every task that occupied a CPU was extended with a deadline earlier than the kv thread's, and
+ (b) that would not hold with its lag at wakeup set to 0 (deadline + lag is later than the kv thread's).
+Otherwise wrong: stop, and go back to Chen before building.

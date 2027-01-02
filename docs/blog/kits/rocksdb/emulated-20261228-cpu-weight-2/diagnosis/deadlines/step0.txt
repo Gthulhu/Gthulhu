@@ -1,0 +1,727 @@
+== gthulhu-kernel-1.trace.gz
+waits 0 a 0 a and b 0 a and c (requeue clamp) 0
+== gthulhu-kernel-2.trace.gz
+200.310919 kv-read 300 wake wait 18.7 ms, deadline 1280319303890
+   kv-read          ran  18.7  ext   6 earlier-than-kv   6 with-lag-0   0 if-requeued   6 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1454.9..-1302.7 ms
+   rocksdb:low      ran  18.7  ext   6 earlier-than-kv   6 with-lag-0   6 if-requeued   6 short-turn   0 lag at wake   3000.0 clamped True  own-kv -17441.8..-17365.5 ms
+   kv-write         ran  18.3  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1412.3..-1290.9 ms
+   => a True b False c False
+waits 1 a 1 a and b 0 a and c (requeue clamp) 0
+== gthulhu-kernel-3.trace.gz
+301.767286 kv-read 359 wake wait 11.3 ms, deadline 395203617094
+   batchburn        ran  11.3  ext   0
+   batchburn        ran  11.3  ext   0
+   rocksdb:low      ran  11.3  ext   2 earlier-than-kv   2 with-lag-0   2 if-requeued   0 short-turn   0 lag at wake   1066.8 clamped True  own-kv -24092.4..-24041.3 ms
+   => a True b False c True
+301.767477 kv-write 360 wake wait 14.7 ms, deadline 395203617094
+   batchburn        ran  14.7  ext   0
+   rocksdb:low      ran  14.7  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   0 short-turn   0 lag at wake   1066.8 clamped True  own-kv -24092.4..-24016.9 ms
+   batchburn        ran  11.1  ext   0
+   kv-read          ran   3.6  ext   0
+   => a True b False c True
+301.767327 kv-read 358 wake wait 39.5 ms, deadline 395158184531
+   rocksdb:low      ran  39.5  ext  13 earlier-than-kv  13 with-lag-0  13 if-requeued   0 short-turn   0 lag at wake   1066.8 clamped True  own-kv -24047.0..-23922.8 ms
+   batchburn        ran  34.2  ext   0
+   kv-write         ran  24.7  ext   2 earlier-than-kv   0 with-lag-0   0 if-requeued   0 short-turn   0 lag at wake   3000.0 clamped True  own-kv 104.8..123.1 ms
+   batchburn        ran  11.2  ext   0
+   main-dl          ran   5.3  ext   0
+   kv-read          ran   3.6  ext   0
+   => a False b False c False
+301.784367 kv-read 359 wake wait 31.0 ms, deadline 397591160463
+   rocksdb:low      ran  31.0  ext  12 earlier-than-kv  12 with-lag-0  12 if-requeued  12 short-turn   0 lag at wake   1066.8 clamped True  own-kv -26393.5..-26287.9 ms
+   kv-write         ran  22.4  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2328.2..-2309.9 ms
+   batchburn        ran  17.1  ext   0
+   kv-read          ran   8.5  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   1106.2 clamped True  own-kv -471.1..-429.2 ms
+   main-dl          ran   7.3  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1500.0 clamped True  own-kv -859.7..-859.7 ms
+   main-dl          ran   5.2  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1000.0 clamped True  own-kv -380.3..-380.3 ms
+   kworker/u12:3    ran   1.3  ext   0
+   => a True b False c False
+301.806928 kv-write 360 wake wait 13.5 ms, deadline 398146321292
+   kv-read          ran  13.5  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake   1106.2 clamped True  own-kv -1026.2..-937.4 ms
+   rocksdb:low      ran  13.5  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   1066.8 clamped True  own-kv -26862.8..-26822.4 ms
+   main-dl          ran   5.2  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1000.0 clamped True  own-kv -935.4..-935.4 ms
+   kv-read          ran   5.1  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    626.0 clamped True  own-kv -528.9..-528.9 ms
+   main-dl          ran   1.9  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1500.0 clamped True  own-kv -1414.9..-1414.9 ms
+   kworker/u12:3    ran   1.3  ext   0
+   => a True b False c False
+301.828479 kv-write 360 slice wait 11.3 ms, deadline 398189348722
+   rocksdb:low      ran  11.3  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   1066.8 clamped True  own-kv -26863.5..-26801.6 ms
+   kv-read          ran  10.2  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake    626.0 clamped True  own-kv -494.6..-451.4 ms
+   main-dl          ran   7.2  ext   0
+   main-dl          ran   2.4  ext   0
+   kv-read          ran   2.1  ext   0
+   => a True b False c False
+waits 6 a 5 a and b 0 a and c (requeue clamp) 2
+== gthulhu-kernel-4.trace.gz
+427.448634 kv-read 415 slice wait 20.2 ms, deadline 1631858301179
+   kv-read          ran  20.2  ext   7 earlier-than-kv   7 with-lag-0   0 if-requeued   7 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1497.8..-1315.2 ms
+   rocksdb:low      ran  20.2  ext   7 earlier-than-kv   7 with-lag-0   7 if-requeued   7 short-turn   0 lag at wake   2133.6 clamped True  own-kv -11789.2..-11694.6 ms
+   kv-write         ran  20.2  ext   6 earlier-than-kv   6 with-lag-0   0 if-requeued   6 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1429.1..-1278.3 ms
+   => a True b False c False
+waits 1 a 1 a and b 0 a and c (requeue clamp) 0
+== gthulhu-kernel-5.trace.gz
+587.934586 kv-read 470 slice wait 18.9 ms, deadline 5581644275977
+   rocksdb:low      ran  18.9  ext   7 earlier-than-kv   7 with-lag-0   7 if-requeued   7 short-turn   0 lag at wake   1066.8 clamped True  own-kv -48148.0..-48094.4 ms
+   rocksdb:high     ran  13.4  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   2133.6 clamped True  own-kv -2256.8..-2211.6 ms
+   kv-write         ran  11.5  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   1498.4 clamped False  own-kv -381.6..-336.8 ms
+   kv-read          ran   8.8  ext   0
+   python3          ran   3.8  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1210.0 clamped True  own-kv -257.8..-257.8 ms
+   => a True b False c False
+waits 1 a 1 a and b 0 a and c (requeue clamp) 0
+== gthulhu-kernel-6.trace.gz
+638.976988 kv-read 527 wake wait 15.5 ms, deadline 412051480848
+   rocksdb:low      ran  15.5  ext   7 earlier-than-kv   7 with-lag-0   7 if-requeued   7 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3144.9..-3092.2 ms
+   kv-write         ran  13.0  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake    751.2 clamped False  own-kv -185.2..-136.2 ms
+   kv-read          ran  11.3  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake    833.8 clamped False  own-kv -228.9..-163.9 ms
+   main-dl          ran   4.3  ext   0
+   main-dl          ran   1.3  ext   0
+   => a True b False c False
+638.988409 kv-read 528 wake wait 17.0 ms, deadline 412058952271
+   rocksdb:low      ran  17.0  ext   6 earlier-than-kv   6 with-lag-0   6 if-requeued   6 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3099.7..-3038.7 ms
+   main-dl          ran  12.7  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake    750.0 clamped True  own-kv -35.3..-24.6 ms
+   kv-write         ran  11.4  ext   0
+   main-dl          ran   5.1  ext   0
+   kv-read          ran   3.2  ext   0
+   main-dl          ran   1.2  ext   0
+   => a True b False c False
+638.995700 kv-read 527 slice wait 18.3 ms, deadline 412077422462
+   rocksdb:low      ran  18.3  ext   6 earlier-than-kv   6 with-lag-0   6 if-requeued   6 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3093.9..-3033.3 ms
+   main-dl          ran  17.4  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake    750.0 clamped True  own-kv -53.8..-36.1 ms
+   kv-write         ran   9.8  ext   0
+   main-dl          ran   6.1  ext   0
+   kv-read          ran   3.2  ext   0
+   => a True b False c False
+639.015907 kv-read 528 slice wait 10.2 ms, deadline 412091388581
+   main-dl          ran  10.2  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake    750.0 clamped True  own-kv -32.9..-25.8 ms
+   rocksdb:low      ran  10.2  ext   3 earlier-than-kv   3 with-lag-0   2 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3022.2..-2997.9 ms
+   kv-write         ran   5.8  ext   1 earlier-than-kv   0 with-lag-0   0 if-requeued   0 short-turn   1 lag at wake    619.4 clamped True  own-kv 19.8..19.8 ms
+   kv-read          ran   3.3  ext   0
+   main-dl          ran   1.1  ext   0
+   => a False b False c False
+639.019506 kv-read 527 slice wait 10.1 ms, deadline 412092715929
+   main-dl          ran  10.1  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake    750.0 clamped True  own-kv -30.1..-24.1 ms
+   rocksdb:low      ran  10.1  ext   4 earlier-than-kv   4 with-lag-0   1 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3011.4..-2975.3 ms
+   kv-write         ran   5.8  ext   1 earlier-than-kv   0 with-lag-0   0 if-requeued   0 short-turn   1 lag at wake    619.4 clamped True  own-kv 18.4..18.4 ms
+   kv-read          ran   3.4  ext   0
+   => a False b False c False
+639.025736 kv-write 529 slice wait 18.0 ms, deadline 412137569826
+   main-dl          ran  18.0  ext   6 earlier-than-kv   6 with-lag-0   0 if-requeued   6 short-turn   0 lag at wake    750.0 clamped True  own-kv -69.0..-53.9 ms
+   rocksdb:low      ran  18.0  ext   6 earlier-than-kv   6 with-lag-0   3 if-requeued   6 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3032.1..-2971.3 ms
+   kv-read          ran  10.4  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    569.3 clamped False  own-kv -4.9..-4.9 ms
+   kv-read          ran   6.9  ext   0
+   => a True b False c False
+639.033624 kv-read 528 slice wait 12.2 ms, deadline 412144587565
+   main-dl          ran  12.2  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake    750.0 clamped True  own-kv -67.0..-57.9 ms
+   rocksdb:low      ran  12.2  ext   4 earlier-than-kv   4 with-lag-0   1 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3002.5..-2965.9 ms
+   kv-read          ran   9.8  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    569.3 clamped False  own-kv -11.9..-11.9 ms
+   kv-write         ran   2.1  ext   0
+   => a True b False c False
+677.590556 kv-read 528 slice wait 11.3 ms, deadline 3574103039479
+   rocksdb:low      ran  11.3  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1444.5..-1384.2 ms
+   rocksdb:high     ran  11.3  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   1975.4 clamped True  own-kv -451.8..-391.3 ms
+   kv-read          ran   5.6  ext   0
+   kv-write         ran   4.9  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   1 lag at wake   1496.9 clamped False  own-kv -19.1..-19.1 ms
+   => a True b True c False
+681.468322 kv-read 528 wake wait 11.3 ms, deadline 3883944059530
+   rocksdb:high     ran  11.3  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   2133.6 clamped True  own-kv -614.6..-528.8 ms
+   rocksdb:low      ran  11.3  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -34183.9..-34136.5 ms
+   kv-write         ran   6.9  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1491.0..-1436.2 ms
+   kv-read          ran   3.9  ext   0
+   => a True b False c False
+697.451551 kv-read 527 slice wait 15.4 ms, deadline 5033671319138
+   rocksdb:high     ran  15.4  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake   2963.1 clamped True  own-kv -515.4..-450.6 ms
+   rocksdb:low      ran  15.4  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   1500.0 clamped False  own-kv -15703.8..-15643.7 ms
+   kv-write         ran   7.8  ext   1 earlier-than-kv   0 with-lag-0   0 if-requeued   0 short-turn   1 lag at wake   1500.0 clamped True  own-kv 27.4..27.4 ms
+   kv-read          ran   7.6  ext   0
+   => a False b False c False
+697.470842 kv-read 527 slice wait 14.8 ms, deadline 5033776219397
+   rocksdb:low      ran  14.8  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   1500.0 clamped False  own-kv -15747.0..-15663.9 ms
+   rocksdb:high     ran  14.5  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   2963.1 clamped True  own-kv -512.7..-467.1 ms
+   kv-read          ran   7.5  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   1536.3 clamped False  own-kv -50.1..-50.0 ms
+   kv-write         ran   7.0  ext   0
+   => a True b False c False
+waits 11 a 8 a and b 1 a and c (requeue clamp) 0
+== gthulhu-kernel-7.trace.gz
+826.450663 kv-write 588 slice wait 11.8 ms, deadline 4207198808118
+   rocksdb:low      ran  11.8  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   0 short-turn   0 lag at wake    987.7 clamped True  own-kv -17557.6..-17490.3 ms
+   rocksdb:high     ran  11.8  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   1985.8 clamped False  own-kv -435.0..-355.9 ms
+   kv-read          ran   7.8  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1559.1 clamped False  own-kv -32.6..-32.6 ms
+   kv-read          ran   3.9  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1480.8..-1480.8 ms
+   => a True b False c False
+827.243411 kv-read 586 wake wait 21.0 ms, deadline 4235183743781
+   rocksdb:low      ran  21.0  ext   7 earlier-than-kv   7 with-lag-0   7 if-requeued   7 short-turn   0 lag at wake    987.7 clamped True  own-kv -9300.7..-9248.1 ms
+   rocksdb:high     ran  21.0  ext   8 earlier-than-kv   8 with-lag-0   0 if-requeued   8 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2005.0..-1839.7 ms
+   kv-write         ran   8.7  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2004.9..-1983.5 ms
+   kv-read          ran   7.6  ext   0
+   main-dl          ran   2.8  ext   0
+   main-dl          ran   1.9  ext   0
+   => a True b False c False
+827.265184 kv-read 586 slice wait 13.4 ms, deadline 4235205302756
+   rocksdb:low      ran  13.4  ext   6 earlier-than-kv   6 with-lag-0   6 if-requeued   6 short-turn   0 lag at wake    987.7 clamped True  own-kv -9274.9..-9172.8 ms
+   rocksdb:high     ran  13.4  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1842.0..-1737.1 ms
+   kv-read          ran  10.0  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1038.4 clamped True  own-kv -65.5..-65.5 ms
+   main-dl          ran   3.4  ext   0
+   => a True b False c False
+827.262135 kv-write 588 wake wait 30.6 ms, deadline 4235316108895
+   rocksdb:high     ran  30.6  ext  12 earlier-than-kv  12 with-lag-0   0 if-requeued  12 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1972.0..-1748.1 ms
+   rocksdb:low      ran  24.3  ext   9 earlier-than-kv   9 with-lag-0   9 if-requeued   9 short-turn   0 lag at wake    987.7 clamped True  own-kv -9398.9..-9257.8 ms
+   kv-read          ran  21.6  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   1038.4 clamped True  own-kv -176.3..-28.1 ms
+   kv-read          ran   7.1  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    948.2 clamped True  own-kv -11.8..-11.8 ms
+   main-dl          ran   6.0  ext   0
+   main-dl          ran   1.8  ext   0
+   => a True b False c False
+831.308678 kv-write 588 wake wait 16.0 ms, deadline 4476227997170
+   rocksdb:low      ran  16.0  ext   7 earlier-than-kv   7 with-lag-0   7 if-requeued   7 short-turn   0 lag at wake   2133.6 clamped True  own-kv -7935.4..-7829.2 ms
+   rocksdb:high     ran  15.7  ext   7 earlier-than-kv   7 with-lag-0   7 if-requeued   7 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3653.6..-3562.3 ms
+   kv-read          ran  14.4  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake   1000.0 clamped True  own-kv -93.0..-9.4 ms
+   kv-read          ran   1.2  ext   0
+   => a True b False c False
+831.315028 kv-read 587 wake wait 10.4 ms, deadline 4476426520784
+   rocksdb:low      ran  10.4  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   2133.6 clamped True  own-kv -8068.6..-8027.7 ms
+   kv-read          ran   9.6  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   1000.0 clamped True  own-kv -269.0..-207.9 ms
+   rocksdb:high     ran   9.3  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3791.0..-3760.8 ms
+   => a True b False c False
+835.276850 kv-read 586 slice wait 11.6 ms, deadline 4748414274832
+   rocksdb:low      ran  11.6  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   0 short-turn   0 lag at wake   2133.6 clamped True  own-kv -3456.3..-3403.5 ms
+   rocksdb:high     ran  11.6  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   2133.6 clamped True  own-kv -1566.0..-1513.5 ms
+   kv-read          ran   8.1  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12.5..-12.5 ms
+   kv-write         ran   3.5  ext   0
+   => a True b False c False
+835.294872 kv-read 587 wake wait 11.6 ms, deadline 4750384759566
+   rocksdb:low      ran  11.6  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   2133.6 clamped True  own-kv -5349.8..-5286.8 ms
+   rocksdb:high     ran  11.6  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   2133.6 clamped True  own-kv -3449.6..-3396.8 ms
+   kv-write         ran   4.9  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1896.5..-1876.5 ms
+   kv-read          ran   4.9  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -146.2..-146.2 ms
+   main-dl          ran   1.7  ext   0
+   => a True b False c False
+waits 8 a 8 a and b 0 a and c (requeue clamp) 0
+== gthulhu-kernel-8.trace.gz
+900.770841 kv-read 640 wake wait 16.9 ms, deadline 954321823647
+   python3          ran  16.9  ext   0
+   rocksdb:low      ran  16.9  ext   0
+   batchburn        ran  13.7  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake      0.0 clamped False  own-kv -1731.9..-626.8 ms
+   kv-write         ran   3.2  ext   0
+   => a True b False c False
+900.769274 kv-read 639 wake wait 23.6 ms, deadline 954439594480
+   python3          ran  23.6  ext   1 earlier-than-kv   1 with-lag-0   1 if-requeued   1 short-turn   0 lag at wake   1000.0 clamped True  own-kv -1682.7..-1682.7 ms
+   rocksdb:low      ran  20.6  ext   0
+   batchburn        ran  14.5  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake      0.0 clamped False  own-kv -1849.6..-744.6 ms
+   kv-write         ran   7.1  ext   0
+   kv-read          ran   5.0  ext   0
+   => a True b False c False
+905.856632 kv-read 640 slice wait 10.3 ms, deadline 1250380191647
+   rocksdb:high     ran  10.3  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   1066.8 clamped True  own-kv -347.1..-279.5 ms
+   rocksdb:low      ran  10.3  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   1331.7 clamped False  own-kv -42739.3..-42672.3 ms
+   kv-write         ran   6.4  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1498.8 clamped False  own-kv -0.4..-0.4 ms
+   kv-read          ran   3.9  ext   0
+   => a True b False c False
+905.870553 kv-read 640 slice wait 22.3 ms, deadline 1251170852714
+   rocksdb:low      ran  22.3  ext   8 earlier-than-kv   8 with-lag-0   8 if-requeued   8 short-turn   0 lag at wake   1331.7 clamped False  own-kv -43427.0..-43379.8 ms
+   kv-write         ran  17.2  ext   6 earlier-than-kv   6 with-lag-0   0 if-requeued   6 short-turn   0 lag at wake   1186.8 clamped True  own-kv -469.8..-360.3 ms
+   kv-read          ran  12.8  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   1500.0 clamped True  own-kv -743.0..-1.8 ms
+   rocksdb:high     ran   9.7  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   1066.8 clamped True  own-kv -1039.3..-1009.7 ms
+   python3          ran   3.4  ext   0
+   => a True b False c False
+915.383539 kv-read 639 slice wait 17.0 ms, deadline 1837357569550
+   rocksdb:high     ran  17.0  ext   6 earlier-than-kv   6 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   1066.8 clamped True  own-kv -489.1..-392.7 ms
+   rocksdb:low      ran  17.0  ext   6 earlier-than-kv   6 with-lag-0   6 if-requeued   4 short-turn   0 lag at wake   1500.0 clamped True  own-kv -8120.5..-8025.9 ms
+   kv-write         ran   9.8  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1.6..-1.6 ms
+   kv-read          ran   7.2  ext   0
+   => a True b False c False
+915.454717 kv-read 640 slice wait 10.0 ms, deadline 1839587409565
+   rocksdb:low      ran  10.0  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2000.1..-1916.9 ms
+   rocksdb:low      ran  10.0  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   1500.0 clamped True  own-kv -10056.0..-10026.1 ms
+   kv-write         ran   4.2  ext   0
+   kv-read          ran   3.8  ext   0
+   main-dl          ran   1.1  ext   0
+   => a True b False c False
+915.467680 kv-read 640 slice wait 10.0 ms, deadline 1839931445168
+   rocksdb:low      ran  10.0  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   1500.0 clamped True  own-kv -10354.7..-10288.2 ms
+   kv-read          ran   9.3  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1001.2 clamped False  own-kv -209.0..-209.0 ms
+   kv-write         ran   5.6  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1181.4 clamped False  own-kv -542.5..-542.5 ms
+   kworker/1:4      ran   1.9  ext   0
+   rocksdb:low      ran   1.8  ext   0
+   => a True b False c False
+917.659595 kv-read 639 wake wait 10.1 ms, deadline 1898622368409
+   rocksdb:high     ran  10.1  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1473.9..-1413.3 ms
+   rocksdb:low      ran  10.1  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -24522.4..-24492.3 ms
+   kv-write         ran   9.8  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1489.1..-1432.2 ms
+   => a True b False c False
+917.660897 kv-read 640 wake wait 13.1 ms, deadline 1898624989100
+   rocksdb:high     ran  13.1  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1476.5..-1383.6 ms
+   rocksdb:low      ran  13.1  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -24525.0..-24479.0 ms
+   kv-write         ran   8.5  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1464.5..-1434.8 ms
+   kv-read          ran   4.3  ext   0
+   => a True b False c False
+917.669438 kv-write 641 slice wait 27.8 ms, deadline 1898857450085
+   rocksdb:high     ran  27.8  ext   9 earlier-than-kv   9 with-lag-0   0 if-requeued   9 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1616.1..-1396.8 ms
+   rocksdb:low      ran  27.8  ext   9 earlier-than-kv   9 with-lag-0   9 if-requeued   9 short-turn   0 lag at wake   3000.0 clamped True  own-kv -24711.4..-24604.6 ms
+   kv-read          ran  15.2  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1500.0 clamped True  own-kv -129.5..-129.5 ms
+   kv-read          ran  12.1  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1500.0 clamped True  own-kv -167.4..-167.4 ms
+   => a True b False c False
+917.702751 kv-write 641 slice wait 15.9 ms, deadline 1898831437730
+   rocksdb:high     ran  15.9  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1315.6..-1244.3 ms
+   rocksdb:low      ran  15.9  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   3000.0 clamped True  own-kv -24548.3..-24477.0 ms
+   kv-read          ran   8.0  ext   0
+   kv-read          ran   7.9  ext   0
+   => a True b False c False
+917.722452 kv-write 641 slice wait 12.7 ms, deadline 1898869639810
+   rocksdb:high     ran  12.7  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1280.5..-1213.1 ms
+   rocksdb:low      ran  12.7  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -24510.5..-24449.0 ms
+   kv-read          ran   6.6  ext   0
+   kv-read          ran   6.1  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1531.2 clamped False  own-kv -85.4..-85.4 ms
+   => a True b False c False
+917.742641 kv-write 641 slice wait 24.5 ms, deadline 1898928422406
+   rocksdb:high     ran  24.5  ext   8 earlier-than-kv   8 with-lag-0   0 if-requeued   8 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1231.1..-1142.8 ms
+   rocksdb:low      ran  24.5  ext   8 earlier-than-kv   8 with-lag-0   8 if-requeued   8 short-turn   0 lag at wake   3000.0 clamped True  own-kv -24467.9..-24375.4 ms
+   kv-read          ran  13.4  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1589.5 clamped False  own-kv -73.7..-73.7 ms
+   kv-read          ran  11.1  ext   0
+   => a True b False c False
+918.461687 kv-write 641 slice wait 11.0 ms, deadline 1937900426156
+   rocksdb:low      ran  11.0  ext   2 earlier-than-kv   2 with-lag-0   2 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -16587.7..-16566.5 ms
+   kv-read          ran   6.7  ext   0
+   rocksdb:high     ran   5.5  ext   0
+   batchburn        ran   5.0  ext   0
+   kv-read          ran   4.9  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3.6..-3.6 ms
+   => a True b False c False
+918.474566 kv-read 640 slice wait 11.9 ms, deadline 1939421711988
+   rocksdb:low      ran  11.9  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -18047.2..-18006.6 ms
+   kv-write         ran  11.9  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1483.5..-1402.2 ms
+   kv-read          ran  11.5  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1480.7..-1425.1 ms
+   => a True b False c False
+918.489773 kv-read 640 slice wait 63.9 ms, deadline 1939916469477
+   rocksdb:low      ran  63.9  ext  12 earlier-than-kv  12 with-lag-0  12 if-requeued  12 short-turn   0 lag at wake   3000.0 clamped True  own-kv -18461.0..-18152.0 ms
+   kv-write         ran  63.9  ext  22 earlier-than-kv  22 with-lag-0   0 if-requeued  22 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1853.0..-1461.5 ms
+   rocksdb:high     ran  62.1  ext  19 earlier-than-kv  19 with-lag-0   0 if-requeued  19 short-turn   0 lag at wake   3000.0 clamped True  own-kv -461.9..-35.9 ms
+   main-dl          ran   1.6  ext   0
+   => a True b False c False
+918.489357 kv-read 639 wake wait 71.7 ms, deadline 1940015187149
+   rocksdb:low      ran  71.7  ext  13 earlier-than-kv  13 with-lag-0  13 if-requeued  13 short-turn   0 lag at wake   3000.0 clamped True  own-kv -18559.7..-18215.2 ms
+   kv-write         ran  71.7  ext  25 earlier-than-kv  25 with-lag-0   0 if-requeued  25 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1951.7..-1516.9 ms
+   rocksdb:high     ran  62.1  ext  19 earlier-than-kv  19 with-lag-0   0 if-requeued  19 short-turn   0 lag at wake   3000.0 clamped True  own-kv -560.6..-134.6 ms
+   kv-read          ran   7.3  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -73.6..-53.0 ms
+   main-dl          ran   1.6  ext   0
+   => a True b False c False
+918.568520 kv-read 640 slice wait 37.7 ms, deadline 1940697038113
+   rocksdb:low      ran  37.7  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   3000.0 clamped True  own-kv -18842.6..-18694.8 ms
+   kv-write         ran  37.7  ext  10 earlier-than-kv  10 with-lag-0   0 if-requeued  10 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2148.2..-2001.2 ms
+   kv-read          ran  32.5  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake    890.1 clamped True  own-kv -428.7..-337.0 ms
+   main-dl          ran   5.0  ext   0
+   => a True b False c False
+918.636731 kv-read 640 slice wait 10.2 ms, deadline 1940884460675
+   rocksdb:low      ran  10.2  ext   2 earlier-than-kv   2 with-lag-0   2 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -18719.2..-18708.5 ms
+   kv-write         ran  10.2  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   2581.2 clamped False  own-kv -2284.5..-2253.9 ms
+   kv-read          ran   6.3  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    822.2 clamped False  own-kv -539.7..-539.7 ms
+   rocksdb:high     ran   3.8  ext   0
+   => a True b False c False
+918.650719 kv-read 640 slice wait 17.0 ms, deadline 1940903355245
+   rocksdb:low      ran  17.0  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -18689.6..-18608.3 ms
+   kv-write         ran  12.4  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   2567.6 clamped False  own-kv -2252.8..-2209.8 ms
+   rocksdb:high     ran  11.2  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -48.2..-48.2 ms
+   kv-read          ran  10.3  ext   0
+   => a True b False c False
+918.828899 kv-read 640 slice wait 17.4 ms, deadline 1941395729279
+   kv-write         ran  17.4  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   2576.8 clamped False  own-kv -2202.2..-2096.2 ms
+   rocksdb:low      ran  15.1  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3.5..-3.5 ms
+   rocksdb:high     ran  11.5  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -23.1..-8.9 ms
+   kv-read          ran   7.9  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    909.7 clamped False  own-kv -566.1..-566.1 ms
+   => a True b True c False
+919.260821 kv-read 640 wake wait 58.1 ms, deadline 1947408442491
+   kv-read          ran  58.1  ext  11 earlier-than-kv  10 with-lag-0   0 if-requeued  10 short-turn   0 lag at wake   3000.0 clamped True  own-kv -455.3..1.2 ms
+   kv-write         ran  58.1  ext  12 earlier-than-kv  12 with-lag-0   0 if-requeued  12 short-turn   0 lag at wake   3000.0 clamped True  own-kv -998.7..-754.9 ms
+   rocksdb:high     ran  50.8  ext  14 earlier-than-kv  14 with-lag-0   0 if-requeued  14 short-turn   0 lag at wake   3000.0 clamped True  own-kv -384.2..-12.3 ms
+   rocksdb:low      ran   7.3  ext   0
+   => a False b False c False
+919.318879 kv-read 639 slice wait 126.2 ms, deadline 1949355997037
+   kv-write         ran 126.2  ext  27 earlier-than-kv  27 with-lag-0   0 if-requeued  27 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2686.1..-2061.4 ms
+   kv-read          ran 125.8  ext  24 earlier-than-kv  24 with-lag-0   0 if-requeued  24 short-turn   0 lag at wake   2525.2 clamped False  own-kv -1874.7..-1133.2 ms
+   rocksdb:high     ran 123.8  ext  28 earlier-than-kv  28 with-lag-0   0 if-requeued  28 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1940.3..-1346.3 ms
+   kworker/1:4      ran   2.4  ext   0
+   => a True b True c False
+919.444701 kv-read 640 slice wait 43.6 ms, deadline 1950276620948
+   kv-write         ran  43.6  ext  10 earlier-than-kv  10 with-lag-0   0 if-requeued  10 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2976.0..-2772.5 ms
+   rocksdb:low      ran  38.8  ext   7 earlier-than-kv   7 with-lag-0   0 if-requeued   7 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1122.7..-436.9 ms
+   kv-read          ran  18.9  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   1384.4 clamped False  own-kv -1031.8..-989.2 ms
+   batchburn        ran   8.5  ext   0
+   rocksdb:high     ran   6.9  ext   0
+   batchburn        ran   4.8  ext   0
+   batchburn        ran   4.7  ext   0
+   batchburn        ran   3.1  ext   0
+   => a True b True c False
+919.968323 kv-read 639 slice wait 10.0 ms, deadline 1958015118799
+   kv-read          ran  10.0  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   2997.7 clamped False  own-kv -2091.5..-2056.2 ms
+   kv-write         ran  10.0  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2037.4..-2004.9 ms
+   rocksdb:low      ran  10.0  ext   2 earlier-than-kv   2 with-lag-0   2 if-requeued   2 short-turn   0 lag at wake    309.1 clamped False  own-kv -2084.6..-2069.1 ms
+   => a True b False c False
+920.052224 kv-read 639 wake wait 29.3 ms, deadline 1960483255793
+   rocksdb:low      ran  29.3  ext   6 earlier-than-kv   6 with-lag-0   6 if-requeued   6 short-turn   0 lag at wake    309.1 clamped False  own-kv -4256.5..-4159.3 ms
+   kv-write         ran  24.8  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1932.3..-1736.4 ms
+   rocksdb:high     ran  19.6  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1965.1..-1965.1 ms
+   kv-read          ran  13.5  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1886.2..-1886.2 ms
+   => a True b False c False
+920.262612 kv-write 641 slice wait 37.0 ms, deadline 1964550342024
+   rocksdb:low      ran  35.9  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake    309.1 clamped False  own-kv -138.2..-23.9 ms
+   kv-read          ran  33.7  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake   1157.1 clamped False  own-kv -1039.4..-838.8 ms
+   rocksdb:high     ran  28.9  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -137.5..-68.9 ms
+   kv-read          ran  12.4  ext   0
+   => a True b True c False
+920.860791 kv-read 640 wake wait 11.1 ms, deadline 1980244192283
+   rocksdb:high     ran  11.1  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1443.9..-1359.4 ms
+   kv-write         ran  11.1  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1391.5..-1351.0 ms
+   kv-read          ran  10.6  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1473.6..-1473.6 ms
+   rcu_preempt      ran   0.4  ext   1 earlier-than-kv   0 with-lag-0   0 if-requeued   0 short-turn   0 lag at wake   1500.0 clamped True  own-kv 1.6..1.6 ms
+   => a True b True c False
+921.886443 kv-write 641 wake wait 10.1 ms, deadline 2009499315269
+   rocksdb:low      ran  10.1  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -10786.4..-10755.8 ms
+   kv-read          ran   9.8  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1809.5..-1770.9 ms
+   kv-read          ran   7.0  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1655.8 clamped False  own-kv -451.3..-451.3 ms
+   rocksdb:high     ran   3.1  ext   0
+   => a True b False c False
+922.516157 kv-read 639 slice wait 15.3 ms, deadline 2035053895831
+   rocksdb:low      ran  15.3  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12532.3..-12507.9 ms
+   kv-write         ran  15.1  ext   0
+   kv-read          ran   9.4  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2047.1..-2047.1 ms
+   rocksdb:high     ran   6.1  ext   0
+   => a True b False c False
+922.559613 kv-read 639 slice wait 12.6 ms, deadline 2035313454569
+   rocksdb:low      ran  12.6  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12633.4..-12566.0 ms
+   rocksdb:high     ran  10.1  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1137.8 clamped True  own-kv -23.3..-23.3 ms
+   kv-write         ran   9.3  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2141.1..-2089.0 ms
+   kv-read          ran   5.8  ext   0
+   => a True b False c False
+922.572307 kv-read 640 wake wait 12.2 ms, deadline 2035232202860
+   kv-read          ran  12.2  ext   0
+   rocksdb:low      ran  12.2  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12453.4..-12420.3 ms
+   kv-write         ran  10.5  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1980.5..-1921.5 ms
+   main-dl          ran   1.7  ext   0
+   => a True b False c False
+922.584514 kv-read 639 slice wait 16.8 ms, deadline 2035971767824
+   rocksdb:low      ran  16.8  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   3000.0 clamped True  own-kv -13170.2..-13084.8 ms
+   rocksdb:high     ran  15.8  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   1137.8 clamped True  own-kv -640.9..-594.0 ms
+   kv-read          ran  11.9  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake    890.1 clamped True  own-kv -713.2..-640.5 ms
+   kv-write         ran   3.2  ext   0
+   main-dl          ran   1.3  ext   0
+   => a True b False c False
+922.604384 kv-read 639 slice wait 27.1 ms, deadline 2035997066222
+   rocksdb:low      ran  27.1  ext   6 earlier-than-kv   6 with-lag-0   6 if-requeued   6 short-turn   0 lag at wake   3000.0 clamped True  own-kv -13086.1..-12995.4 ms
+   rocksdb:high     ran  24.0  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   1137.8 clamped True  own-kv -591.6..-523.8 ms
+   kv-write         ran  20.0  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake    400.2 clamped False  own-kv -161.4..-60.6 ms
+   kv-read          ran  10.1  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake    886.0 clamped False  own-kv -655.8..-625.3 ms
+   => a True b False c False
+922.644015 kv-read 639 slice wait 43.4 ms, deadline 2036122091442
+   rocksdb:low      ran  43.4  ext  12 earlier-than-kv  12 with-lag-0  12 if-requeued  12 short-turn   0 lag at wake   3000.0 clamped True  own-kv -13049.6..-12847.6 ms
+   rocksdb:high     ran  38.9  ext   6 earlier-than-kv   6 with-lag-0   0 if-requeued   6 short-turn   0 lag at wake   1137.8 clamped True  own-kv -556.2..-439.9 ms
+   kv-write         ran  31.4  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake    426.1 clamped False  own-kv -191.9..-18.2 ms
+   kv-read          ran  16.0  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake    917.3 clamped False  own-kv -755.8..-726.7 ms
+   => a True b False c False
+922.687418 kv-write 641 slice wait 21.1 ms, deadline 2036133790742
+   rocksdb:low      ran  21.1  ext   6 earlier-than-kv   6 with-lag-0   6 if-requeued   6 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12884.8..-12762.5 ms
+   rocksdb:high     ran  19.8  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   1137.8 clamped True  own-kv -415.6..-361.8 ms
+   kv-read          ran  19.0  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   1575.9 clamped False  own-kv -66.0..-31.0 ms
+   kv-read          ran   3.1  ext   0
+   => a True b False c False
+922.755708 kv-read 639 slice wait 10.1 ms, deadline 2036362111451
+   rocksdb:low      ran  10.1  ext   2 earlier-than-kv   2 with-lag-0   2 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12818.3..-12765.5 ms
+   rocksdb:high     ran  10.1  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1137.8 clamped True  own-kv -39.4..-39.4 ms
+   kv-write         ran   8.4  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    462.1 clamped False  own-kv -169.5..-169.5 ms
+   kv-read          ran   1.8  ext   0
+   => a True b False c False
+922.779989 kv-read 639 wake wait 11.1 ms, deadline 2036235942350
+   rocksdb:low      ran  11.1  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12598.1..-12574.8 ms
+   rocksdb:low      ran  11.1  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2531.7..-2508.4 ms
+   kv-write         ran   8.8  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    507.1 clamped False  own-kv -4.7..-4.7 ms
+   batchburn        ran   1.8  ext   0
+   => a True b False c False
+922.791299 kv-read 640 wake wait 13.9 ms, deadline 2035511409506
+   kv-read          ran  13.9  ext   0
+   rocksdb:low      ran  13.9  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -11832.7..-11757.6 ms
+   rocksdb:low      ran  13.9  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1717.3..-1651.8 ms
+   => a True b False c False
+922.803526 kv-write 641 wake wait 15.0 ms, deadline 2036203480944
+   rocksdb:low      ran  15.0  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12449.6..-12393.9 ms
+   rocksdb:low      ran  15.0  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2343.9..-2239.8 ms
+   kv-read          ran  13.4  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   1190.3 clamped False  own-kv -642.0..-613.4 ms
+   kv-read          ran   1.7  ext   0
+   => a True b False c False
+922.805218 kv-read 639 slice wait 47.0 ms, deadline 2036316037084
+   rocksdb:low      ran  47.0  ext  10 earlier-than-kv  10 with-lag-0  10 if-requeued  10 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12542.0..-12353.9 ms
+   rocksdb:low      ran  47.0  ext  13 earlier-than-kv  13 with-lag-0   0 if-requeued  13 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2426.3..-2153.2 ms
+   kv-read          ran  31.0  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake   1190.3 clamped False  own-kv -754.6..-638.0 ms
+   kv-write         ran  16.0  ext   0
+   => a True b False c False
+922.848520 kv-write 641 slice wait 11.8 ms, deadline 2036363843584
+   rocksdb:low      ran  11.8  ext   2 earlier-than-kv   2 with-lag-0   2 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12424.9..-12366.2 ms
+   rocksdb:low      ran  11.8  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2224.6..-2153.0 ms
+   kv-read          ran   6.2  ext   0
+   kv-read          ran   5.6  ext   0
+   => a True b False c False
+922.858452 kv-read 639 slice wait 15.7 ms, deadline 2036377986752
+   rocksdb:low      ran  15.7  ext   2 earlier-than-kv   2 with-lag-0   2 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12380.3..-12368.6 ms
+   rocksdb:low      ran  15.7  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2180.5..-2166.1 ms
+   kv-write         ran   9.5  ext   0
+   kv-read          ran   6.2  ext   0
+   => a True b False c False
+922.869787 kv-write 641 slice wait 16.0 ms, deadline 2036452470942
+   rocksdb:low      ran  16.0  ext   2 earlier-than-kv   2 with-lag-0   2 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12406.2..-12332.0 ms
+   rocksdb:low      ran  16.0  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2206.4..-2174.3 ms
+   kv-read          ran  10.3  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    438.8 clamped False  own-kv -44.3..-44.3 ms
+   kv-read          ran   5.8  ext   0
+   => a True b False c False
+922.890446 kv-write 641 slice wait 15.9 ms, deadline 2036498007176
+   rocksdb:low      ran  15.9  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12385.4..-12296.1 ms
+   rocksdb:low      ran  15.9  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2148.5..-2105.8 ms
+   kv-read          ran   9.2  ext   0
+   kv-read          ran   6.7  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1308.6 clamped False  own-kv -769.2..-769.2 ms
+   => a True b False c False
+922.899658 kv-read 639 slice wait 17.5 ms, deadline 2036558672292
+   rocksdb:low      ran  17.5  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12366.5..-12298.8 ms
+   rocksdb:low      ran  17.5  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2166.9..-2099.1 ms
+   kv-write         ran   9.2  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    535.9 clamped False  own-kv -25.1..-25.1 ms
+   kv-read          ran   8.3  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1308.6 clamped False  own-kv -829.9..-829.9 ms
+   => a True b False c False
+922.915475 kv-write 641 slice wait 20.5 ms, deadline 2036571962916
+   rocksdb:low      ran  20.5  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12326.3..-12230.1 ms
+   rocksdb:low      ran  20.5  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2126.6..-2019.7 ms
+   kv-read          ran  10.9  ext   0
+   kv-read          ran   9.6  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   1365.2 clamped False  own-kv -806.6..-770.1 ms
+   => a True b False c False
+922.928056 kv-read 639 slice wait 32.7 ms, deadline 2036653676495
+   rocksdb:low      ran  32.7  ext   7 earlier-than-kv   7 with-lag-0   7 if-requeued   7 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12332.0..-12199.5 ms
+   rocksdb:low      ran  32.7  ext   6 earlier-than-kv   6 with-lag-0   0 if-requeued   6 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2116.3..-2006.9 ms
+   kv-read          ran  16.4  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   1365.2 clamped False  own-kv -888.3..-812.3 ms
+   kv-write         ran  16.3  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake    535.9 clamped False  own-kv -86.4..-66.3 ms
+   => a True b False c False
+922.952287 kv-write 641 slice wait 24.1 ms, deadline 2036657265868
+   rocksdb:low      ran  24.1  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12205.0..-12122.6 ms
+   rocksdb:low      ran  24.1  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2010.5..-1925.6 ms
+   kv-read          ran  12.2  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   1386.2 clamped False  own-kv -848.6..-815.9 ms
+   kv-read          ran  11.9  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    438.8 clamped False  own-kv -9.9..-9.9 ms
+   => a True b False c False
+922.972655 kv-read 639 slice wait 31.5 ms, deadline 2036708243468
+   rocksdb:low      ran  31.5  ext   8 earlier-than-kv   8 with-lag-0   8 if-requeued   8 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12182.1..-12037.5 ms
+   rocksdb:low      ran  31.5  ext   7 earlier-than-kv   7 with-lag-0   0 if-requeued   7 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1985.2..-1854.7 ms
+   kv-write         ran  16.2  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    535.9 clamped False  own-kv -56.6..-56.6 ms
+   kv-read          ran  15.3  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   1414.8 clamped False  own-kv -869.6..-822.6 ms
+   => a True b False c False
+922.996573 kv-write 641 slice wait 20.2 ms, deadline 2036735296926
+   rocksdb:low      ran  20.2  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12090.0..-12003.4 ms
+   rocksdb:low      ran  20.2  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1904.1..-1813.7 ms
+   kv-read          ran  11.0  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1459.3 clamped False  own-kv -849.7..-849.7 ms
+   kv-read          ran   9.0  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake    438.8 clamped False  own-kv -53.5..-32.1 ms
+   => a True b False c False
+923.013158 kv-read 639 slice wait 73.7 ms, deadline 2037155381870
+   rocksdb:low      ran  73.7  ext  13 earlier-than-kv  13 with-lag-0   0 if-requeued  13 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2233.8..-1929.9 ms
+   rocksdb:low      ran  73.4  ext  17 earlier-than-kv  17 with-lag-0  17 if-requeued  17 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12423.5..-12107.7 ms
+   python3          ran  33.9  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake    751.0 clamped True  own-kv -513.0..-461.1 ms
+   kv-read          ran  27.7  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   1422.2 clamped True  own-kv -1134.7..-1054.8 ms
+   kv-write         ran   7.6  ext   0
+   rcu_preempt      ran   4.3  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1500.0 clamped True  own-kv -1274.0..-1274.0 ms
+   => a True b False c False
+923.024334 kv-write 641 slice wait 66.1 ms, deadline 2037178653296
+   rocksdb:low      ran  66.1  ext  13 earlier-than-kv  13 with-lag-0   0 if-requeued  13 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2211.6..-1917.2 ms
+   rocksdb:low      ran  62.3  ext  15 earlier-than-kv  15 with-lag-0  15 if-requeued  15 short-turn   0 lag at wake   3000.0 clamped True  own-kv -12395.8..-12131.0 ms
+   python3          ran  33.9  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake    751.0 clamped True  own-kv -536.2..-484.4 ms
+   kv-read          ran  27.8  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   1422.2 clamped True  own-kv -1157.9..-355.0 ms
+   rcu_preempt      ran   4.2  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1500.0 clamped True  own-kv -1297.3..-1297.3 ms
+   kv-read          ran   3.6  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    438.8 clamped False  own-kv -4.5..-4.5 ms
+   => a True b False c False
+923.975620 kv-read 640 slice wait 12.3 ms, deadline 2048934455706
+   rocksdb:low      ran  12.3  ext   2 earlier-than-kv   2 with-lag-0   2 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -5406.0..-5382.0 ms
+   kv-write         ran  11.3  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2535.6..-2535.6 ms
+   rocksdb:low      ran   7.0  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -358.1..-358.1 ms
+   kv-read          ran   5.4  ext   0
+   => a True b False c False
+924.036332 kv-read 640 wake wait 11.4 ms, deadline 2048933777804
+   kv-write         ran  11.4  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   2985.5 clamped False  own-kv -2379.4..-2306.9 ms
+   rocksdb:low      ran  11.4  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   3000.0 clamped True  own-kv -5171.9..-5126.4 ms
+   rocksdb:high     ran   8.0  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   2871.6 clamped False  own-kv -2262.3..-2235.1 ms
+   rocksdb:low      ran   3.4  ext   0
+   => a True b False c False
+924.056783 kv-read 640 wake wait 29.0 ms, deadline 2048938602128
+   rocksdb:low      ran  29.0  ext   7 earlier-than-kv   7 with-lag-0   0 if-requeued   7 short-turn   0 lag at wake   1975.4 clamped True  own-kv -1333.2..-1074.8 ms
+   kv-write         ran  21.7  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   2985.5 clamped False  own-kv -2231.4..-2151.6 ms
+   rocksdb:high     ran  17.0  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   2871.6 clamped False  own-kv -2144.7..-105.7 ms
+   kv-read          ran  14.4  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   1713.8 clamped False  own-kv -1011.0..-972.5 ms
+   python3          ran   4.7  ext   0
+   => a True b True c False
+925.027610 kv-write 641 slice wait 19.8 ms, deadline 2062202158042
+   kv-read          ran  19.8  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake   2662.8 clamped False  own-kv -1794.9..-1665.5 ms
+   rocksdb:high     ran  19.8  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2736.2..-2636.9 ms
+   kv-read          ran  14.5  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   1602.5 clamped False  own-kv -650.9..-560.5 ms
+   rocksdb:low      ran   4.7  ext   0
+   => a True b True c False
+925.056727 kv-write 641 slice wait 11.3 ms, deadline 2062339431179
+   rocksdb:low      ran  11.3  ext   0
+   rocksdb:high     ran  11.3  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2756.4..-2728.0 ms
+   kv-read          ran   5.7  ext   0
+   kv-read          ran   5.6  ext   0
+   => a True b True c False
+925.071483 kv-write 641 slice wait 21.6 ms, deadline 2062946576375
+   rocksdb:high     ran  21.6  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3248.3..-3188.7 ms
+   kv-read          ran  21.3  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   1602.0 clamped False  own-kv -891.4..-765.8 ms
+   rocksdb:low      ran  10.8  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1975.4 clamped True  own-kv -44.9..-44.9 ms
+   kv-read          ran   5.8  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    746.6 clamped False  own-kv -483.9..-483.9 ms
+   python3          ran   4.7  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1440.0 clamped True  own-kv -1186.2..-1186.2 ms
+   => a True b False c False
+925.555550 kv-write 641 wake wait 12.3 ms, deadline 2083794846063
+   rocksdb:low      ran  12.3  ext   2 earlier-than-kv   2 with-lag-0   1 if-requeued   2 short-turn   0 lag at wake   1975.4 clamped True  own-kv -2007.5..-1942.7 ms
+   kv-read          ran  12.3  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -552.7..-491.6 ms
+   kv-read          ran  12.3  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -520.3..-520.3 ms
+   => a True b False c False
+925.579761 kv-read 639 slice wait 22.1 ms, deadline 2085390051911
+   rocksdb:low      ran  22.1  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   1975.4 clamped True  own-kv -3460.6..-3413.0 ms
+   kv-read          ran  22.1  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2079.0..-1972.8 ms
+   kv-write         ran  17.1  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   2407.7 clamped False  own-kv -1475.6..-1386.2 ms
+   main-dl          ran   3.3  ext   0
+   main-dl          ran   1.7  ext   0
+   => a True b False c False
+925.635784 kv-read 640 wake wait 30.6 ms, deadline 2085935417802
+   rocksdb:low      ran  30.6  ext   7 earlier-than-kv   7 with-lag-0   7 if-requeued   7 short-turn   0 lag at wake   1975.4 clamped True  own-kv -3691.5..-3584.1 ms
+   kv-write         ran  29.2  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   1493.9 clamped True  own-kv -805.7..-613.6 ms
+   rocksdb:high     ran  28.6  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake    860.1 clamped True  own-kv -247.6..-198.6 ms
+   main-dl          ran   1.8  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1017.5 clamped False  own-kv -560.7..-560.7 ms
+   rocksdb:low      ran   1.3  ext   0
+   => a True b False c False
+925.605291 kv-read 639 slice wait 83.2 ms, deadline 2086115007297
+   rocksdb:low      ran  83.2  ext  19 earlier-than-kv  19 with-lag-0  19 if-requeued  19 short-turn   0 lag at wake   1975.4 clamped True  own-kv -4096.6..-3656.3 ms
+   kv-write         ran  71.3  ext   9 earlier-than-kv   9 with-lag-0   0 if-requeued   9 short-turn   0 lag at wake   1493.9 clamped True  own-kv -1258.3..-793.2 ms
+   kv-read          ran  46.2  ext   8 earlier-than-kv   8 with-lag-0   0 if-requeued   8 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2634.9..-22.5 ms
+   rocksdb:high     ran  44.8  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake    860.1 clamped True  own-kv -558.2..-273.0 ms
+   main-dl          ran   2.1  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1017.5 clamped False  own-kv -740.3..-740.3 ms
+   rocksdb:low      ran   1.3  ext   0
+   => a True b False c False
+925.732638 kv-read 640 slice wait 12.9 ms, deadline 2086264169654
+   rocksdb:low      ran  12.9  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   1975.4 clamped True  own-kv -3578.0..-3526.0 ms
+   rocksdb:high     ran  12.9  ext   0
+   kv-write         ran  12.9  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   1279.8 clamped False  own-kv -746.6..-701.7 ms
+   => a True b False c False
+925.717656 kv-read 639 slice wait 34.8 ms, deadline 2086323200952
+   rocksdb:low      ran  34.8  ext   9 earlier-than-kv   9 with-lag-0   9 if-requeued   9 short-turn   0 lag at wake   1975.4 clamped True  own-kv -3712.7..-3544.6 ms
+   kv-write         ran  34.8  ext   7 earlier-than-kv   7 with-lag-0   0 if-requeued   7 short-turn   0 lag at wake   1279.8 clamped False  own-kv -961.8..-678.7 ms
+   kv-read          ran  22.0  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake    474.1 clamped False  own-kv -143.2..-102.3 ms
+   rocksdb:high     ran  12.9  ext   0
+   => a True b False c False
+925.767702 kv-read 640 slice wait 13.4 ms, deadline 2086403189834
+   rocksdb:low      ran  13.4  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   1975.4 clamped True  own-kv -3548.3..-3492.9 ms
+   kv-read          ran  10.2  ext   0
+   rocksdb:high     ran   9.1  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    860.1 clamped True  own-kv -48.0..-48.0 ms
+   kv-write         ran   7.4  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1232.0 clamped False  own-kv -848.4..-848.4 ms
+   => a True b False c False
+925.797475 kv-read 640 slice wait 10.2 ms, deadline 2086470864350
+   rocksdb:low      ran  10.2  ext   1 earlier-than-kv   1 with-lag-0   1 if-requeued   1 short-turn   0 lag at wake   1975.4 clamped True  own-kv -3481.8..-3481.8 ms
+   rocksdb:high     ran   9.7  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake    860.1 clamped True  own-kv -20.3..-20.3 ms
+   kv-read          ran   6.1  ext   0
+   kv-write         ran   4.6  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1269.2 clamped False  own-kv -875.4..-875.4 ms
+   => a True b False c False
+930.420834 kv-read 640 wake wait 10.8 ms, deadline 2335834974980
+   rocksdb:low      ran  10.8  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   1975.4 clamped True  own-kv -12952.8..-12923.6 ms
+   rocksdb:high     ran   9.9  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1442.7..-1382.2 ms
+   kv-write         ran   7.1  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1454.2..-1423.6 ms
+   kv-read          ran   4.0  ext   0
+   => a True b False c False
+930.736667 kv-read 640 slice wait 10.3 ms, deadline 2338899036133
+   rocksdb:low      ran  10.3  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   1975.8 clamped False  own-kv -983.2..-958.0 ms
+   rocksdb:low      ran  10.3  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   1975.4 clamped True  own-kv -14730.4..-14704.9 ms
+   kv-write         ran   5.6  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1094.3 clamped False  own-kv -446.3..-446.3 ms
+   kv-read          ran   4.7  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1562.3 clamped False  own-kv -923.3..-923.3 ms
+   => a True b False c False
+936.326455 kv-read 639 slice wait 10.0 ms, deadline 2629878313318
+   rocksdb:low      ran  10.0  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   1975.4 clamped True  own-kv -1517.0..-1488.8 ms
+   batchburn        ran  10.0  ext   0
+   kv-write         ran   5.1  ext   0
+   kv-read          ran   5.0  ext   0
+   => a True b True c False
+936.800786 kv-read 640 slice wait 11.3 ms, deadline 2652351503595
+   rocksdb:low      ran  11.3  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   1975.4 clamped True  own-kv -22648.1..-22562.5 ms
+   rocksdb:high     ran  11.3  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   2133.6 clamped True  own-kv -319.7..-224.8 ms
+   kv-write         ran   7.4  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1476.9..-1449.4 ms
+   kv-read          ran   3.8  ext   0
+   => a True b False c False
+936.804597 kv-read 639 slice wait 14.5 ms, deadline 2652378313961
+   rocksdb:low      ran  14.5  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   1975.4 clamped True  own-kv -22619.3..-22561.1 ms
+   rocksdb:high     ran  14.5  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake   2133.6 clamped True  own-kv -317.1..-192.1 ms
+   kv-write         ran  11.0  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1503.7..-1469.4 ms
+   kv-read          ran   3.4  ext   0
+   => a True b False c False
+937.640851 kv-read 640 wake wait 11.0 ms, deadline 2704803628701
+   rocksdb:high     ran  11.0  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   1912.1 clamped True  own-kv -1440.8..-1385.0 ms
+   rocksdb:low      ran  11.0  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   1975.4 clamped True  own-kv -8303.0..-8250.0 ms
+   kv-write         ran   4.9  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   1186.8 clamped True  own-kv -57.4..-57.4 ms
+   kv-read          ran   4.5  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -1870.9..-1870.9 ms
+   main-dl          ran   1.7  ext   0
+   => a True b False c False
+937.649423 kv-read 639 wake wait 10.5 ms, deadline 2704880037816
+   rocksdb:high     ran  10.5  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   1912.1 clamped True  own-kv -1486.7..-1418.7 ms
+   rocksdb:low      ran  10.5  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   1975.4 clamped True  own-kv -8350.7..-8288.9 ms
+   kv-read          ran   8.0  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake   1106.2 clamped True  own-kv -49.5..-27.5 ms
+   kv-write         ran   2.5  ext   0
+   => a True b False c False
+937.660847 kv-read 640 wake wait 42.0 ms, deadline 2705039539418
+   rocksdb:high     ran  42.0  ext  16 earlier-than-kv  16 with-lag-0   0 if-requeued  16 short-turn   0 lag at wake   1912.1 clamped True  own-kv -1563.4..-1366.0 ms
+   rocksdb:low      ran  42.0  ext  16 earlier-than-kv  16 with-lag-0  16 if-requeued  16 short-turn   0 lag at wake   1975.4 clamped True  own-kv -8433.7..-8231.1 ms
+   kv-write         ran  16.5  ext   0
+   kv-read          ran  16.0  ext   0
+   main-dl          ran   9.5  ext   0
+   => a True b False c False
+937.703397 kv-read 640 slice wait 13.4 ms, deadline 2705085465763
+   rocksdb:high     ran  13.4  ext   5 earlier-than-kv   5 with-lag-0   0 if-requeued   5 short-turn   0 lag at wake   1912.1 clamped True  own-kv -1395.1..-1299.9 ms
+   rocksdb:low      ran  13.4  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   1975.4 clamped True  own-kv -8261.3..-8165.0 ms
+   kv-write         ran   5.2  ext   0
+   kv-read          ran   4.9  ext   0
+   main-dl          ran   3.1  ext   0
+   => a True b False c False
+937.716612 kv-write 641 slice wait 11.9 ms, deadline 2705603428304
+   rocksdb:low      ran  11.9  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   1975.4 clamped True  own-kv -8705.9..-8659.7 ms
+   kv-read          ran  11.4  ext   2 earlier-than-kv   2 with-lag-0   0 if-requeued   2 short-turn   0 lag at wake    890.1 clamped True  own-kv -443.4..-415.4 ms
+   rocksdb:low      ran   5.5  ext   0
+   kv-read          ran   5.0  ext   1 earlier-than-kv   0 with-lag-0   0 if-requeued   0 short-turn   1 lag at wake   1038.4 clamped True  own-kv 23.9..23.9 ms
+   => a False b False c False
+940.784545 kv-read 639 slice wait 12.2 ms, deadline 2865332000094
+   rocksdb:low      ran  12.2  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   1975.4 clamped True  own-kv -9096.4..-9050.7 ms
+   rocksdb:high     ran  12.2  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   2133.6 clamped True  own-kv -468.3..-376.3 ms
+   kv-read          ran   7.0  ext   0
+   kv-write         ran   5.2  ext   0
+   => a True b False c False
+940.800484 kv-read 639 slice wait 10.4 ms, deadline 2865368067152
+   rocksdb:low      ran  10.4  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   1975.4 clamped True  own-kv -9081.1..-9055.3 ms
+   rocksdb:high     ran  10.4  ext   3 earlier-than-kv   3 with-lag-0   0 if-requeued   3 short-turn   0 lag at wake   2133.6 clamped True  own-kv -377.2..-351.6 ms
+   kv-read          ran   5.7  ext   0
+   kv-write         ran   4.7  ext   0
+   => a True b False c False
+940.831303 kv-read 639 slice wait 14.2 ms, deadline 2866093209910
+   rocksdb:low      ran  14.2  ext   4 earlier-than-kv   4 with-lag-0   4 if-requeued   4 short-turn   0 lag at wake   1975.4 clamped True  own-kv -9636.7..-9593.0 ms
+   rocksdb:high     ran  14.1  ext   4 earlier-than-kv   4 with-lag-0   0 if-requeued   4 short-turn   0 lag at wake   2133.6 clamped True  own-kv -939.4..-892.1 ms
+   kv-read          ran   7.7  ext   0
+   kv-write         ran   6.6  ext   0
+   => a True b False c False
+942.492530 kv-write 641 slice wait 14.1 ms, deadline 2966608978174
+   rocksdb:low      ran  14.1  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   1975.4 clamped True  own-kv -17729.8..-17665.2 ms
+   rocksdb:high     ran  14.1  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   1980.9 clamped False  own-kv -4190.9..-4120.5 ms
+   kv-read          ran   8.5  ext   0
+   kv-read          ran   5.6  ext   0
+   => a True b False c False
+954.054551 kv-write 641 slice wait 14.2 ms, deadline 3568548093211
+   rocksdb:low      ran  14.2  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3410.3..-3352.0 ms
+   rocksdb:low      ran  14.2  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -5200.3..-5139.7 ms
+   kv-read          ran   8.0  ext   0
+   kv-read          ran   6.2  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -15.0..-15.0 ms
+   => a True b False c False
+954.074580 kv-write 641 slice wait 10.4 ms, deadline 3568638455929
+   rocksdb:low      ran  10.4  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -3420.1..-3369.7 ms
+   rocksdb:low      ran  10.4  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -5210.0..-5157.1 ms
+   kv-read          ran   7.0  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -15.2..-15.2 ms
+   kv-read          ran   3.5  ext   0
+   => a True b False c False
+954.100652 kv-write 641 slice wait 17.3 ms, deadline 3570757052231
+   rocksdb:low      ran  17.3  ext   5 earlier-than-kv   5 with-lag-0   5 if-requeued   5 short-turn   0 lag at wake   3000.0 clamped True  own-kv -5401.8..-5340.6 ms
+   rocksdb:low      ran  17.3  ext   6 earlier-than-kv   6 with-lag-0   6 if-requeued   6 short-turn   0 lag at wake   3000.0 clamped True  own-kv -7194.1..-7121.1 ms
+   kv-read          ran   9.8  ext   1 earlier-than-kv   1 with-lag-0   0 if-requeued   1 short-turn   0 lag at wake   3000.0 clamped True  own-kv -2073.8..-2073.8 ms
+   kv-read          ran   7.2  ext   0
+   => a True b False c False
+954.113531 kv-read 639 slice wait 10.7 ms, deadline 3570842228365
+   rocksdb:low      ran  10.7  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -5451.6..-5397.5 ms
+   rocksdb:low      ran  10.7  ext   3 earlier-than-kv   3 with-lag-0   3 if-requeued   3 short-turn   0 lag at wake   3000.0 clamped True  own-kv -7231.8..-7178.4 ms
+   kv-read          ran   6.8  ext   0
+   kv-write         ran   3.7  ext   0
+   => a True b False c False
+waits 85 a 83 a and b 9 a and c (requeue clamp) 0

@@ -1,0 +1,11 @@
+QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements
+QEMU 8.2.2 on 4 host CPUs, guest kernel 7.0.0-56-generic, EEVDF, traced, 20 s per run. 3cpu: 3 vCPUs, 6 batch processes; 4cpu: 4 vCPUs, 8 batch processes
+
+3cpu-1: 3997 timer lateness p50/p90/p99 0.16/0.29/0.73 ms | wakeup->run 0.24/0.34/0.56 ms
+   resp p50 | p99 | p99.9 | wake p99 us: 2,584 | 5,256 | 8,914 | 1,228 
+4cpu-1: 3926 timer lateness p50/p90/p99 0.20/2.64/5.71 ms | wakeup->run 0.32/0.72/1.60 ms
+   resp p50 | p99 | p99.9 | wake p99 us: 3,713 | 11,251 | 19,372 | 6,241 
+3cpu-2: 3982 timer lateness p50/p90/p99 0.16/0.34/0.98 ms | wakeup->run 0.25/0.35/0.90 ms
+   resp p50 | p99 | p99.9 | wake p99 us: 2,852 | 6,403 | 10,863 | 1,807 
+4cpu-2: 3965 timer lateness p50/p90/p99 0.16/2.50/6.13 ms | wakeup->run 0.29/0.49/1.25 ms
+   resp p50 | p99 | p99.9 | wake p99 us: 3,341 | 9,699 | 13,299 | 6,508 

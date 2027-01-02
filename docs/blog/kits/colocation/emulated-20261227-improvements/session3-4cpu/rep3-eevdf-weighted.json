@@ -1,0 +1,52 @@
+{
+ "arm": "eevdf-weighted",
+ "valid": true,
+ "invalid_reasons": [],
+ "smoke": false,
+ "scx_before": {
+  "state": "disabled",
+  "ops": "",
+  "enable_seq": "16",
+  "nr_rejected": "0"
+ },
+ "loadavg": "7.33 7.21 6.19 1/112 2033",
+ "workload": {
+  "service": {
+   "expected": 12000,
+   "completed": 12000,
+   "wake": {
+    "count": 12000,
+    "p50_us": 242.618,
+    "p90_us": 3155.609,
+    "p99_us": 5786.577,
+    "p999_us": 6042.939,
+    "max_us": 8897.786,
+    "mean_us": 799.208
+   },
+   "resp": {
+    "count": 12000,
+    "p50_us": 2516.105,
+    "p90_us": 5322.118,
+    "p99_us": 8211.583,
+    "p999_us": 10182.205,
+    "max_us": 12900.472,
+    "mean_us": 3128.739
+   }
+  },
+  "batch": {
+   "procs": 8,
+   "units": 206529,
+   "units_per_s": 3442.15,
+   "proc_min_units": 23970,
+   "proc_max_units": 28008
+  }
+ },
+ "scx_after": {
+  "state": "disabled",
+  "ops": "",
+  "enable_seq": "16",
+  "nr_rejected": "0"
+ },
+ "notes": [],
+ "rep": 3
+}

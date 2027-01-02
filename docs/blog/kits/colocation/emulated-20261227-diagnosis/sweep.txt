@@ -1,0 +1,26 @@
+QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements
+QEMU 8.2.2, 4 vCPUs, guest kernel 7.0.0-56-generic. Unmodified Gthulhu build, 30 s per run, 3 repetitions, ms.
+s5/s20: policy slice 5/20 ms at priority 1; 1thr: one service thread instead of two; p10: priority 10 (no preemption), slice 5 ms
+
+A-eevdf-1      p50   3.17 p99   10.44 p99.9   21.79 | wake p99    5.81 | stalled>2ms after start  0.88% | cpu>5ms  4.1% | shared CPU   3% | batch 2,913
+A-eevdf-2      p50   2.95 p99    8.56 p99.9   13.03 | wake p99    5.48 | stalled>2ms after start  0.15% | cpu>5ms  0.7% | shared CPU   1% | batch 3,130
+A-eevdf-3      p50   4.49 p99   19.88 p99.9   36.00 | wake p99   11.52 | stalled>2ms after start  2.10% | cpu>5ms 15.8% | shared CPU   4% | batch 2,328
+A-p10-1        p50   4.33 p99   11.60 p99.9   16.53 | wake p99    7.18 | stalled>2ms after start  0.70% | cpu>5ms  2.8% | shared CPU  17% | batch 2,802
+A-p10-2        p50   4.70 p99   12.72 p99.9   43.53 | wake p99    7.38 | stalled>2ms after start  1.27% | cpu>5ms  3.5% | shared CPU  14% | batch 2,582
+A-p10-3        p50   4.49 p99   12.57 p99.9   17.12 | wake p99    7.02 | stalled>2ms after start  1.20% | cpu>5ms  5.6% | shared CPU  15% | batch 2,632
+A-s20-1        p50   3.90 p99   13.50 p99.9   29.51 | wake p99    9.13 | stalled>2ms after start  0.08% | cpu>5ms  1.9% | shared CPU 100% | batch 2,875
+A-s20-1thr-1   p50   3.14 p99    8.84 p99.9   13.93 | wake p99    5.88 | stalled>2ms after start  0.00% | cpu>5ms  3.0% | shared CPU   -  | batch 3,017
+A-s20-1thr-2   p50   2.62 p99    6.88 p99.9    8.91 | wake p99    4.44 | stalled>2ms after start  0.00% | cpu>5ms  0.1% | shared CPU   -  | batch 3,482
+A-s20-1thr-3   p50   2.74 p99    8.07 p99.9   10.29 | wake p99    5.48 | stalled>2ms after start  0.03% | cpu>5ms  1.1% | shared CPU   -  | batch 4,291
+A-s20-2        p50   3.63 p99   11.76 p99.9   15.91 | wake p99    8.31 | stalled>2ms after start  0.00% | cpu>5ms  0.7% | shared CPU 100% | batch 3,107
+A-s20-3        p50   3.57 p99    9.71 p99.9   12.74 | wake p99    6.06 | stalled>2ms after start  0.03% | cpu>5ms  7.0% | shared CPU   0% | batch 2,585
+A-s5-1         p50   2.69 p99    9.16 p99.9   31.32 | wake p99    5.70 | stalled>2ms after start  0.60% | cpu>5ms  0.7% | shared CPU   0% | batch 3,139
+A-s5-1thr-1    p50   3.40 p99   58.99 p99.9   97.22 | wake p99   49.06 | stalled>2ms after start  3.67% | cpu>5ms  3.8% | shared CPU   -  | batch 3,007
+A-s5-1thr-2    p50   3.00 p99   11.77 p99.9   24.52 | wake p99    5.75 | stalled>2ms after start  0.80% | cpu>5ms  0.7% | shared CPU   -  | batch 3,232
+A-s5-1thr-3    p50   3.48 p99   23.13 p99.9   41.84 | wake p99   14.05 | stalled>2ms after start  4.60% | cpu>5ms  5.5% | shared CPU   -  | batch 2,778
+A-s5-2         p50   2.79 p99    8.57 p99.9   16.23 | wake p99    5.56 | stalled>2ms after start  0.37% | cpu>5ms  0.6% | shared CPU   0% | batch 3,040
+A-s5-3         p50   3.67 p99   23.34 p99.9   36.97 | wake p99   13.38 | stalled>2ms after start  5.38% | cpu>5ms  7.6% | shared CPU   0% | batch 2,535
+
+From a first attempt, stopped by a scratch-script bug after these two runs:
+A-eevdf-1      p50   3.52 p99    9.62 p99.9   14.53 | wake p99    5.65 | stalled>2ms after start  0.65% | cpu>5ms  3.5% | shared CPU   2% | batch 2,404
+A-s5-1         p50   3.19 p99  209.72 p99.9  290.14 | wake p99  199.77 | stalled>2ms after start  4.75% | cpu>5ms  5.2% | shared CPU   0% | batch 2,692

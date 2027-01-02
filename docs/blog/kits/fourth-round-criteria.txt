@@ -1,0 +1,44 @@
+QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements
+common/r3crit.py on the sessions of qumun#35, fourth round. Criteria 3 and 9 are in rocksdb/emulated-20261231-review-fixes-35/diagnosis/preempt.txt
+
+500 runs, 0 invalid
+
+== kernel mode
+MET  1 rocksdb p99.9 vs eevdf-weighted, no policy, <= +10%
+      3 -47.1%, 4 -32.4%
+MISS 2 rocksdb p99.9 at least 10% below before, 3 vCPUs: 6 of 10 (median -15.5%; 4 vCPUs -10.6%)
+MISS 4 batch vs eevdf-weighted, no policy, >= -10%
+      game-server/3 -1.7%, game-server/4 -17.1% <-, game-streaming/3 +3.4%, game-streaming/4 -4.9%, rocksdb/3 -1.2%, rocksdb/4 -4.9%
+MISS 4 batch vs eevdf-weighted, policy, >= -10%
+      game-server/3 -10.6% <-, game-server/4 -4.9%, game-streaming/3 +7.2%, game-streaming/4 +0.8%, rocksdb/3 +9.6%, rocksdb/4 -2.7%
+MET  5 batch, colocation, no policy, >= -3%
+      3 -2.0%, 4 +2.2%
+MET  5 batch, colocation, policy, >= -3%
+      3 -2.5%, 4 +1.8%
+MET  6 helpers vs eevdf-weighted, no policy, >= -5%
+      game-server/3 +6.4%, game-server/4 -0.6%, game-streaming/3 +2.7%, game-streaming/4 -0.3%
+MISS 6 helpers vs eevdf-weighted, policy, >= -5%
+      game-server/3 -1.2%, game-server/4 -1.1%, game-streaming/3 -1.1%, game-streaming/4 -5.5% <-
+MISS 7 primary p99 with a policy vs before-boost, <= +10%
+      game-server/3 +10.5% <-, game-server/4 +3.6%, game-streaming/3 +5.9%, game-streaming/4 -4.1%, rocksdb/3 -9.9%, rocksdb/4 -1.5%, colocation/3 -8.5%, colocation/4 -9.1%
+MET  8 overruns without a policy, max 1.654%
+
+== user mode, the same numbers (no criteria were set)
+MISS 1 rocksdb p99.9 vs eevdf-weighted, no policy, <= +10%
+      3 +6.7%, 4 +14.1% <-
+MET  2 rocksdb p99.9 at least 10% below before-user, 3 vCPUs: 10 of 10 (median -86.4%; 4 vCPUs -86.7%)
+MISS 4 batch vs eevdf-weighted, no policy, >= -10%
+      game-server/3 -37.9% <-, game-server/4 -29.3% <-, game-streaming/3 -23.2% <-, game-streaming/4 -31.6% <-, rocksdb/3 -40.6% <-, rocksdb/4 -36.2% <-
+MISS 4 batch vs eevdf-weighted, policy, >= -10%
+      game-server/3 -44.1% <-, game-server/4 -33.9% <-, game-streaming/3 -42.0% <-, game-streaming/4 -36.4% <-, rocksdb/3 -49.4% <-, rocksdb/4 -34.2% <-
+MISS 5 batch, colocation, no policy, >= -3%
+      3 -25.7% <-, 4 -17.7% <-
+MISS 5 batch, colocation, policy, >= -3%
+      3 -29.2% <-, 4 -20.6% <-
+MISS 6 helpers vs eevdf-weighted, no policy, >= -5%
+      game-server/3 -15.2% <-, game-server/4 -10.1% <-, game-streaming/3 -16.2% <-, game-streaming/4 -14.6% <-
+MISS 6 helpers vs eevdf-weighted, policy, >= -5%
+      game-server/3 -16.2% <-, game-server/4 -13.0% <-, game-streaming/3 -2.5%, game-streaming/4 -7.6% <-
+MET  7 primary p99 with a policy vs before-user-boost, <= +10%
+      game-server/3 -7.9%, game-server/4 -5.8%, game-streaming/3 -36.1%, game-streaming/4 -23.5%, rocksdb/3 -22.3%, rocksdb/4 -34.0%, colocation/3 -93.4%, colocation/4 -90.3%
+MET  8 overruns without a policy, max 17.839%

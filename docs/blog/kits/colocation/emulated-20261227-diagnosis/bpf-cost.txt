@@ -1,0 +1,14 @@
+QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements
+QEMU 8.2.2, 3 vCPUs, guest kernel 7.0.0-56-generic, fixed build, kernel.bpf_stats_enabled=1, 12 s window, one run each
+
+gthulhu-kernel-boost
+  goland_enqueue: 1036/s, 44.3 us each, 1.5% of the machine
+  goland_dispatch: 823/s, 54.0 us each, 1.5% of the machine
+  goland_running: 1039/s, 14.5 us each, 0.5% of the machine
+  goland_select_cpu: 552/s, 21.8 us each, 0.4% of the machine
+  goland_tick: 2998/s, 3.5 us each, 0.3% of the machine
+  goland_stopping: 1039/s, 5.7 us each, 0.2% of the machine
+  goland_runnable: 564/s, 9.3 us each, 0.2% of the machine
+  all BPF programs: 4.6% of the machine
+gthulhu-kernel (no policy)
+  all BPF programs: 3.9% of the machine

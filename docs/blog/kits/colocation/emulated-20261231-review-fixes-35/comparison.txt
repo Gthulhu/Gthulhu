@@ -1,0 +1,62 @@
+QEMU TCG emulated environment, relative comparison only — absolute values are not bare-metal measurements
+Median change; (n/m lower) counts repetitions. 3 = 3 vCPUs, 4 = 4 vCPUs
+
+gthulhu-kernel against eevdf-weighted
+  colocation/3: p99 +19.2% (1/5 lower), p99.9 +15.5%, helpers -, batch -2.0%
+  colocation/4: p99 +2.0% (3/5 lower), p99.9 +4.6%, helpers -, batch +2.2%
+    => INCONCLUSIVE: loses, tie
+
+gthulhu-kernel-boost against eevdf-weighted
+  colocation/3: p99 +11.9% (2/5 lower), p99.9 -9.2%, helpers -, batch -2.5%
+  colocation/4: p99 -3.0% (3/5 lower), p99.9 -0.5%, helpers -, batch +1.8%
+    => TIE
+
+gthulhu-kernel against before
+  colocation/3: p99 +7.7% (3/5 lower), p99.9 +11.3%, helpers -, batch -1.2%
+  colocation/4: p99 -7.5% (5/5 lower), p99.9 -7.9%, helpers -, batch +2.2%
+    => TIE
+
+gthulhu-kernel-boost against before-boost
+  colocation/3: p99 -8.5% (2/5 lower), p99.9 -14.5%, helpers -, batch +1.7%
+  colocation/4: p99 -9.1% (5/5 lower), p99.9 -10.7%, helpers -, batch +2.9%
+    => TIE
+
+gthulhu-kernel against equal-only
+  colocation/3: p99 -4.4% (3/5 lower), p99.9 +4.3%, helpers -, batch +0.2%
+  colocation/4: p99 -6.7% (4/5 lower), p99.9 -2.2%, helpers -, batch +2.4%
+    => TIE
+
+equal-only against before
+  colocation/3: p99 +12.7% (3/5 lower), p99.9 +6.7%, helpers -, batch -1.3%
+  colocation/4: p99 -0.8% (3/5 lower), p99.9 -5.9%, helpers -, batch -0.2%
+    => TIE
+
+gthulhu-user against before-user
+  colocation/3: p99 -98.2% (5/5 lower), p99.9 -97.4%, helpers -, batch +3.7%
+  colocation/4: p99 -92.7% (5/5 lower), p99.9 -92.2%, helpers -, batch +4.2%
+    => BEATS
+
+gthulhu-user-boost against before-user-boost
+  colocation/3: p99 -93.4% (5/5 lower), p99.9 -94.2%, helpers -, batch -1.2%
+  colocation/4: p99 -90.3% (5/5 lower), p99.9 -94.3%, helpers -, batch -1.0%
+    => BEATS
+
+gthulhu-user against eevdf-weighted
+  colocation/3: p99 +133.4% (0/5 lower), p99.9 +136.6%, helpers -, batch -25.7%
+  colocation/4: p99 +41.0% (0/5 lower), p99.9 +74.8%, helpers -, batch -17.7%
+    => LOSES
+
+gthulhu-user-boost against eevdf-weighted
+  colocation/3: p99 +141.9% (0/5 lower), p99.9 +159.7%, helpers -, batch -29.2%
+  colocation/4: p99 +54.0% (0/5 lower), p99.9 +85.3%, helpers -, batch -20.6%
+    => LOSES
+
+gthulhu-user against gthulhu-kernel
+  colocation/3: p99 +95.9% (0/5 lower), p99.9 +104.8%, helpers -, batch -24.2%
+  colocation/4: p99 +38.2% (0/5 lower), p99.9 +67.2%, helpers -, batch -19.5%
+    => LOSES
+
+gthulhu-user-boost against gthulhu-kernel-boost
+  colocation/3: p99 +116.2% (0/5 lower), p99.9 +185.9%, helpers -, batch -27.4%
+  colocation/4: p99 +58.8% (0/5 lower), p99.9 +86.2%, helpers -, batch -22.0%
+    => LOSES

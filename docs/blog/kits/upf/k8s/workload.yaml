@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+# Rendered by ../../common/k8s-run.sh, which replaces the __NAMES__.
+# The forwarder and the load generator share a Pod, hence a loopback. CPU 0 is
+# the generator's; taskset fails if a static CPU manager forbids that split.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: batch
+  namespace: gthulhu-bench
+  labels: {app: gthulhu-bench}
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels: {app: gthulhu-bench, role: batch}
+    spec:
+      restartPolicy: Never
+      nodeName: __NODE__
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: batch
+          image: __IMAGE__
+          command: ["sh", "-c"]
+          args:
+            - >-
+              exec taskset -c 1-$(($(nproc) - 1)) batchburn --procs $((2 * ($(nproc) - 1)))
+              --start-ns __START_NS__ --ipu __IPU__ --warmup __WARMUP__ --duration __DURATION__
+          resources: {} # BestEffort, so cpu.weight 1
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: service
+  namespace: gthulhu-bench
+  labels: {app: gthulhu-bench}
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels: {app: gthulhu-bench, role: service}
+    spec:
+      restartPolicy: Never
+      nodeName: __NODE__
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: upf
+          image: __IMAGE__
+          command: ["sh", "-c"]
+          args:
+            - >-
+              exec taskset -c 1-$(($(nproc) - 1)) upffwd --pkt-us 10
+              --start-ns __START_NS__ --ipu __IPU__ --warmup __WARMUP__ --duration __DURATION__
+          resources: {requests: {cpu: "1", memory: 128Mi}} # no CPU limit on purpose
+          securityContext: {capabilities: {add: ["IPC_LOCK"]}}
+        - name: load
+          image: __IMAGE__
+          command: ["sh", "-c"]
+          args:
+            - >-
+              exec taskset -c 0 upfload --pps 5000
+              --start-ns __START_NS__ --ipu __IPU__ --warmup __WARMUP__ --duration __DURATION__
+          resources: {requests: {cpu: "500m", memory: 128Mi}} # no CPU limit on purpose
+          securityContext: {capabilities: {add: ["IPC_LOCK", "SYS_NICE", "NET_ADMIN"]}}

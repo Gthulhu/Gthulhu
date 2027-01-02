@@ -1,0 +1,56 @@
+{
+ "arm": "equal-only",
+ "valid": true,
+ "invalid_reasons": [],
+ "smoke": false,
+ "scx_before": {
+  "state": "enabled",
+  "ops": "goland",
+  "enable_seq": "8",
+  "nr_rejected": "0"
+ },
+ "loadavg": "9.35 8.99 5.32 1/130 708",
+ "workload": {
+  "service": {
+   "expected": 7680,
+   "completed": 7680,
+   "overrun_pct": 5.951,
+   "start": {
+    "count": 7680,
+    "p50_us": 499.348,
+    "p90_us": 3163.825,
+    "p99_us": 9745.765,
+    "p999_us": 26601.603,
+    "max_us": 41758.377,
+    "mean_us": 1286.874
+   },
+   "tick": {
+    "count": 7680,
+    "p50_us": 6542.0,
+    "p90_us": 13482.584,
+    "p99_us": 25287.233,
+    "p999_us": 42223.122,
+    "max_us": 57378.339,
+    "mean_us": 7872.018
+   },
+   "helper_units_per_s": 1705.433
+  },
+  "batch": {
+   "procs": 8,
+   "units": 64605,
+   "units_per_s": 1076.75,
+   "proc_min_units": 7893,
+   "proc_max_units": 8214
+  }
+ },
+ "scx_after": {
+  "state": "enabled",
+  "ops": "goland",
+  "enable_seq": "8",
+  "nr_rejected": "0"
+ },
+ "gthulhu_cpu_pct": 0.57,
+ "notes": [],
+ "detach": "clean",
+ "rep": 0
+}

@@ -1,0 +1,42 @@
+## gthulhu-kernel-boost against eevdf-weighted
+3cpu: p50 -20.8% (5/5 lower); p99 -38.4% (5/5 lower); p99.9 +20.3% (2/5 lower); put p99 -58.1% (5/5 lower); batch +52.9% (0/5 lower)
+4cpu: p50 -13.9% (4/5 lower); p99 -28.3% (5/5 lower); p99.9 -5.8% (3/5 lower); put p99 -42.3% (5/5 lower); batch +38.2% (0/5 lower)
+=> BEATS
+
+## gthulhu-kernel-boost against eevdf-nice
+3cpu: p50 -6.6% (4/5 lower); p99 -31.0% (4/5 lower); p99.9 +115.7% (0/5 lower); put p99 -37.0% (5/5 lower); batch +28.5% (0/5 lower)
+4cpu: p50 -9.4% (3/5 lower); p99 -8.6% (4/5 lower); p99.9 +40.6% (1/5 lower); put p99 -31.8% (5/5 lower); batch +23.3% (0/5 lower)
+=> INCONCLUSIVE: beats, tie
+
+## gthulhu-kernel-boost against eevdf-fifo
+3cpu: p50 +3.1% (1/5 lower); p99 +0.8% (1/5 lower); p99.9 +277.0% (0/5 lower); put p99 -13.3% (3/5 lower); batch +44.0% (0/5 lower)
+4cpu: p50 +5.5% (2/5 lower); p99 +13.5% (1/5 lower); p99.9 +140.6% (0/5 lower); put p99 -3.0% (3/5 lower); batch +29.8% (0/5 lower)
+=> INCONCLUSIVE: tie, loses
+
+## gthulhu-kernel-boost against gthulhu-kernel
+3cpu: p50 -29.8% (5/5 lower); p99 -40.0% (4/5 lower); p99.9 +57.6% (0/5 lower); put p99 -40.5% (5/5 lower); batch -3.7% (4/5 lower)
+4cpu: p50 -29.6% (5/5 lower); p99 -24.5% (5/5 lower); p99.9 +49.1% (0/5 lower); put p99 -32.6% (5/5 lower); batch +12.0% (1/5 lower)
+=> BEATS
+
+# The same with the disturbed session instead of its repeat
+
+## gthulhu-kernel-boost against eevdf-weighted
+3cpu-disturbed: p50 -25.5% (5/5 lower); p99 -35.5% (5/5 lower); p99.9 +51.7% (2/5 lower); put p99 -59.9% (5/5 lower); batch +62.6% (0/5 lower)
+4cpu: p50 -13.9% (4/5 lower); p99 -28.3% (5/5 lower); p99.9 -5.8% (3/5 lower); put p99 -42.3% (5/5 lower); batch +38.2% (0/5 lower)
+=> BEATS
+
+## gthulhu-kernel-boost against eevdf-nice
+3cpu-disturbed: p50 -9.9% (4/5 lower); p99 -15.0% (4/5 lower); p99.9 +73.2% (0/5 lower); put p99 -41.8% (5/5 lower); batch +34.3% (0/5 lower)
+4cpu: p50 -9.4% (3/5 lower); p99 -8.6% (4/5 lower); p99.9 +40.6% (1/5 lower); put p99 -31.8% (5/5 lower); batch +23.3% (0/5 lower)
+=> INCONCLUSIVE: beats, tie
+
+## gthulhu-kernel-boost against eevdf-fifo
+3cpu-disturbed: p50 +3.1% (1/5 lower); p99 +45.0% (0/5 lower); p99.9 +266.1% (0/5 lower); put p99 +3.9% (3/5 lower); batch +31.0% (0/5 lower)
+4cpu: p50 +5.5% (2/5 lower); p99 +13.5% (1/5 lower); p99.9 +140.6% (0/5 lower); put p99 -3.0% (3/5 lower); batch +29.8% (0/5 lower)
+=> LOSES
+
+## gthulhu-kernel-boost against gthulhu-kernel
+3cpu-disturbed: p50 -36.3% (5/5 lower); p99 -38.4% (5/5 lower); p99.9 +51.3% (1/5 lower); put p99 -50.9% (5/5 lower); batch +16.5% (2/5 lower)
+4cpu: p50 -29.6% (5/5 lower); p99 -24.5% (5/5 lower); p99.9 +49.1% (0/5 lower); put p99 -32.6% (5/5 lower); batch +12.0% (1/5 lower)
+=> BEATS
+

@@ -1,0 +1,70 @@
+--- ab/ebpf/main.go
++++ abcde/ebpf/main.go
+@@ -424,7 +424,7 @@
+ 	priority_tasks_prio = bpf.Map[uint32, uint32]{Type: bpf.MapTypeHash, MaxEntries: maxEnqueuedTasks}
+ 
+ 	// running_task holds the pid running on each CPU.
+-	running_task = bpf.Map[int32, uint32]{Type: bpf.MapTypeHash, MaxEntries: maxCPUs}
++	running_task = bpf.Map[int32, uint32]{Type: bpf.MapTypeArray, MaxEntries: maxCPUs}
+ 
+ 	cpu_ctx_stor    = bpf.Map[uint32, cpuCtx]{Type: bpf.MapTypePerCPUArray, MaxEntries: 1}
+ 	task_ctx_stor   = bpf.Map[int32, taskCtx]{Type: bpf.MapTypeTaskStorage, MapFlags: bpf.FNoPrealloc}
+@@ -1136,6 +1136,34 @@
+ 	atomic.AddUint64(&nr_kernel_dispatches, 1)
+ }
+ 
++// selectPriorityCPU places a waking task of level 0-9 and puts it in the local DSQ of the CPU it returns, so the kernel
++// skips ops.enqueue. It returns a negative number for other tasks.
++func selectPriorityCPU(p *bpfCoreTaskStruct, prevCPU int32) int32 {
++	pid := uint32(p.Pid)
++	slice := priority_tasks.Lookup(&pid)
++	if slice == nil {
++		return errEINVAL
++	}
++	level := priorityLevel(pid)
++	if level >= 10 {
++		return errEINVAL
++	}
++	cpu := bpfKfuncScxBpfPickIdleCpu(p.CpusPtr, 0)
++	if cpu < 0 {
++		cpu = preemptibleCPU(p, prevCPU, level)
++	}
++	priority_last_at = scxBpfNow()
++	flags := __SCX_ENQ_PREEMPT
++	if level >= runningPriority(cpu) {
++		flags = __SCX_ENQ_HEAD
++	} else {
++		running_task.Update(&cpu, &pid, bpf.Any)
++	}
++	scxBpfDsqInsert(p, __SCX_DSQ_LOCAL, *slice, flags)
++	atomic.AddUint64(&nr_kernel_dispatches, 1)
++	return cpu
++}
++
+ func goland_select_cpu(ctx unsafe.Pointer, p *bpfCoreTaskStruct, prevCPU int32, wakeFlags uint64) int32 {
+ 	thisCPU := int32(bpf.GetSmpProcessorID())
+ 	thisAllowed := bpfKfuncBpfCpumaskTestCpu(uint32(thisCPU), p.CpusPtr)
+@@ -1156,6 +1184,11 @@
+ 		return prevCPU
+ 	}
+ 
++	if kernel_mode {
++		if cpu := selectPriorityCPU(p, prevCPU); cpu >= 0 {
++			return cpu
++		}
++	}
+ 	cpu := pickIdleCPU(p, prevCPU, wakeFlags)
+ 	if cpu < 0 {
+ 		return prevCPU
+@@ -1292,7 +1325,10 @@
+ 		}
+ 	}
+ 	dispatchTaskKernelMode(p, sharedDSQ, prevCPU, enqFlags)
+-	bpfKfuncScxBpfKickCpu(prevCPU, __SCX_KICK_IDLE)
++	// A task that is giving up its CPU is on it: that CPU is about to pick a task, so it needs no kick.
++	if !bpfKfuncScxBpfTaskRunning(p) {
++		bpfKfuncScxBpfKickCpu(prevCPU, __SCX_KICK_IDLE)
++	}
+ }
+ 
+ // enqueueUserschedTask queues the userspace scheduler, which runs on an idle CPU when it has work.

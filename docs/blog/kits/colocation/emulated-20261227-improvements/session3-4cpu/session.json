@@ -1,0 +1,54 @@
+{
+ "case": "coloc",
+ "args": {
+  "gthulhu": "/mnt/lab/bin/main-port",
+  "arms": "eevdf-weighted,gthulhu-kernel-boost,newbase,ab,abe",
+  "reps": 5,
+  "duration": 60.0,
+  "warmup": 10.0,
+  "priority": 1,
+  "slice_us": 5000,
+  "seed": 20261229,
+  "out": "/mnt/out/conf2-tcg",
+  "smoke": false,
+  "threads": 2,
+  "interval_us": 10000.0,
+  "service_us": 2000.0,
+  "batch_procs": 8,
+  "batch_ws_kb": 0,
+  "variants": {
+   "newbase": {
+    "arm": "gthulhu-kernel-boost",
+    "gthulhu": "/mnt/lab/bin/main-newbase"
+   },
+   "ab": {
+    "arm": "gthulhu-kernel-boost",
+    "gthulhu": "/mnt/lab/bin/main-ab"
+   },
+   "abe": {
+    "arm": "gthulhu-kernel-boost",
+    "gthulhu": "/mnt/lab/bin/main-abe"
+   }
+  }
+ },
+ "env": {
+  "kernel": "7.0.0-56-generic",
+  "machine": "x86_64",
+  "cpu": "QEMU TCG CPU version 2.5+",
+  "nproc": 4,
+  "smt": "0",
+  "governor": "n/a",
+  "virt": "qemu",
+  "preempt": "full (lazy)",
+  "cmdline_flags": [],
+  "ipu": 611.917,
+  "sched_ext_present": true,
+  "variant_sha256": {
+   "newbase": "da2177644773e688d7f4173d9feffdf9c7199753fab3e7238063434d9b603a4e",
+   "ab": "ef36c173e41817440d7a1ef75f3f77769366b5140218294ea1c19a09aefe7556",
+   "abe": "3e980092681630c8d8e82bec2987c3b38a78d0ab467d667e499cf0aba1e3d137"
+  },
+  "gthulhu_sha256": "e89085a72c92f9d2a4c94132bfd6bcf89f85412bbc0cfa63748d84d15bcb47f3",
+  "gthulhu_commit": ""
+ }
+}

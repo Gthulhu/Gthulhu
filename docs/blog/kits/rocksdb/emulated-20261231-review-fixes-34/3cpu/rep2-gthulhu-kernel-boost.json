@@ -1,0 +1,75 @@
+{
+ "arm": "gthulhu-kernel-boost",
+ "valid": true,
+ "invalid_reasons": [],
+ "smoke": false,
+ "scx_before": {
+  "state": "enabled",
+  "ops": "goland",
+  "enable_seq": "15",
+  "nr_rejected": "0"
+ },
+ "loadavg": "5.35 6.57 5.92 3/117 1707",
+ "workload": {
+  "service": {
+   "expected": 12000,
+   "completed": 12000,
+   "writes_expected": 9000,
+   "writes_completed": 9000,
+   "l0_files": 7,
+   "pending_compaction_bytes": 53087505,
+   "get": {
+    "count": 12000,
+    "p50_us": 2718.038,
+    "p90_us": 4279.246,
+    "p99_us": 6514.23,
+    "p999_us": 11602.343,
+    "max_us": 24358.764,
+    "mean_us": 2954.378
+   },
+   "put": {
+    "count": 9000,
+    "p50_us": 1961.689,
+    "p90_us": 3779.059,
+    "p99_us": 8495.353,
+    "p999_us": 28290.762,
+    "max_us": 43227.194,
+    "mean_us": 2482.449
+   }
+  },
+  "batch": {
+   "procs": 6,
+   "units": 39104,
+   "units_per_s": 651.733,
+   "proc_min_units": 6447,
+   "proc_max_units": 6577
+  }
+ },
+ "scx_after": {
+  "state": "enabled",
+  "ops": "goland",
+  "enable_seq": "15",
+  "nr_rejected": "0"
+ },
+ "gthulhu_cpu_pct": 5.7,
+ "boosted_threads": [
+  [
+   1743,
+   193677,
+   "kv-read"
+  ],
+  [
+   1744,
+   193678,
+   "kv-read"
+  ],
+  [
+   1745,
+   193678,
+   "kv-write"
+  ]
+ ],
+ "notes": [],
+ "detach": "clean",
+ "rep": 2
+}

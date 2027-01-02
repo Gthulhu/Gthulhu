@@ -1,0 +1,56 @@
+{
+ "arm": "eevdf-weighted",
+ "valid": true,
+ "invalid_reasons": [],
+ "smoke": false,
+ "scx_before": {
+  "state": "disabled",
+  "ops": "",
+  "enable_seq": "1",
+  "nr_rejected": "0"
+ },
+ "loadavg": "6.55 3.07 1.19 1/113 247",
+ "workload": {
+  "service": {
+   "expected": 24000,
+   "completed": 24000,
+   "writes_expected": 18000,
+   "writes_completed": 18000,
+   "l0_files": 7,
+   "pending_compaction_bytes": 29430321,
+   "get": {
+    "count": 24000,
+    "p50_us": 3123.584,
+    "p90_us": 5730.741,
+    "p99_us": 11275.475,
+    "p999_us": 41954.353,
+    "max_us": 100084.32,
+    "mean_us": 3654.143
+   },
+   "put": {
+    "count": 18000,
+    "p50_us": 1934.461,
+    "p90_us": 5007.768,
+    "p99_us": 47952.391,
+    "p999_us": 181749.433,
+    "max_us": 211856.918,
+    "mean_us": 4119.069
+   }
+  },
+  "batch": {
+   "procs": 6,
+   "units": 134303,
+   "units_per_s": 1119.192,
+   "proc_min_units": 21443,
+   "proc_max_units": 23623
+  }
+ },
+ "scx_after": {
+  "state": "disabled",
+  "ops": "",
+  "enable_seq": "1",
+  "nr_rejected": "0"
+ },
+ "notes": [],
+ "rep": 0
+}

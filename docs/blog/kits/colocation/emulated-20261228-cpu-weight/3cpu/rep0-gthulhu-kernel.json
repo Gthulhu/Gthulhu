@@ -1,0 +1,9 @@
+{
+ "arm": "gthulhu-kernel",
+ "valid": false,
+ "smoke": false,
+ "invalid_reasons": [
+  "Gthulhu did not attach (exit code None); see /mnt/out/w3/s-colocation/rep0-gthulhu-kernel.gthulhu.log and dmesg"
+ ],
+ "rep": 0
+}

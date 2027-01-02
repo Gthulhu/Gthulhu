@@ -1,0 +1,4 @@
+Written 2026-12-28T05:30:24Z, before looking at any RocksDB result. The harness's unit tests ran on
+the host for 86 s (ending 05:30:13 UTC at the latest) during the first RocksDB session with 3 vCPUs and
+disturbed it. The whole session is repeated with the same seed and parameters after the planned
+ones. The repeat is the one used for the rule; the disturbed session is published as well.

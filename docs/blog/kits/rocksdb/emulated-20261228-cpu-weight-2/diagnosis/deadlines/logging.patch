@@ -1,0 +1,34 @@
+--- a/ebpf/main.go	2026-12-28 20:29:02.560300350 +0000
++++ b/ebpf/main.go	2026-12-29 09:04:46.015841801 +0000
+@@ -1144,9 +1144,11 @@
+ 	if tctx.ExecRuntime != 0 && credit < 2*awakeMax {
+ 		credit = 2 * awakeMax
+ 	}
++	was := vtime_now - tctx.Vruntime
+ 	if vtimeMin := vtime_now - credit; timeBefore(tctx.Vruntime, vtimeMin) {
+ 		tctx.Vruntime = vtimeMin
+ 	}
++	bpf.Printk("QC %d %lld %lld\x00", uint64(p.Pid), was, credit)
+ 	if timeBefore(awakeMax, tctx.AwakeVtime) {
+ 		tctx.AwakeVtime = awakeMax
+ 	}
+@@ -1159,6 +1161,8 @@
+ 			}
+ 		}
+ 	}
++	bpf.Printk("QD %d %lld %lld\x00", uint64(p.Pid), deadline-vtime_now, tctx.AwakeVtime)
++	bpf.Printk("QE %d %lld %llu\x00", uint64(p.Pid), tctx.ExecRuntime, vtime_now)
+ 	return deadline
+ }
+ 
+--- a/ebpf/cgroup.go	2026-12-28 20:29:02.561255452 +0000
++++ b/ebpf/cgroup.go	2026-12-29 09:04:46.016056524 +0000
+@@ -473,6 +473,8 @@
+ 		return
+ 	}
+ 	p.Scx.Slice = task_slice(cpu, tctx)
++	bpf.Printk("XD %d %lld %lld\x00", uint64(p.Pid), deadlineOf(tctx)-vtime_now, deadline-vtime_now)
++	bpf.Printk("XE %d %lld %llu\x00", uint64(p.Pid), tctx.TurnNs, vtime_now)
+ }
+ 
+ func goland_quiescent(ctx unsafe.Pointer, p *bpfCoreTaskStruct) int32 {

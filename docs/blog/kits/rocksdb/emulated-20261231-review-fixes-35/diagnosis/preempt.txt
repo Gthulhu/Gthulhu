@@ -1,0 +1,112 @@
+QEMU TCG emulated environment, relative comparison only - absolute values are not bare-metal measurements
+Traced runs, 3 vCPUs, 60 s: kv without a policy, kvb with one. Scripts: ../../emulated-20261230-cpu-weight-3/diagnosis
+== kv gthulhu-kernel-1.trace.gz switches/s 1543 {'helper': 24.8, 'batch': 24.4, 'crit': 15.7}
+   takes CPU from batch /s:   97.8 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   64.2 crit prev<15 first run<2.9ms
+   takes CPU from batch /s:    0.9 helper prev>=15 cont. run<2.9ms
+   takes CPU from batch /s:    0.6 helper prev<15 cont. run<2.9ms
+   takes CPU from batch /s:    0.5 helper prev>=15 cont. run>=2.9
+   wait crit n 24823 p50 0.29 p90 0.58 p99 1.80 p99.9 2.76 max 3.6 >=10ms: 0
+   wait helper n 6174 p50 0.57 p90 1.95 p99 12.23 p99.9 36.25 max 47.4 >=10ms: 74
+== kv gthulhu-kernel-2.trace.gz switches/s 1492 {'batch': 25.6, 'helper': 21.7, 'crit': 18.1}
+   takes CPU from batch /s:  109.8 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   70.1 crit prev<15 first run<2.9ms
+   wait crit n 24741 p50 0.28 p90 0.76 p99 1.99 p99.9 3.22 max 7.0 >=10ms: 0
+   wait helper n 3561 p50 0.59 p90 2.14 p99 4.00 p99.9 6.60 max 8.9 >=10ms: 0
+== kv gthulhu-kernel-3.trace.gz switches/s 1480 {'batch': 28.1, 'helper': 22.2, 'crit': 18.0}
+   takes CPU from batch /s:  113.0 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   78.9 crit prev<15 first run<2.9ms
+   takes CPU from batch /s:    0.5 helper prev>=15 cont. run>=2.9
+   wait crit n 24675 p50 0.28 p90 0.64 p99 1.90 p99.9 2.85 max 3.9 >=10ms: 0
+   wait helper n 2819 p50 0.85 p90 2.27 p99 3.85 p99.9 5.19 max 5.4 >=10ms: 0
+== kv gthulhu-kernel-4.trace.gz switches/s 1468 {'batch': 25.5, 'helper': 22.1, 'crit': 19.2}
+   takes CPU from batch /s:  103.0 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   74.7 crit prev<15 first run<2.9ms
+   takes CPU from batch /s:    2.2 helper prev>=15 cont. run>=2.9
+   takes CPU from batch /s:    1.4 helper prev<15 cont. run>=2.9
+   wait crit n 24777 p50 0.32 p90 0.86 p99 2.30 p99.9 3.53 max 5.8 >=10ms: 0
+   wait helper n 4358 p50 0.98 p90 2.99 p99 4.73 p99.9 8.88 max 12.8 >=10ms: 2
+== kv gthulhu-kernel-5.trace.gz switches/s 1446 {'batch': 25.8, 'helper': 21.3, 'crit': 17.9}
+   takes CPU from batch /s:  101.4 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   77.0 crit prev<15 first run<2.9ms
+   takes CPU from batch /s:    0.5 helper prev<15 cont. run>=2.9
+   wait crit n 24723 p50 0.30 p90 0.78 p99 2.10 p99.9 3.19 max 4.2 >=10ms: 0
+   wait helper n 3635 p50 0.98 p90 2.17 p99 3.93 p99.9 5.71 max 7.0 >=10ms: 0
+== kv gthulhu-kernel-6.trace.gz switches/s 1483 {'batch': 28.0, 'helper': 21.8, 'crit': 17.6}
+   takes CPU from batch /s:  108.1 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   77.4 crit prev<15 first run<2.9ms
+   wait crit n 24775 p50 0.29 p90 0.71 p99 1.83 p99.9 2.92 max 5.9 >=10ms: 0
+   wait helper n 3917 p50 0.96 p90 2.09 p99 4.33 p99.9 7.44 max 14.9 >=10ms: 2
+== kv gthulhu-kernel-7.trace.gz switches/s 1492 {'batch': 28.7, 'helper': 22.4, 'crit': 17.6}
+   takes CPU from batch /s:  112.2 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   81.9 crit prev<15 first run<2.9ms
+   wait crit n 24667 p50 0.28 p90 0.62 p99 1.77 p99.9 3.10 max 14.5 >=10ms: 2
+   wait helper n 2748 p50 0.81 p90 2.16 p99 4.13 p99.9 6.85 max 7.0 >=10ms: 0
+== kv gthulhu-kernel-8.trace.gz switches/s 1496 {'batch': 29.1, 'helper': 22.7, 'crit': 18.1}
+   takes CPU from batch /s:  118.7 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   80.6 crit prev<15 first run<2.9ms
+   takes CPU from batch /s:    0.6 helper prev>=15 cont. run>=2.9
+   wait crit n 24672 p50 0.26 p90 0.57 p99 1.68 p99.9 2.75 max 4.8 >=10ms: 0
+   wait helper n 2537 p50 0.71 p90 2.07 p99 3.96 p99.9 5.82 max 12.6 >=10ms: 1
+== kv gthulhu-kernel-9.trace.gz switches/s 1514 {'batch': 29.3, 'helper': 22.7, 'crit': 17.6}
+   takes CPU from batch /s:  116.4 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   77.2 crit prev<15 first run<2.9ms
+   takes CPU from batch /s:    0.6 helper prev>=15 cont. run<2.9ms
+   takes CPU from batch /s:    0.6 helper prev<15 cont. run<2.9ms
+   wait crit n 24698 p50 0.27 p90 0.53 p99 1.58 p99.9 2.40 max 3.8 >=10ms: 0
+   wait helper n 3925 p50 0.79 p90 1.93 p99 3.11 p99.9 4.88 max 5.2 >=10ms: 0
+== kv gthulhu-kernel-10.trace.gz switches/s 1523 {'batch': 30.0, 'helper': 22.0, 'crit': 16.8}
+   takes CPU from batch /s:  100.5 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   95.8 crit prev<15 first run<2.9ms
+   takes CPU from batch /s:    2.0 helper prev>=15 cont. run>=2.9
+   takes CPU from batch /s:    1.3 helper prev<15 cont. run>=2.9
+   takes CPU from batch /s:    0.8 helper prev>=15 cont. run<2.9ms
+   takes CPU from batch /s:    0.7 crit prev<15 cont. run<2.9ms
+   takes CPU from batch /s:    0.6 helper prev<15 cont. run<2.9ms
+   wait crit n 24700 p50 0.28 p90 0.53 p99 1.66 p99.9 2.69 max 5.0 >=10ms: 0
+   wait helper n 3893 p50 1.04 p90 2.98 p99 3.94 p99.9 4.99 max 6.2 >=10ms: 0
+== kv gthulhu-kernel-11.trace.gz switches/s 1499 {'batch': 29.3, 'helper': 22.6, 'crit': 17.2}
+   takes CPU from batch /s:  108.2 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   85.4 crit prev<15 first run<2.9ms
+   takes CPU from batch /s:    0.6 helper prev>=15 cont. run>=2.9
+   wait crit n 24632 p50 0.28 p90 0.61 p99 1.74 p99.9 2.90 max 4.5 >=10ms: 0
+   wait helper n 3080 p50 0.83 p90 2.06 p99 3.87 p99.9 5.65 max 6.8 >=10ms: 0
+== kv gthulhu-kernel-12.trace.gz switches/s 1508 {'batch': 28.2, 'helper': 22.5, 'crit': 18.1}
+   takes CPU from batch /s:  108.6 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   74.5 crit prev<15 first run<2.9ms
+   takes CPU from batch /s:    0.8 helper prev<15 cont. run<2.9ms
+   takes CPU from batch /s:    0.8 helper prev<15 cont. run>=2.9
+   takes CPU from batch /s:    0.5 helper prev>=15 cont. run<2.9ms
+   wait crit n 24789 p50 0.31 p90 0.71 p99 2.06 p99.9 3.03 max 4.6 >=10ms: 0
+   wait helper n 4705 p50 0.98 p90 2.17 p99 4.08 p99.9 6.15 max 7.5 >=10ms: 0
+== kvb gthulhu-kernel-boost-1.trace.gz switches/s 1533 {'helper': 23.3, 'batch': 24.4, 'crit': 13.4}
+   takes CPU from batch /s:   79.4 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   15.7 helper prev<15 cont. run>=2.9
+   takes CPU from batch /s:   10.7 crit prev<15 first run<2.9ms
+   takes CPU from batch /s:   10.2 helper prev>=15 cont. run>=2.9
+   takes CPU from batch /s:    0.5 helper prev<15 cont. run<2.9ms
+   wait crit n 24564 p50 0.24 p90 0.32 p99 0.44 p99.9 0.72 max 5.0 >=10ms: 0
+   wait helper n 14954 p50 0.73 p90 1.93 p99 4.59 p99.9 28.66 max 65.3 >=10ms: 65
+== kvb gthulhu-kernel-boost-2.trace.gz switches/s 1558 {'batch': 26.1, 'helper': 20.1, 'crit': 16.7}
+   takes CPU from batch /s:   86.0 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   15.1 helper prev>=15 cont. run>=2.9
+   takes CPU from batch /s:   15.0 helper prev<15 cont. run>=2.9
+   takes CPU from batch /s:   13.0 crit prev<15 first run<2.9ms
+   wait crit n 24536 p50 0.23 p90 0.31 p99 0.45 p99.9 0.90 max 4.3 >=10ms: 0
+   wait helper n 15444 p50 0.87 p90 2.04 p99 4.00 p99.9 7.35 max 11.6 >=10ms: 5
+== kvb gthulhu-kernel-boost-3.trace.gz switches/s 1507 {'batch': 26.5, 'helper': 20.0, 'crit': 15.9}
+   takes CPU from batch /s:   89.4 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   20.5 helper prev<15 cont. run>=2.9
+   takes CPU from batch /s:   10.0 helper prev>=15 cont. run>=2.9
+   takes CPU from batch /s:    8.9 crit prev<15 first run<2.9ms
+   takes CPU from batch /s:    0.6 helper prev<15 cont. run<2.9ms
+   wait crit n 24494 p50 0.22 p90 0.31 p99 0.46 p99.9 0.68 max 3.2 >=10ms: 0
+   wait helper n 14768 p50 0.95 p90 2.08 p99 3.70 p99.9 6.99 max 14.0 >=10ms: 5
+== kvb gthulhu-kernel-boost-4.trace.gz switches/s 1552 {'batch': 27.7, 'helper': 20.5, 'crit': 16.3}
+   takes CPU from batch /s:   99.5 crit prev<15 first run>=2.9
+   takes CPU from batch /s:   19.2 helper prev>=15 cont. run>=2.9
+   takes CPU from batch /s:    9.1 crit prev<15 first run<2.9ms
+   takes CPU from batch /s:    7.4 helper prev<15 cont. run>=2.9
+   takes CPU from batch /s:    0.5 helper prev<15 cont. run<2.9ms
+   wait crit n 24483 p50 0.24 p90 0.35 p99 0.49 p99.9 0.67 max 11.9 >=10ms: 1
+   wait helper n 14229 p50 1.03 p90 2.15 p99 3.77 p99.9 6.70 max 16.2 >=10ms: 2

@@ -1,0 +1,22 @@
+Written before the first comparison of schedulers in these three cases. Parameters were
+chosen from runs of the workload alone under EEVDF, to leave the machine about a third
+idle or more without batch.
+
+Guests: QEMU 8.2.2 TCG, kernel 7.0.0-56-generic, first 3 vCPUs (seed 20261228), then 4
+vCPUs (seed 20261229). 5 repetitions of 60 s, shuffled, 2 batch processes per vCPU,
+as many helper or compaction threads as vCPUs. Gthulhu 2dfd190 with qumun be1b396.
+
+game-server     --hz 64 --tick-us 4000 --matches 2                 primary metric: tick p99
+game-streaming  --width 480 --height 270 --fps 30 --enc-threads 2   primary metric: frame p99
+rocksdb         --interval-us 10000 --gets 4 --writes-per-s 1500    primary metric: get p99
+
+Arms: eevdf-solo (service alone, reference), eevdf-weighted (Kubernetes weights),
+eevdf-nice (same, helpers at nice 19), eevdf-fifo (same, critical threads SCHED_FIFO),
+gthulhu-kernel (no policy), gthulhu-kernel-boost (critical threads at level 1).
+
+Gthulhu "beats" an EEVDF arm if the median of the primary metric is at least 10% lower
+and at least 4 of 5 repetitions are lower, in both guests. "Loses" is the mirror image.
+Anything else is a tie or inconclusive. The comparisons with eevdf-nice and eevdf-fifo
+count as much as the one with eevdf-weighted: they are what a user can do without
+Gthulhu. p99.9, missed deadlines, and helper and batch throughput are always reported.
+Every run is reported, and no parameter changes after this point.

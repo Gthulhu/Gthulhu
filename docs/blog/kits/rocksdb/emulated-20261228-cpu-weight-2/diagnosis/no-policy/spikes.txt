@@ -1,0 +1,152 @@
+== gthulhu-kernel-1.trace.gz
+== gthulhu-kernel-2.trace.gz
+ 292 preempted: 10.6 ms from 199.768s
+   cpu0: kv-write 3.8, kv-read 3.7, main-cw2 3.2
+   cpu1: rocksdb:low 10.6
+   cpu2: main-cw2 10.6
+ 292 preempted: 10.6 ms from 214.991s
+   cpu0: kv-read 6.5, kv-write 4.1
+   cpu1: rocksdb:high 10.6
+   cpu2: rocksdb:low 10.6
+== gthulhu-kernel-3.trace.gz
+ 349 blocked, woken by ?: 10.5 ms from 289.592s
+   cpu0: batchburn 10.5
+   cpu1: kv-read 10.5
+   cpu2: kv-write 10.5
+ 349 preempted: 11.4 ms from 332.654s
+   cpu0: kv-read 7.5, kv-write 3.8
+   cpu1: rocksdb:high 11.4
+   cpu2: rocksdb:low 11.4
+== gthulhu-kernel-4.trace.gz
+ 410 blocked, woken by kv-read 1.6 ms before it ran: 10.8 ms from 405.760s
+   cpu0: rocksdb:low 10.8
+   cpu1: batchburn 5.7, kv-write 3.4, kv-read 1.7
+   cpu2: batchburn 9.5, rocksdb:high 1.0, rcu_preempt 0.3
+ 409 timer fired: 14.8 ms from 426.358s
+   cpu0: rocksdb:low 14.8
+   cpu1: rocksdb:high 14.8
+   cpu2: kv-write 14.6, rcu_preempt 0.2
+ 410 timer fired: 17.2 ms from 426.359s
+   cpu0: rocksdb:low 17.2
+   cpu1: rocksdb:high 16.1, kv-write 1.1
+   cpu2: kv-write 13.3, kv-read 3.8, rcu_preempt 0.2
+ 410 timer fired: 15.8 ms from 429.579s
+   cpu0: rocksdb:high 15.8
+   cpu1: rocksdb:low 15.8
+   cpu2: kv-write 11.8, python3 4.1
+ 409 preempted: 28.6 ms from 429.575s
+   cpu0: rocksdb:high 28.6
+   cpu1: rocksdb:low 28.6
+   cpu2: kv-write 14.2, kv-read 7.9, python3 6.4
+ 410 preempted: 10.7 ms from 429.601s
+   cpu0: rocksdb:high 10.7
+   cpu1: rocksdb:low 10.7
+   cpu2: kv-read 5.5, kv-write 5.1
+ 410 timer fired: 13.7 ms from 436.709s
+   cpu0: rocksdb:low 13.7
+   cpu1: rocksdb:high 13.7
+   cpu2: kv-write 9.5, kv-read 4.2, rcu_preempt 0.1
+ 410 preempted: 11.1 ms from 464.753s
+   cpu0: rocksdb:low 7.8, kv-read 3.3
+   cpu1: rocksdb:high 11.1
+   cpu2: kv-write 4.9, kv-read 3.4, rocksdb:low 2.8
+== gthulhu-kernel-5.trace.gz
+ 464 timer fired: 10.1 ms from 512.032s
+   cpu0: kv-write 10.1
+   cpu1: batchburn 10.1
+   cpu2: kv-read 10.1
+ 463 timer fired: 15.2 ms from 529.721s
+   cpu0: rocksdb:high 15.2
+   cpu1: kv-read 8.5, kv-write 6.6
+   cpu2: rocksdb:low 15.2
+ 464 preempted: 14.9 ms from 560.634s
+   cpu0: rocksdb:high 11.7, kv-read 3.0, kcompactd0 0.3
+   cpu1: rocksdb:low 14.9
+   cpu2: kv-write 11.2, kv-read 3.7
+ 464 timer fired: 47.1 ms from 560.672s
+   cpu0: rocksdb:high 47.1
+   cpu1: rocksdb:low 47.1
+   cpu2: kv-read 21.9, kv-write 13.2, main-cw2 12.0
+ 464 preempted: 10.1 ms from 560.722s
+   cpu0: rocksdb:high 10.1
+   cpu1: rocksdb:low 10.1
+   cpu2: kv-write 5.8, kv-read 3.3, main-cw2 1.0
+ 464 preempted: 21.4 ms from 562.296s
+   cpu0: kv-read 18.9, kv-write 2.5
+   cpu1: rocksdb:high 21.4
+   cpu2: rocksdb:low 21.4
+ 463 preempted: 13.8 ms from 577.426s
+   cpu0: rocksdb:high 13.8
+   cpu1: kv-write 5.0, kv-read 4.8, python3 4.0
+   cpu2: rocksdb:low 13.8
+== gthulhu-kernel-6.trace.gz
+== gthulhu-kernel-7.trace.gz
+ 576 blocked, woken by kv-read 3.7 ms before it ran: 10.5 ms from 741.920s
+   cpu0: rocksdb:low 10.5
+   cpu1: kv-read 4.6, batchburn 3.9, kv-write 1.7, rcu_preempt 0.2
+   cpu2: rocksdb:high 10.5
+ 575 timer fired: 10.2 ms from 763.415s
+   cpu0: rocksdb:high 10.2
+   cpu1: rocksdb:low 10.2
+   cpu2: kv-write 10.0, kworker/u12:3 0.2
+ 576 timer fired: 12.0 ms from 763.416s
+   cpu0: rocksdb:high 12.0
+   cpu1: rocksdb:low 12.0
+   cpu2: kv-write 8.6, kv-read 3.3, kworker/u12:3 0.2
+ 575 timer fired: 11.0 ms from 765.815s
+   cpu0: kv-write 10.8, rcu_preempt 0.2
+   cpu1: rocksdb:low 11.0
+   cpu2: rocksdb:high 11.0
+ 576 timer fired: 12.9 ms from 765.816s
+   cpu0: kv-write 9.4, kv-read 3.4, rcu_preempt 0.2
+   cpu1: rocksdb:low 12.9
+   cpu2: rocksdb:high 12.9, kv-write 0.1
+== gthulhu-kernel-8.trace.gz
+ 631 timer fired: 52.2 ms from 832.545s
+   cpu0: batchburn 52.2
+   cpu1: kv-write 52.2
+   cpu2: rocksdb:high 52.2
+ 632 blocked, woken by rocksdb:high 13.7 ms before it ran: 175.7 ms from 832.436s
+   cpu0: batchburn 161.4, kv-read 14.3
+   cpu1: kv-write 175.7
+   cpu2: rocksdb:high 175.7
+ 632 preempted: 30.6 ms from 832.667s
+   cpu0: kv-read 26.7, batchburn 4.0
+   cpu1: kv-write 19.8, batchburn 7.0, rocksdb:high 3.8
+   cpu2: rocksdb:high 22.6, kworker/2:6 4.0, kv-write 2.1, kv-read 2.0
+ 632 blocked, woken by rocksdb:low 0.3 ms before it ran: 11.5 ms from 834.924s
+   cpu0: batchburn 8.1, kv-write 3.4
+   cpu1: batchburn 9.7, rocksdb:high 1.7, kv-read 0.2
+   cpu2: rocksdb:low 11.2, batchburn 0.4
+ 631 blocked, woken by rocksdb:high 2.0 ms before it ran: 12.3 ms from 834.926s
+   cpu0: batchburn 7.5, kv-read 2.6, kv-write 2.2
+   cpu1: batchburn 10.0, rocksdb:high 2.3
+   cpu2: rocksdb:low 12.3
+ 632 timer fired: 38.5 ms from 887.444s
+   cpu0: rocksdb:low 38.5
+   cpu1: rocksdb:high 38.5
+   cpu2: kv-read 21.5, main-cw2 10.7, kv-write 6.3
+== gthulhu-kernel-9.trace.gz
+ 686 blocked, woken by rocksdb:low 0.3 ms before it ran: 11.3 ms from 940.448s
+   cpu0: rocksdb:low 10.3, batchburn 1.0
+   cpu1: batchburn 5.2, kv-write 3.3, rocksdb:high 2.7, rcu_preempt 0.1
+   cpu2: batchburn 6.3, kv-read 4.6, rcu_preempt 0.3, kcompactd0 0.1
+== gthulhu-kernel-10.trace.gz
+ 739 timer fired: 14.2 ms from 1042.283s
+   cpu0: kv-write 14.2
+   cpu1: kv-read 14.2
+   cpu2: batchburn 14.2
+ 739 preempted: 19.1 ms from 1048.980s
+   cpu0: rocksdb:low 18.9, kcompactd0 0.2
+   cpu1: kv-read 16.9, kv-write 2.1, migration/1 0.1
+   cpu2: main-cw2 14.3, kv-write 4.9
+== gthulhu-kernel-11.trace.gz
+ 792 blocked, woken by rocksdb:low 0.3 ms before it ran: 10.5 ms from 1151.197s
+   cpu0: rocksdb:low 9.8, batchburn 0.7
+   cpu1: batchburn 7.3, kv-write 1.8, rocksdb:high 1.4
+   cpu2: batchburn 9.3, rcu_preempt 0.7, rocksdb:low 0.4, kv-read 0.2
+== gthulhu-kernel-12.trace.gz
+ 851 timer fired: 10.4 ms from 1252.415s
+   cpu0: kv-read 10.4
+   cpu1: kv-write 10.4
+   cpu2: batchburn 10.4

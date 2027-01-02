@@ -1,0 +1,54 @@
+{
+ "arm": "gthulhu-kernel",
+ "valid": true,
+ "invalid_reasons": [],
+ "smoke": false,
+ "scx_before": {
+  "state": "enabled",
+  "ops": "goland",
+  "enable_seq": "13",
+  "nr_rejected": "0"
+ },
+ "loadavg": "4.27 5.13 4.33 2/119 1047",
+ "workload": {
+  "service": {
+   "expected": 12000,
+   "completed": 12000,
+   "wake": {
+    "count": 12000,
+    "p50_us": 730.203,
+    "p90_us": 1019.716,
+    "p99_us": 1448.231,
+    "p999_us": 3006.134,
+    "max_us": 5422.893,
+    "mean_us": 757.219
+   },
+   "resp": {
+    "count": 12000,
+    "p50_us": 2688.519,
+    "p90_us": 3824.893,
+    "p99_us": 5106.904,
+    "p999_us": 6121.052,
+    "max_us": 9722.396,
+    "mean_us": 2897.019
+   }
+  },
+  "batch": {
+   "procs": 6,
+   "units": 165196,
+   "units_per_s": 2753.267,
+   "proc_min_units": 27136,
+   "proc_max_units": 28129
+  }
+ },
+ "scx_after": {
+  "state": "enabled",
+  "ops": "goland",
+  "enable_seq": "13",
+  "nr_rejected": "0"
+ },
+ "gthulhu_cpu_pct": 0.75,
+ "notes": [],
+ "detach": "clean",
+ "rep": 3
+}

@@ -1,0 +1,54 @@
+{
+ "arm": "reviewed",
+ "valid": true,
+ "invalid_reasons": [],
+ "smoke": false,
+ "scx_before": {
+  "state": "enabled",
+  "ops": "goland",
+  "enable_seq": "28",
+  "nr_rejected": "0"
+ },
+ "loadavg": "5.31 6.46 6.48 4/132 2212",
+ "workload": {
+  "service": {
+   "expected": 12000,
+   "completed": 12000,
+   "wake": {
+    "count": 12000,
+    "p50_us": 527.863,
+    "p90_us": 3164.932,
+    "p99_us": 5797.374,
+    "p999_us": 6682.098,
+    "max_us": 10418.019,
+    "mean_us": 1106.868
+   },
+   "resp": {
+    "count": 12000,
+    "p50_us": 3537.723,
+    "p90_us": 6989.616,
+    "p99_us": 9960.528,
+    "p999_us": 13332.496,
+    "max_us": 16671.242,
+    "mean_us": 4304.346
+   }
+  },
+  "batch": {
+   "procs": 8,
+   "units": 174265,
+   "units_per_s": 2904.417,
+   "proc_min_units": 21285,
+   "proc_max_units": 22682
+  }
+ },
+ "scx_after": {
+  "state": "enabled",
+  "ops": "goland",
+  "enable_seq": "28",
+  "nr_rejected": "0"
+ },
+ "gthulhu_cpu_pct": 0.67,
+ "notes": [],
+ "detach": "clean",
+ "rep": 4
+}
