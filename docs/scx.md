@@ -9,6 +9,8 @@ Use Gthulhu kernel mode when you need the full range of positive priorities or a
 | `scx_lavd` | No per-thread policy. Startup arguments apply to the whole scheduler. | `scx_stats` counters such as `nr_sched` and `nr_preempt` |
 | Other [allowed upstream schedulers](../internal/scx/binary.go) | The runner starts and stops the binary. It sends no thread hints. | Check the attached scheduler in sysfs. |
 
+On busy CPUs, `gthulhu` also divides CPU time between pods by cgroup v2 `cpu.weight`, which Kubernetes sets from CPU requests. This applies to kernel mode, and to user mode with the default plugin. A priority from 1 through 9 comes before any weight.
+
 ## Configure an upstream scheduler
 
 Use a Linux kernel with `sched_ext` enabled and a compatible scheduler binary. For `scx_layered`, check that the binary supports `--task-hint-map` and the `HintEquals` match rule. The runner needs a writable bpffs mount and permission to open thread pidfds. In a container, the runner and Decision Maker must agree on host thread IDs.
